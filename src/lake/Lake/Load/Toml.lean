@@ -461,6 +461,7 @@ local macro "gen_toml_decoders%" : command => do
   -- Package
   let cmds ← genDecodeToml cmds ``WorkspaceConfig
   let cmds ← genDecodeToml cmds ``PackageConfig
+    (exclude := #[`dependentNativeFacets])
   return ⟨mkNullNode cmds⟩
 
 gen_toml_decoders%

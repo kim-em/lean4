@@ -283,6 +283,12 @@ public def id? (self : Package) : Option PkgId :=
 @[inline] public def precompileModules (self : Package) : Bool :=
   self.config.precompileModules
 
+/-- The package's `dependentNativeFacets` configuration. -/
+@[inline] public def dependentNativeFacets
+  (self : Package) (shouldExport : Bool) : Array (ModuleFacet FilePath)
+:=
+  self.config.dependentNativeFacets shouldExport
+
 /-- The package's `precompileImports` configuration. -/
 @[inline] public def precompileImports (self : Package) : Bool :=
   self.config.precompileImports

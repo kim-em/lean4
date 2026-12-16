@@ -241,3 +241,23 @@ public def leanIncludeDir? (self : Module) : Option FilePath :=
 
 @[inline] public def nativeFacets (self : Module) (shouldExport : Bool) : Array (ModuleFacet FilePath) :=
   self.lib.nativeFacets shouldExport
+
+/--
+The `dependentNativeFacets` of the packages of `imports` (the module's transitive imports),
+other than the module's own package, without the facets its `nativeFacets` already list.
+These are the facets Lake links for the module in addition to its `nativeFacets`.
+-/
+public def importedNativeFacets
+  (self : Module) (imports : Array Module) (shouldExport : Bool)
+: Array (ModuleFacet FilePath) := Id.run do
+  let mut pkgs : Array Name := #[self.pkg.keyName]
+  let mut facets := #[]
+  let mut names := self.nativeFacets shouldExport |>.map (·.name)
+  for imp in imports do
+    if pkgs.contains imp.pkg.keyName then continue
+    pkgs := pkgs.push imp.pkg.keyName
+    for facet in imp.pkg.dependentNativeFacets shouldExport do
+      unless names.contains facet.name do
+        names := names.push facet.name
+        facets := facets.push facet
+  return facets

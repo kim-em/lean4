@@ -332,6 +332,7 @@ local macro "gen_lean_encoders%" : command => do
   -- Package
   let cmds ← genMkDeclFields cmds ``WorkspaceConfig
   let cmds ← genMkDeclFields cmds ``PackageConfig
+    (exclude := #[`dependentNativeFacets])
   return ⟨mkNullNode cmds⟩
 
 gen_lean_encoders%

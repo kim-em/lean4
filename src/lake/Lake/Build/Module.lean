@@ -1669,8 +1669,14 @@ def recComputeModuleLinkInfo
     objJobs := objJobs.push <| ← facet.fetch root
   let some imports ← (← root.transImports.fetch).waitUnlessCanceled?
     | error s!"bad imports (see the '{root.name.toString}' job for details)"
+  for facet in root.importedNativeFacets imports shouldExport do
+    objJobs := objJobs.push <| ← facet.fetch root
   for mod in imports do
     for facet in mod.nativeFacets shouldExport do
+      objJobs := objJobs.push <| ← facet.fetch mod
+    let some modImports ← (← mod.transImports.fetch).waitUnlessCanceled?
+      | error s!"bad imports (see the '{mod.name.toString}' job for details)"
+    for facet in mod.importedNativeFacets modImports shouldExport do
       objJobs := objJobs.push <| ← facet.fetch mod
   for link in root.lib.moreLinkObjs do
     objJobs := objJobs.push <| ← link.fetchIn root.pkg
@@ -1717,7 +1723,10 @@ def Module.recBuildDynlib (mod : Module) : FetchM (Job Dynlib) :=
   On Windows, were module dynlibs must be linked with those of their imports, this would
   result in duplicate symbols when one library module imports another of the same library.
   -/
-  let objJobs ← (mod.nativeFacets true).mapM (·.fetch mod)
+  let objJobs ← id do
+    let imps ← (← mod.transImports.fetch).await
+    let facets := mod.nativeFacets true ++ mod.importedNativeFacets imps true
+    facets.mapM (·.fetch mod)
   -- Fetch dependencies' dynlibs
   let libJobs ← id do
     let imps ← (← mod.imports.fetch).await

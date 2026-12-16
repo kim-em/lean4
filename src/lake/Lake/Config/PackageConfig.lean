@@ -11,6 +11,7 @@ public import Lake.Util.Version
 public import Lake.Config.Pattern
 public import Lake.Config.LeanConfig
 public import Lake.Config.WorkspaceConfig
+public import Lake.Build.Facets
 meta import all Lake.Config.Meta
 public import Init.System.Platform
 import Lake.Config.Meta
@@ -40,6 +41,23 @@ public configuration PackageConfig (p : Name) (n : Name) extends WorkspaceConfig
   Defaults to `false`.
   -/
   precompileModules : Bool := false
+
+  /--
+  Module facets that Lake builds and links, in addition to their own library's `nativeFacets`,
+  for every module of another package that imports (directly or transitively) a module of this
+  package. They are added wherever Lake links a module's native code: executables, static and
+  shared libraries, and the shared libraries of precompiled modules. As with `nativeFacets`,
+  `shouldExport` says whether the facets should export the symbols a user may expect to look up.
+
+  This lets a package provide native code that is derived from the modules of its dependents
+  (e.g., an object compiled from each module that uses the package's attributes) without each
+  dependent configuring its libraries. The modules of this package itself are not affected:
+  their native facets are those of their libraries. A facet that a module's library already
+  lists in its `nativeFacets` is not added a second time.
+
+  Defaults to none.
+  -/
+  dependentNativeFacets (shouldExport : Bool) : Array (ModuleFacet FilePath) := #[]
 
   /--
   Additional arguments to pass to the Lean language server

@@ -96,8 +96,10 @@ public def LeanLib.leanArtsFacetConfig : LibraryFacetConfig leanArtsFacet :=
       ""
   withRegisterJob s!"{self.name}:static{suffix}" <| withCurrPackage self.pkg do
   let mods ← (← self.modules.fetch).await
-  let oJobs ← mods.flatMapM fun mod =>
-    mod.nativeFacets shouldExport |>.mapM (·.fetch mod)
+  let oJobs ← mods.flatMapM fun mod => do
+    let imps ← (← mod.transImports.fetch).await
+    let facets := mod.nativeFacets shouldExport ++ mod.importedNativeFacets imps shouldExport
+    facets.mapM (·.fetch mod)
   let moreOJobs ← self.moreLinkObjs.mapM (·.fetchIn self.pkg)
   let libFile := if shouldExport then self.staticExportLibFile else self.staticLibFile
   let bootstrap := self.pkg.bootstrap
@@ -139,8 +141,10 @@ public def LeanLib.staticExportFacetConfig : LibraryFacetConfig staticExportFace
 def LeanLib.recBuildShared (self : LeanLib) : FetchM (Job Dynlib) := do
   withRegisterJob s!"{self.name}:shared" <| withCurrPackage self.pkg do
   let mods ← (← self.modules.fetch).await
-  let objJobs ← mods.flatMapM fun mod =>
-    mod.nativeFacets true |>.mapM (·.fetch mod)
+  let objJobs ← mods.flatMapM fun mod => do
+    let imps ← (← mod.transImports.fetch).await
+    let facets := mod.nativeFacets true ++ mod.importedNativeFacets imps true
+    facets.mapM (·.fetch mod)
   let objJobs ← self.moreLinkObjs.foldlM (init := objJobs)
     (·.push <$> ·.fetchIn self.pkg)
   let libJobs ← id do

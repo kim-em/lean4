@@ -1,0 +1,12 @@
+name = "tomlTest"
+
+[[require]]
+name = "dep"
+path = "../dep"
+
+[[lean_lib]]
+name = "TomlApp"
+
+[[lean_exe]]
+name = "tomlApp"
+root = "TomlMain"
