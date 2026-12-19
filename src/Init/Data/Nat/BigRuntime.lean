@@ -319,6 +319,10 @@ characters.
 @[inline, expose] public def natLog2 (a : Nat) : Nat :=
   if R.isScalar a then R.box (log2USize (R.unbox a)) else (log2 (R.toBigNat a)).toNat
 
+@[inline, expose] public def natSqrt (a : Nat) : Nat :=
+  if R.isScalar a then R.box (isqrtWord (R.unbox a).toUInt64).toUSize
+  else R.ofBigNat (sqrtBig (R.toBigNat a)).get
+
 /-- The size of `a`'s representation in bytes; used for the kernel's size limits. -/
 @[inline, expose] public def natSizeInBytes (a : Nat) : USize :=
   if R.isScalar a then (if System.Platform.numBits = 64 then 8 else 4)
@@ -536,6 +540,9 @@ public unsafe def natGcd (a b : @& Nat) : Nat := rt.natGcd a b
 
 @[export lean_nat_log2]
 public unsafe def natLog2 (a : @& Nat) : Nat := rt.natLog2 a
+
+@[export lean_nat_sqrt]
+public unsafe def natSqrt (a : @& Nat) : Nat := rt.natSqrt a
 
 @[export lean_nat_size_in_bytes]
 public unsafe def natSizeInBytes (a : @& Nat) : USize := rt.natSizeInBytes a
