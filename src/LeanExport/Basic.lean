@@ -57,12 +57,29 @@ public structure Context where
   /-- The output not yet written to stdout. -/
   out : IO.Ref ByteArray
 
+/--
+An `Expr` whose `BEq` is structural equality (`Expr.equal`), unlike `Expr`'s own `BEq`, which is
+alpha-equivalence and ignores binder names and binder info. Keying the expression caches by it keeps
+expressions that differ only in binder names or binder info apart, so that what is exported for an
+expression does not depend on which alpha-equivalent expression was exported before it.
+-/
+public structure ExprKey where
+  expr : Expr
+  deriving Inhabited
+
+public instance : BEq ExprKey where
+  beq a b := a.expr.equal b.expr
+
+public instance : Hashable ExprKey where
+  -- `Expr.hash` ignores binder names and binder info, so it is compatible with `Expr.equal`.
+  hash a := hash a.expr
+
 public structure State where
   visitedNames : HashMap Name Nat := HashMap.emptyWithCapacity 200000 |>.insert .anonymous 0
   visitedLevels : HashMap Level Nat := HashMap.emptyWithCapacity 1000 |>.insert .zero 0
-  visitedExprs : HashMap Expr Nat := HashMap.emptyWithCapacity 10000000
+  visitedExprs : HashMap ExprKey Nat := HashMap.emptyWithCapacity 10000000
   visitedConstants : NameHashSet := {}
-  noMDataExprs : HashMap Expr Expr := HashMap.emptyWithCapacity 100000
+  noMDataExprs : HashMap ExprKey Expr := HashMap.emptyWithCapacity 100000
   exportMData : Bool := false
   exportUnsafe : Bool := false
   ignoreMissing : Bool := false
@@ -163,7 +180,7 @@ def dumpNames (uparams : List Name) : M (List Nat) :=
   uparams.mapM dumpName
 
 def removeMData (e : Expr) : M Expr := do
-  if let some x := (← get).noMDataExprs[e]? then
+  if let some x := (← get).noMDataExprs[ExprKey.mk e]? then
     return x
   let e' ← match e with
   | .mdata _ e' => removeMData e'
@@ -184,7 +201,7 @@ def removeMData (e : Expr) : M Expr := do
     pure <| e.updateForallE! (← removeMData d) (← removeMData b)
   | .proj _ _ e2 =>
     pure <| e.updateProj! (← removeMData e2)
-  modify (fun st => { st with noMDataExprs := st.noMDataExprs.insert e e' })
+  modify (fun st => { st with noMDataExprs := st.noMDataExprs.insert (ExprKey.mk e) e' })
   pure e'
 
 mutual
@@ -193,11 +210,11 @@ public partial def dumpExprAux (e : Expr) : M Nat := do
   match e with
   | .mdata a e' =>
     -- the record type drops the annotation, so this line is written from its rendered data
-    getIdx e (·.visitedExprs) ({ · with visitedExprs := · })
+    getIdx (ExprKey.mk e) (·.visitedExprs) ({ · with visitedExprs := · })
       (write := fun i (d, e) => writeMdataLine i d e) do
       return (a.toJson.compress, ← dumpExprAux e')
   | _ =>
-  getIdx e (·.visitedExprs) ({ · with visitedExprs := · })
+  getIdx (ExprKey.mk e) (·.visitedExprs) ({ · with visitedExprs := · })
     (write := fun i r => writeLine (.expr i r)) do
     match e with
     | .fvar .. | .mvar .. => panic! "cannot export free variables or metavariables"
