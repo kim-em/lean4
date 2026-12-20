@@ -270,10 +270,11 @@ does not need a spare digit above the result, so it cannot run out of memory whe
 
 /--
 Quotient and remainder by the root `t` of a level, which has its top bit set: by long division,
-or `divMod` (for Newton division) from 1024 digits on if its scratch space fits into `maxBytes`.
+or `divMod` (for divide-and-conquer division) from `dcDigits` digits on if its scratch space fits
+into `maxBytes`.
 -/
 @[inline, expose] public def sqrtDivMod (x t : BigNat) : Res (BigNat × BigNat) :=
-  if t.usize < 1024 ∨ maxBytes < (2 * x.n + 8) * 8 then
+  if t.n < dcDigits ∨ maxBytes < (2 * x.n + 8) * 8 then
     if h : 2 ≤ t.n ∧ t.n ≤ x.n ∧ (x.n + 1) * 8 ≤ maxBytes then pure (knuth x t h)
     else divModBasecase x t
   else divMod x t
