@@ -408,11 +408,11 @@ public theorem gcdStep_triple (a b : BigNat) (E : Unit → Prop) :
 set_option experimental.vcgen true
 
 open Std.WP in
-/-- `gcd` computes `Nat.gcd` unless it runs out of memory. -/
-public theorem gcd_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (gcd a b).ok) :
-    (gcd a b).get.val = Nat.gcd a.val b.val ∧ (gcd a b).get.IsNorm := by
+/-- `gcdLoop` computes `Nat.gcd` unless it runs out of memory. -/
+public theorem gcdLoop_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (gcdLoop a b).ok) :
+    (gcdLoop a b).get.val = Nat.gcd a.val b.val ∧ (gcdLoop a b).get.IsNorm := by
   refine Res.of_triple (P := fun r => r.val = Nat.gcd a.val b.val ∧ r.IsNorm) ?_ hok
-  vcgen [gcd, gcdStep_triple] invariants
+  vcgen [gcdLoop, gcdStep_triple] invariants
   | inv1 => WhileInvariant.mk fun exit (s : BigNat × BigNat) =>
       if exit then s.1.val = Nat.gcd a.val b.val ∧ s.1.IsNorm
       else s.1.IsNorm ∧ s.2.IsNorm ∧ Nat.gcd s.1.val s.2.val = Nat.gcd a.val b.val
@@ -427,14 +427,211 @@ public theorem gcd_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (g
   all_goals grind [usize_bne_zero_iff, GcdStepPost]
 
 open Std.WP in
-/-- `gcd` does not run out of memory if twice the larger operand fits into `maxBytes`. -/
-public theorem gcd_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
-    (hfit : (2 * max a.n b.n + 8) * 8 ≤ maxBytes) : (gcd a b).ok := by
+/-- `gcdLoop` does not run out of memory if twice the larger operand fits into `maxBytes`. -/
+public theorem gcdLoop_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
+    (hfit : (2 * max a.n b.n + 8) * 8 ≤ maxBytes) : (gcdLoop a b).ok := by
   apply Res.ok_of_triple
-  vcgen [gcd, gcdStep_triple] invariants
+  vcgen [gcdLoop, gcdStep_triple] invariants
   | inv1 => WhileInvariant.mk fun _ (s : BigNat × BigNat) =>
       s.1.IsNorm ∧ s.2.IsNorm ∧ (2 * max s.1.n s.2.n + 8) * 8 ≤ maxBytes
   | inv2 => .ofMeasure fun (s : BigNat × BigNat) => s.1.val + 2 * s.2.val
   all_goals grind [usize_bne_zero_iff, GcdStepPost, gcdStep_ok]
+
+/-! ## Two digits -/
+
+/-- The number with the digits `l` and `h`. -/
+@[expose] public def val21 (h l : UInt64) : Nat := h.toNat * 2 ^ 64 + l.toNat
+
+public theorem val21_lt (h l : UInt64) : val21 h l < 2 ^ 128 := by
+  unfold val21; have := h.toNat_lt; have := l.toNat_lt; omega
+
+public theorem rem21_toNat (hi lo d : UInt64) (hd : d ≠ 0) :
+    (rem21 hi lo d).toNat = val21 hi lo % d.toNat := by
+  have hd' : 0 < d.toNat := Nat.pos_of_ne_zero fun h => hd (UInt64.toNat_inj.mp (by simp [h]))
+  have hr : (hi % d).toNat = hi.toNat % d.toNat := UInt64.toNat_mod hi d
+  have hrl : (hi % d).toNat < d.toNat := by rw [hr]; exact Nat.mod_lt _ hd'
+  have hq := UInt64.toNat_divWide (lo := lo) hrl
+  rw [hr] at hq
+  have hmod : val21 hi lo % d.toNat = ((hi.toNat % d.toNat) * 2 ^ 64 + lo.toNat) % d.toNat := by
+    unfold val21
+    simp only [Nat.add_mod (_ * 2 ^ 64), Nat.mul_mod _ (2 ^ 64), Nat.mod_mod]
+  rw [hmod]
+  unfold rem21
+  generalize hN : (hi.toNat % d.toNat) * 2 ^ 64 + lo.toNat = N at hq
+  have hdm := Nat.div_add_mod N d.toNat
+  have hml := Nat.mod_lt N hd'
+  have hdl := d.toNat_lt
+  have hll := lo.toNat_lt
+  rw [UInt64.toNat_sub, UInt64.toNat_mul, hq]
+  generalize N / d.toNat = Q at *
+  generalize N % d.toNat = R at *
+  have : d.toNat * Q = Q * d.toNat := Nat.mul_comm _ _
+  generalize Q * d.toNat = P at *
+  generalize hi.toNat % d.toNat = H at *
+  omega
+
+public theorem lt21_iff (ah al bh bl : UInt64) :
+    lt21 ah al bh bl = true ↔ val21 ah al < val21 bh bl := by
+  have := al.toNat_lt; have := bl.toNat_lt
+  simp only [lt21, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
+    UInt64.lt_iff_toNat_lt, ← UInt64.toNat_inj, val21]
+  constructor
+  · rintro (h | ⟨h1, h2⟩)
+    · have := Nat.mul_le_mul_right (2 ^ 64) (Nat.succ_le_of_lt h)
+      rw [Nat.succ_mul] at this
+      omega
+    · rw [h1]; omega
+  · intro h
+    rcases Nat.lt_or_ge ah.toNat bh.toNat with h' | h'
+    · exact Or.inl h'
+    · right
+      rcases Nat.eq_or_lt_of_le h' with e | e
+      · rw [e] at h; exact ⟨e.symm, by omega⟩
+      · have := Nat.mul_le_mul_right (2 ^ 64) (Nat.succ_le_of_lt e)
+        rw [Nat.succ_mul] at this
+        omega
+
+public theorem quot21_spec (ah al bh bl : UInt64) (_hb : bh ≠ 0) (hle : val21 bh bl ≤ val21 ah al) :
+    1 ≤ (quot21 ah bh).toNat ∧ (quot21 ah bh).toNat * val21 bh bl ≤ val21 ah al := by
+  unfold quot21
+  dsimp only
+  have hbl := bl.toNat_lt
+  split
+  · exact ⟨by simp, by simpa using hle⟩
+  · next hq =>
+    have hq' : (ah / (bh + 1)).toNat ≠ 0 := fun e => hq (by
+      rw [beq_iff_eq]; exact UInt64.toNat_inj.mp (by rw [e]; rfl))
+    rw [UInt64.toNat_div] at hq' ⊢
+    have hb1 : (bh + 1).toNat = bh.toNat + 1 := by
+      rw [UInt64.toNat_add, UInt64.toNat_one]
+      rcases Nat.lt_or_ge (bh.toNat + 1) (2 ^ 64) with e | e
+      · exact Nat.mod_eq_of_lt e
+      · exfalso; apply hq'
+        rw [UInt64.toNat_add, UInt64.toNat_one, show bh.toNat + 1 = 2 ^ 64 by
+          have := bh.toNat_lt; omega]
+        simp
+    rw [hb1] at hq' ⊢
+    refine ⟨Nat.pos_of_ne_zero hq', ?_⟩
+    have hd := Nat.div_mul_le_self ah.toNat (bh.toNat + 1)
+    unfold val21
+    have h1 : ah.toNat / (bh.toNat + 1) * (bh.toNat * 2 ^ 64 + bl.toNat) ≤
+        ah.toNat / (bh.toNat + 1) * ((bh.toNat + 1) * 2 ^ 64) :=
+      Nat.mul_le_mul_left _ (by rw [Nat.add_mul, Nat.one_mul]; omega)
+    have h2 : ah.toNat / (bh.toNat + 1) * ((bh.toNat + 1) * 2 ^ 64) ≤ ah.toNat * 2 ^ 64 := by
+      rw [← Nat.mul_assoc]; exact Nat.mul_le_mul_right _ hd
+    omega
+
+public theorem mul21_spec (q bh bl : UInt64) (h : q.toNat * val21 bh bl < 2 ^ 128) :
+    val21 (q * bh + UInt64.mulHi q bl) (q * bl) = q.toNat * val21 bh bl := by
+  unfold val21 at *
+  rw [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_mulHi, UInt64.toNat_mul]
+  rw [Nat.mul_add, ← Nat.mul_assoc] at h ⊢
+  generalize q.toNat * bh.toNat = H at *
+  generalize q.toNat * bl.toNat = P at *
+  omega
+
+public theorem sub21_spec (ah al ph pl : UInt64) (h : val21 ph pl ≤ val21 ah al) :
+    val21 (ah - ph - (if al < pl then 1 else 0)) (al - pl) = val21 ah al - val21 ph pl := by
+  unfold val21 at *
+  have := ah.toNat_lt; have := al.toNat_lt; have := ph.toNat_lt; have := pl.toNat_lt
+  split
+  · next hc =>
+    rw [UInt64.lt_iff_toNat_lt] at hc
+    rw [UInt64.toNat_sub, UInt64.toNat_sub, UInt64.toNat_sub, UInt64.toNat_one]
+    omega
+  · next hc =>
+    rw [UInt64.lt_iff_toNat_lt] at hc
+    rw [UInt64.toNat_sub, UInt64.toNat_sub, UInt64.toNat_sub, UInt64.toNat_zero]
+    omega
+
+/-- `gcd21` computes `Nat.gcd` unless it returns `0`. -/
+public theorem gcd21_spec (fuel : Nat) :
+    ∀ ah al bh bl, gcd21 fuel ah al bh bl ≠ 0 →
+      (gcd21 fuel ah al bh bl).toNat = Nat.gcd (val21 ah al) (val21 bh bl) := by
+  induction fuel with
+  | zero => intro _ _ _ _ h; exact absurd rfl h
+  | succ fuel ih =>
+    intro ah al bh bl hne
+    have e0 : (0 : UInt64).toNat = 0 := rfl
+    revert hne
+    simp only [gcd21]
+    split
+    · next hb =>
+      have hb' : bh = 0 := by simpa using hb
+      split
+      · next hl =>
+        have hl' : bl = 0 := by simpa using hl
+        split
+        · next ha =>
+          have ha' : ah = 0 := by simpa using ha
+          intro _
+          simp [val21, ha', hb', hl', e0]
+        · intro h; exact absurd rfl h
+      · next hl =>
+        have hl' : bl ≠ 0 := by simpa using hl
+        intro _
+        rw [gcdDigit_toNat, rem21_toNat _ _ _ hl', Nat.gcd_comm, ← Nat.gcd_rec]
+        simp [val21, hb', e0, Nat.gcd_comm]
+    · next hb =>
+      have hb' : bh ≠ 0 := by simpa using hb
+      split
+      · next hlt =>
+        intro hne
+        rw [ih _ _ _ _ hne, Nat.gcd_comm]
+      · next hlt =>
+        intro hne
+        rw [ih _ _ _ _ hne]
+        have hle : val21 bh bl ≤ val21 ah al :=
+          Nat.le_of_not_lt fun h' => hlt ((lt21_iff _ _ _ _).mpr h')
+        obtain ⟨q1, qle⟩ := quot21_spec ah al bh bl hb' hle
+        have hm := mul21_spec (quot21 ah bh) bh bl (Nat.lt_of_le_of_lt qle (val21_lt _ _))
+        have hs := sub21_spec ah al _ _ (by rw [hm]; exact qle)
+        rw [hs, hm]
+        rw [← Nat.gcd_add_mul_right_right (val21 bh bl) (val21 ah al - _) (quot21 ah bh).toNat,
+          Nat.sub_add_cancel qle, Nat.gcd_comm]
+
+public theorem val21_getOr0 (a : BigNat) (h : a.n ≤ 2) :
+    val21 (getOr0 a 1) (getOr0 a 0) = a.val := by
+  unfold val21
+  rw [getOr0_toNat, getOr0_toNat, ← BigNat.valUpTo_of_n_le a 2 h]
+  simp [BigNat.valUpTo]
+  omega
+
+public theorem n_le_two (a : BigNat) (h : a.usize ≤ 2) : a.n ≤ 2 := by
+  have := USize.le_iff_toNat_le.mp h
+  rw [a.usize_toNat, two_usize_toNat] at this
+  exact this
+
+/-- `gcd` computes `Nat.gcd` unless it runs out of memory. -/
+public theorem gcd_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (gcd a b).ok) :
+    (gcd a b).get.val = Nat.gcd a.val b.val ∧ (gcd a b).get.IsNorm := by
+  revert hok
+  unfold gcd
+  split
+  · next h =>
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    dsimp only
+    split
+    · next hg =>
+      intro _
+      have hg' : gcd21 400 (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0) ≠ 0 := by
+        simpa using hg
+      obtain ⟨v, n⟩ := val_ofUInt64 (gcd21 400 (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0))
+      refine ⟨?_, n⟩
+      rw [Res.pure_get, v, gcd21_spec _ _ _ _ _ hg', val21_getOr0 a (n_le_two a h.1),
+        val21_getOr0 b (n_le_two b h.2)]
+    · exact gcdLoop_spec a b ha hb
+  · exact gcdLoop_spec a b ha hb
+
+/-- `gcd` does not run out of memory if twice the larger operand fits into `maxBytes`. -/
+public theorem gcd_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
+    (hfit : (2 * max a.n b.n + 8) * 8 ≤ maxBytes) : (gcd a b).ok := by
+  unfold gcd
+  split
+  · dsimp only
+    split
+    · trivial
+    · exact gcdLoop_ok a b ha hb hfit
+  · exact gcdLoop_ok a b ha hb hfit
 
 end Lean.Runtime.Big

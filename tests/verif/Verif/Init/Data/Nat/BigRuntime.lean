@@ -537,15 +537,27 @@ theorem gcdStep_size_triple (a b : BigNat) (E : Unit → Prop) :
     ⟨fun hok => ⟨gcdStep_spec a b ha hb hb0 hok, size_gcdStep a b ha hb has hbs hok⟩, hE⟩⟩
 
 open Std.WP in
-public theorem size_gcd (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
-    (has : a.bytes.size % 8 = 0) (hbs : b.bytes.size % 8 = 0) (hok : (gcd a b).ok) :
-    (gcd a b).get.bytes.size % 8 = 0 := by
+public theorem size_gcdLoop (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
+    (has : a.bytes.size % 8 = 0) (hbs : b.bytes.size % 8 = 0) (hok : (gcdLoop a b).ok) :
+    (gcdLoop a b).get.bytes.size % 8 = 0 := by
   refine Res.of_triple (P := fun r : BigNat => r.bytes.size % 8 = 0) ?_ hok
-  vcgen [gcd, gcdStep_size_triple] invariants
+  vcgen [gcdLoop, gcdStep_size_triple] invariants
   | inv1 => WhileInvariant.mk fun _ (s : BigNat × BigNat) =>
       s.1.IsNorm ∧ s.2.IsNorm ∧ s.1.bytes.size % 8 = 0 ∧ s.2.bytes.size % 8 = 0
   | inv2 => .ofMeasure fun (s : BigNat × BigNat) => s.1.val + 2 * s.2.val
   with finish [usize_bne_zero_iff, GcdStepPost]
+
+public theorem size_gcd (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
+    (has : a.bytes.size % 8 = 0) (hbs : b.bytes.size % 8 = 0) (hok : (gcd a b).ok) :
+    (gcd a b).get.bytes.size % 8 = 0 := by
+  revert hok
+  unfold gcd
+  split
+  · dsimp only
+    split
+    · exact fun _ => BigNat.size_ofUInt64 _
+    · exact size_gcdLoop a b ha hb has hbs
+  · exact size_gcdLoop a b ha hb has hbs
 
 public theorem size_powLoop (base : BigNat) (e : USize) (acc : BigNat)
     (hacc : acc.bytes.size % 8 = 0) : (powLoop base e acc).get.bytes.size % 8 = 0 := by

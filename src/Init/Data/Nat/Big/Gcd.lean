@@ -230,11 +230,53 @@ step of Euclid's algorithm otherwise.
       else do return (b, (← divMod a b).2)
 
 /-- The greatest common divisor, by `gcdStep`. -/
-@[expose] public def gcd (a b : BigNat) : Res BigNat := do
+@[expose] public def gcdLoop (a b : BigNat) : Res BigNat := do
   let mut a := a
   let mut b := b
   while b.usize != 0 do
     (a, b) ← gcdStep a b
   return a
+
+/-! ## Two digits -/
+
+/-- `(hi * 2^64 + lo) % d` for `d ≠ 0`. -/
+@[inline, expose] public def rem21 (hi lo d : UInt64) : UInt64 :=
+  lo - UInt64.divWide (hi % d) lo d * d
+
+/-- Whether `ah * 2^64 + al < bh * 2^64 + bl`. -/
+@[inline, expose] public def lt21 (ah al bh bl : UInt64) : Bool := ah < bh || (ah == bh && al < bl)
+
+/-- A lower bound `q ≥ 1` of the quotient of `ah * 2^64 + al ≥ bh * 2^64 + bl` with `bh ≠ 0`. -/
+@[inline, expose] public def quot21 (ah bh : UInt64) : UInt64 :=
+  let q := ah / (bh + 1)
+  if q == 0 then 1 else q
+
+/--
+The greatest common divisor of `ah * 2^64 + al` and `bh * 2^64 + bl` by Euclid's algorithm on two
+digits, with the lower bound `quot21` of each quotient, until `b` has one digit. It is `0` if `b` is
+`0` while `a` has two digits or after `fuel` steps, and otherwise the greatest common divisor.
+-/
+@[expose] public def gcd21 : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64
+  | 0, _, _, _, _ => 0
+  | fuel + 1, ah, al, bh, bl =>
+    if bh == 0 then
+      if bl == 0 then (if ah == 0 then al else 0)
+      else gcdDigit bl (rem21 ah al bl)
+    else if lt21 ah al bh bl then gcd21 fuel bh bl ah al
+    else
+      let q := quot21 ah bh
+      let pl := q * bl
+      let ph := q * bh + UInt64.mulHi q bl
+      gcd21 fuel bh bl (ah - ph - (if al < pl then 1 else 0)) (al - pl)
+
+/--
+The greatest common divisor: by `gcd21` if both operands have at most two digits and its result is
+not `0`, and otherwise by `gcdLoop`.
+-/
+@[expose] public def gcd (a b : BigNat) : Res BigNat :=
+  if a.usize ≤ 2 && b.usize ≤ 2 then
+    let g := gcd21 400 (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0)
+    if g != 0 then pure (ofUInt64 g) else gcdLoop a b
+  else gcdLoop a b
 
 end Lean.Runtime.Big
