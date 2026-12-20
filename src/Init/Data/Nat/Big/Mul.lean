@@ -928,7 +928,7 @@ most `2 k` and `2 n - 6 k` digits.
 @[inline, expose] public def sqrToom3Threshold : USize := 450
 
 /-- Products with both operands of at least this many digits use the transforms. -/
-@[inline, expose] public def nttThreshold : USize := 1500
+@[inline, expose] public def nttThreshold : USize := 1100
 /-- Squares of at least this many digits use the transforms. -/
 @[inline, expose] public def sqrNttThreshold : USize := 1200
 

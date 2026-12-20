@@ -443,6 +443,73 @@ public theorem invLevels_sem (tw : BigNat) (htw : TwB p tw) (zf : Nat → Fin p.
       lia
     subst hE'; exact hS
 
+
+public theorem invLevelsTo_sem (tw : BigNat) (htw : TwB p tw) (zf : Nat → Fin p.toNat) (hzt : ∀ j, j < tw.n → twv p pinv tw j = zf j) (a : BigNat) (top : Nat) (m : USize) (hm) :
+    a.n / 2 ≤ tw.n → ∀ (e E : Nat) (g : Nat → Fin p.toNat), m.toNat = 2 ^ e → top = 2 ^ E →
+    a.n % 2 ^ E = 0 → top ≤ a.n → e ≤ E →
+    Sem p.toNat (2 * p.toNat) a (invF (zf) e g) →
+    Sem p.toNat (2 * p.toNat) (invLevelsTo p pinv a tw top m hm) (invF (zf) E g) := by
+  fun_induction invLevelsTo p pinv a tw top m hm with
+  | case1 a m hm h4 e2 e3 e4 ih =>
+    intro htn e E g hme hE hdE htop heE hS
+    have hle : e + 2 ≤ E := by
+      have : 2 ^ (e + 2) ≤ 2 ^ E := by rw [Nat.pow_succ, Nat.pow_succ, ← hE, ← hme]; lia
+      exact (Nat.pow_le_pow_iff_right (by decide)).mp this
+    have hdvd : a.n % (4 * m.toNat) = 0 := by
+      rw [hme, show 4 * 2 ^ e = 2 ^ (e + 2) by rw [Nat.pow_succ, Nat.pow_succ]; lia]
+      exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.pow_dvd_pow 2 hle) (Nat.dvd_of_mod_eq_zero hdE))
+    have hstep : Sem p.toNat (2 * p.toNat) (if h : m = 1 then inv4First p pinv a tw 0 0 (by simp) (by simp)
+        else inv4Blocks p pinv a tw m hm (by lia) 0 0 (by simp) (by simp)) (invF (zf) (e + 2) g) := by
+      split
+      · next h1 =>
+        have h1' : m.toNat = 1 := by rw [h1]; simp
+        have he : e = 0 := by
+          rcases e with _ | e
+          · rfl
+          · rw [Nat.pow_succ] at hme; lia
+        subst he
+        have := inv4First_sem hP a tw 0 0 (by simp) (by simp) htw zf hzt (by rw [h1'] at hdvd; exact hdvd)
+          (by lia) (invF (zf) 0 g) (by simp) (hS.congr fun y _ => by simp)
+        simpa [invF] using this
+      · have := inv4Blocks_sem hP a tw m hm (by lia) 0 0 (by simp) (by simp) htw zf hzt hdvd
+          (by
+            have : a.n / (4 * m.toNat) ≤ a.n / 4 := Nat.div_le_div_left (by lia) (by lia)
+            lia) (invF (zf) e g) (by simp) (hS.congr fun y _ => by simp)
+        have e5 : 2 * m.toNat = 2 ^ (e + 1) := by rw [hme, Nat.pow_succ]; lia
+        have e6 : 2 * (2 * m.toNat) = 2 ^ (e + 2) := by rw [e5, Nat.pow_succ 2 (e + 1)]; lia
+        rw [e6, e5] at this
+        simpa [invF] using this
+    have hn' : (if h : m = 1 then inv4First p pinv a tw 0 0 (by simp) (by simp)
+        else inv4Blocks p pinv a tw m hm (by lia) 0 0 (by simp) (by simp)).n = a.n := by
+      split <;> simp
+    exact ih (by rw [hn']; exact htn) (e + 2) E g
+      (by rw [e4, hme, Nat.pow_succ, Nat.pow_succ]; lia) hE (by rw [hn']; exact hdE)
+      (by rw [hn']; exact htop) hle hstep
+  | case2 a m hm h4 h2 =>
+    intro htn e E g hme hE hdE htop heE hS
+    have hE' : E = e + 1 := by
+      have h1 : 2 ^ (e + 1) ≤ 2 ^ E := by rw [Nat.pow_succ, ← hE, ← hme]; lia
+      have h2' : 2 ^ E < 2 ^ (e + 2) := by rw [Nat.pow_succ, Nat.pow_succ, ← hE, ← hme]; lia
+      have := (Nat.pow_le_pow_iff_right (by decide)).mp h1
+      have := (Nat.pow_lt_pow_iff_right (by decide)).mp h2'
+      lia
+    subst hE'
+    have := invBlocks_sem hP a tw m hm (by lia) 0 0 (by simp) (by simp) htw zf hzt
+      (by
+        rw [hme, show 2 * 2 ^ e = 2 ^ (e + 1) by rw [Nat.pow_succ]; lia]; exact hdE) (by
+        have : a.n / (2 * m.toNat) ≤ a.n / 2 := Nat.div_le_div_left (by lia) (by lia)
+        lia) (invF (zf) e g) (by simp) (hS.congr fun y _ => by simp)
+    have e5 : 2 * m.toNat = 2 ^ (e + 1) := by rw [hme, Nat.pow_succ]; lia
+    rw [e5] at this
+    simpa [invF] using this
+  | case3 a m hm h4 h2 =>
+    intro htn e E g hme hE hdE htop heE hS
+    have hE' : E = e := by
+      have h2' : 2 ^ E < 2 ^ (e + 1) := by rw [Nat.pow_succ, ← hE, ← hme]; lia
+      have := (Nat.pow_lt_pow_iff_right (by decide)).mp h2'
+      lia
+    subst hE'; exact hS
+
 end
 
 end Lean.Runtime.Big

@@ -596,10 +596,10 @@ bit of `b`. -/
 
 Barrett's division by the reciprocal of the top `h` digits of the divisor, `h` quotient digits at a
 time, for large divisors and quotients. The reciprocal comes from Newton's iteration, with products
-modulo `2^(64 N) - 1` by the cyclic transforms (`nttMulCyc`), and is then checked and corrected to
-`⌊2^(128 h) / vh⌋` by one full product. From it, the estimate of each block of quotient digits is
-within a few units, so that the remainder is small and follows from its residue modulo
-`2^(64 N) - 1`, again by the cyclic transforms, at about half the cost of the full product.
+modulo `2^(64 N) - 1` by the cyclic transforms (`nttMulCyc`), and is within `2` of `2^(128 h) / vh`
+by the error bound of the iteration, without a check. From it, the estimate of each block of
+quotient digits is within a few units, so that the remainder is small and follows from its residue
+modulo `2^(64 N) - 1`, again by the cyclic transforms, at about half the cost of the full product.
 -/
 
 /-- `x` modulo `2^(64 N) - 1` by at most `fuel` folds of the digits from `N` onto the low ones. -/
@@ -675,8 +675,8 @@ The quotient and remainder of `blk < v 2^(64 h)` by `v` of `n` digits with its t
 /--
 An approximation of `⌊2^(128 n) / v⌋` for `v` of `n` digits with its top bit set, of at most `n + 2`
 digits: by Newton's iteration from the reciprocal of the top `n / 2 + 1` digits, with the product
-by `v` modulo `2^(64 N) - 1`. Its accuracy does not matter for the results of `muDivMod`, which
-checks it.
+by `v` modulo `2^(64 N) - 1`. It is within `2` of `2^(128 n) / v` (`muRecip_approx` in
+`tests/verif`), which is all that `muDivMod` needs.
 -/
 @[expose] public def muRecip (v : BigNat) (n : Nat) : Res BigNat :=
   if _h : n ≤ muRecipDigits then
@@ -701,17 +701,6 @@ decreasing_by
   omega
 
 /--
-Corrects `x` with `p = x vh` to `⌊t / vh⌋`, adding or subtracting `1` at most `fuel` times; `none`
-if that does not reach it.
--/
-@[expose] public def muRecipFix (vh t x p : BigNat) : Nat → Res (Option BigNat)
-  | 0 => pure (if cmp t p != .lt && cmp (sub t p) vh == .lt then some x else none)
-  | fuel + 1 =>
-    if cmp t p == .lt then muRecipFix vh t (sub x (ofUInt64 1)) (sub p vh) fuel
-    else if cmp (sub t p) vh == .lt then pure (some x)
-    else do muRecipFix vh t (← add x (ofUInt64 1)) (← add p vh) fuel
-
-/--
 Blocks `j - 1, …, 0` of `h` digits of `u` after the quotient `q` and remainder `r` of the digits
 above them, by `muBlock`; `none` if a block is not decided.
 -/
@@ -726,7 +715,7 @@ above them, by `muBlock`; `none` if a block is not decided.
 /-- The work of a product of `m` by `m` digits by the transforms, as `nttSearch` counts it. -/
 @[inline, expose] public def mulWork (m : Nat) : Nat :=
   let p := nttParams m m
-  p.1 * 2 ^ p.2.1 * (p.2.1 + 4)
+  p.1 * (if p.2.2.2 then 3 * 2 ^ (p.2.1 - 2) else 2 ^ p.2.1) * (p.2.1 + 4)
 
 /-- The work of a product modulo `2^(64 N) - 1` by the cyclic transforms. -/
 @[inline, expose] public def mulWWork (N : Nat) : Nat :=
@@ -735,11 +724,11 @@ above them, by `muBlock`; `none` if a block is not decided.
 
 /--
 The estimated work of `muDivMod` for `k` quotient digits by `n` divisor digits in `b` blocks of
-`⌈k / b⌉` digits, in half products: about five for the reciprocal and its check, and for each
-block two for the estimate and two for the wrapped product with the divisor.
+`⌈k / b⌉` digits, in half products: about three for the reciprocal, and for each block two for the
+estimate and two for the wrapped product with the divisor.
 -/
 @[inline, expose] public def muWork (n k b : Nat) : Nat :=
-  (5 + 2 * b) * mulWork ((k + b - 1) / b) + 2 * b * mulWWork (n + 2)
+  (3 + 2 * b) * mulWork ((k + b - 1) / b) + 2 * b * mulWWork (n + 2)
 
 /--
 The number of quotient digits per block of `muDivMod` for `k` quotient digits by `n` divisor
@@ -761,13 +750,9 @@ by Barrett's division; by divide and conquer if the reciprocal or a block is not
   let nb := (k + h - 1) / h
   let vh := digitsBetween v (n - h) n
   do
-  let x0 ← muRecip vh h
-  let t ← shiftLeft (ofUInt64 1) (128 * h).toUSize
-  match ← muRecipFix vh t x0 (← mul x0 vh) 4 with
-  | some x =>
-    match ← muLoop u v x n h nb empty (digitsBetween u (nb * h) u.n) with
-    | some r => pure r
-    | none => divDC u v n k
+  let x ← muRecip vh h
+  match ← muLoop u v x n h nb empty (digitsBetween u (nb * h) u.n) with
+  | some r => pure r
   | none => divDC u v n k
 
 /-- Quotient and remainder by Barrett's division, for `b ≠ 0`, as `divModDC`. -/
@@ -786,13 +771,13 @@ by Barrett's division; by divide and conquer if the reciprocal or a block is not
 The number of divisor digits from which `divMod` uses Barrett's division, for quotients of at least
 `3 / 5` as many digits, and `div` for quotients of at least twice as many digits.
 -/
-@[expose] public def muDigits : Nat := 5000
+@[expose] public def muDigits : Nat := 2500
 
 /--
 The number of divisor digits from which `div` uses Barrett's division for quotients of at least as
 many digits; below, divide and conquer without the last remainder is as fast.
 -/
-@[expose] public def muQDigits : Nat := 8000
+@[expose] public def muQDigits : Nat := 4000
 
 /--
 Quotient and remainder. Uses Barrett's division if `b` has at least `muDigits` digits and `a` at least

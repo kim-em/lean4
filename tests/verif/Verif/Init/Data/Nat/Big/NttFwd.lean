@@ -571,6 +571,33 @@ public theorem fwdLevels_sem (a tw : BigNat) (m : USize) (htw : TwB p tw) (zf : 
         lia
     intro y hy; lia
 
+
+public theorem fwdTop_sem (a tw : BigNat) (m : USize) (one : Bool) (htw : TwB p tw) (zf : Nat → Fin p.toNat) (hzt : ∀ j, j < tw.n → twv p pinv tw j = zf j) (htn : a.n / 2 ≤ tw.n) :
+    ∀ (e : Nat) (f : Nat → Fin p.toNat), m.toNat = 2 ^ e / 2 → a.n % 2 ^ e = 0 →
+    Sem p.toNat (4 * p.toNat) a f →
+    Sem p.toNat (4 * p.toNat) (fwdTop p pinv a tw m one) (fwdF (zf) e f) := by
+  intro e f hm hdiv hS
+  unfold fwdTop
+  split
+  · next h =>
+    rcases two_pow_half_eq e _ hm.symm with ⟨_, h0⟩ | ⟨he, h2⟩
+    · lia
+    obtain ⟨e', rfl⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by lia⟩
+    have hb := fwdBlocks_sem hP a tw m h.2.1 h.2.2 0 0 (by simp) (by simp) htw zf hzt
+      (by rw [← h2]; exact hdiv) (by
+        have : a.n / (2 * m.toNat) ≤ a.n / 2 := Nat.div_le_div_left (by lia) (by lia)
+        lia) f (by simp) (hS.congr fun y _ => by simp)
+    have hsh : (m >>> 1).toNat = m.toNat / 2 := usize_shr_toNat m 1 (by decide)
+    have := fwdLevels_sem hP _ tw (m >>> 1) htw zf hzt (by simp only [n_fwdBlocks]; exact htn) e' _
+      (by rw [hsh, hm, Nat.pow_succ, Nat.mul_div_cancel _ (by decide)])
+      (by
+        simp only [n_fwdBlocks]
+        exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.pow_dvd_pow 2 (by lia))
+          (Nat.dvd_of_mod_eq_zero hdiv))) hb
+    rw [← h2] at this
+    simpa [fwdF] using this
+  · exact fwdLevels_sem hP a tw m htw zf hzt htn e f hm hdiv hS
+
 end
 
 end Lean.Runtime.Big

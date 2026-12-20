@@ -29,7 +29,7 @@ def main : IO Unit := do
   let mut bad := 0
   let mut count := 0
   -- random dividends of `n + k` digits by random divisors of `n` digits
-  for n in [4999, 5000, 7999, 8000, 12345] do
+  for n in [2499, 2500, 3999, 4000, 5000, 12345] do
     for k in [3 * n / 5 - 2, 3 * n / 5 + 2, n - 1, n + 1, 2 * n + 1] do
       let b := sample n (7 * n + k)
       let a := sample (n + k) (3 * n + 11 * k)
@@ -39,7 +39,7 @@ def main : IO Unit := do
       bad := bad + (← check (a / b * b) b)
       count := count + 3
   -- divisors near powers of two and all ones, with dividends of the same kinds
-  for n in [5000, 10001] do
+  for n in [2500, 10001] do
     let divisors := [B ^ n - 1, 2 ^ (64 * n - 1), 2 ^ (64 * n - 1) + 1, B ^ (n - 1),
       B ^ (n - 1) + 1, B ^ n - B ^ (n / 2), 2 ^ (64 * n - 1) - 1, 2 ^ (64 * n - 5) + 3]
     for b in divisors do
@@ -50,7 +50,7 @@ def main : IO Unit := do
           count := count + 1
   -- quotients whose digits are near the base: `a = q * b + r` with `q` of all-ones digits or
   -- digits `2^64 - 2`, and the largest remainders
-  for n in [5000, 9000] do
+  for n in [2500, 9000] do
     let b := sample n (n + 5) + B ^ n
     for k in [n, 2 * n] do
       for q in [B ^ k - 1, (B ^ k - 1) / (B - 1) * (B - 2), B ^ k - B ^ (k / 2) - 1] do

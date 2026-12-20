@@ -1,5 +1,5 @@
 /-!
-Tests multiplication of big `Nat`s by number-theoretic transforms: products and squares of 1500 to
+Tests multiplication of big `Nat`s by number-theoretic transforms: products and squares of 1099 to
 40000 digits, around the thresholds `nttThreshold` and `sqrNttThreshold` and the powers of two
 where the transform length changes, unbalanced shapes, and operands of all-ones digits, powers of
 two and `2^k - 1`. Each product is checked against references that do not use the transforms:
@@ -64,8 +64,8 @@ def main : IO Unit := do
   let mut bad := 0
   let mut count := 0
   -- balanced random products and squares, across the thresholds and transform lengths
-  for n in [1199, 1200, 1201, 1499, 1500, 1501, 1999, 2000, 2001, 2047, 2048, 2049, 3000, 4095, 4096, 4097, 6000,
-      8192, 10000, 16385, 25000, 40000] do
+  for n in [1099, 1100, 1101, 1199, 1200, 1201, 1400, 1499, 1500, 1501, 1536, 1999, 2000, 2001, 2047, 2048, 2049,
+      3000, 3072, 4095, 4096, 4097, 6000, 6144, 8192, 10000, 16385, 25000, 40000] do
     let a := sample n (3 * n + 1)
     let b := sample n (5 * n + 2)
     bad := bad + (← checkMul s!"random {n}" a b)
@@ -80,7 +80,7 @@ def main : IO Unit := do
       bad := bad + (← checkSqr s!"{name} squared, {n}" a)
       count := count + 3
   -- unbalanced shapes, including ones with the smaller operand just below `nttThreshold`
-  for (na, nb) in [(1501, 1500), (1600, 1499), (3000, 1500), (5000, 2000), (10000, 1500),
+  for (na, nb) in [(1101, 1100), (1600, 1099), (10000, 1100), (1501, 1500), (1600, 1499), (3000, 1500), (5000, 2000), (10000, 1500),
       (20000, 1600), (40000, 1500), (40000, 12000), (30000, 29999), (16384, 8191)] do
     let a := sample na (11 * na + nb)
     let b := sample nb (13 * nb + na)

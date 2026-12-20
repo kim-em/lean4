@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttHorner
+public import Verif.Init.Data.Nat.Big.NttTrunc
 
 /-! The product by the transforms. -/
 
@@ -63,10 +63,6 @@ public theorem hsum_gv (C : Nat → Nat) (x cnt r : Nat) :
   | succ r ih =>
     rw [hsum, ih, ← pev_mul_left, ← pev_add]
     rfl
-
-public theorem maxBytes_mul16 : maxBytes * 16 = USize.size := by
-  have : USize.size = 2 ^ System.Platform.numBits := rfl
-  rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, this, h]
 
 public theorem hsum_congr {V V' : Nat → Nat} (r : Nat) (h : ∀ l < r, V l = V' l) :
     hsum V r = hsum V' r := by
@@ -154,6 +150,141 @@ public theorem nttMul_core (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny
       rw [gS_eq, Nat.mod_eq_of_lt (by rw [← hC]; exact pconv_lt_PP _ _ _ _ _ r hr3 hr4 hbits u)]),
     hcnt, hbw, ← hC, ← prod_pev _ _ _ _ _ hX hY hcy0, Nat.mod_eq_of_lt hW]
 
+public theorem ntt3Fits_spec {na nb r k b : Nat} (h : ntt3Fits na nb r k b = true) :
+    3 ≤ r ∧ r ≤ 4 ∧ 4 ≤ k ∧ k ≤ 32 ∧ 0 < b ∧ b ≤ 124 ∧
+      nttCount na b + nttCount nb b ≤ 3 * 2 ^ (k - 2) + 1 ∧ 2 * b + clog2 (nttCount nb b) + 1 ≤ 62 * r := by
+  simp only [ntt3Fits, Bool.and_eq_true, decide_eq_true_eq] at h
+  have : nttPrimes = 4 := rfl
+  lia
+
+public theorem nttMul3_core (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy)
+    (sq : Bool) (bits : UInt64) (bw : USize) (k : Nat) (half : USize) (hL h1) (r : Nat) (L3 : USize)
+    (z0 : BigNat) (cnt : USize) (out : BigNat) (cx cy : Nat)
+    (hk4 : 4 ≤ k) (hk : k ≤ 32) (hhalf : half.toNat = 2 ^ (k - 1)) (hL3 : L3.toNat = 3 * 2 ^ (k - 2))
+    (hb0 : 0 < bits.toNat) (hb : bits.toNat ≤ 124) (hbw : bw.toNat = bits.toNat)
+    (hcxy : cx + cy ≤ 3 * 2 ^ (k - 2) + 1) (hcx : cx ≤ 3 * 2 ^ (k - 2)) (hcy : cy ≤ 3 * 2 ^ (k - 2))
+    (hsq : sq = true → x.valFrom xo.toNat nx.toNat = y.valFrom yo.toNat ny.toNat ∧ cx = cy)
+    (hr3 : 3 ≤ r) (hr4 : r ≤ 4) (hz0 : r * L3.toNat ≤ z0.n)
+    (hbits : 2 * bits.toNat + clog2 cy + 1 ≤ 62 * r)
+    (hcnt : cnt.toNat = cx + cy - 1) (hcy0 : 0 < cy)
+    (hX : x.valFrom xo.toNat nx.toNat < 2 ^ (bits.toNat * cx))
+    (hY : y.valFrom yo.toNat ny.toNat < 2 ^ (bits.toNat * cy))
+    (hs : bw.toNat * cnt.toNat < USize.size) (hout : out.val = 0)
+    (hW : x.valFrom xo.toNat nx.toNat * y.valFrom yo.toNat ny.toNat < 2 ^ (64 * out.n)) :
+    (hornerAll (garnerAll (convAll3 x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3 z0 r)
+      L3 r 0) L3 cnt bw out r).val =
+        x.valFrom xo.toNat nx.toNat * y.valFrom yo.toNat ny.toNat := by
+  have hL0 : 0 < L3.toNat := by rw [hL3]; have := Nat.two_pow_pos (k - 2); lia
+  have hcs := fun i (hi : i < r) => convPrime3_spec i (by lia) x xo nx hx y yo ny hy sq bits bw
+    k half hL h1 cx cy hk4 hk hhalf hb0 hb hbw hcxy hcx hcy hX hY hsq
+  have hcd := convAll3_digit x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3 hL0
+    (fun i hi => by rw [hL3]; exact (hcs i hi).1) r z0 (Nat.le_refl _) hz0
+  generalize hC : (fun t => pconv (coefN (x.valFrom xo.toNat nx.toNat) bits.toNat cx)
+    (coefN (y.valFrom yo.toNat ny.toNat) bits.toNat cy) cy t) = C
+  have hblk : ∀ l < r, ∀ t < L3.toNat,
+      (convAll3 x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3 z0 r).digit (l * L3.toNat + t) =
+      (convPrime3 l x xo nx hx y yo ny hy sq bits bw k half hL h1).digit t := by
+    intro l hl t ht
+    have hlr : (l + 1) * L3.toNat ≤ r * L3.toNat := Nat.mul_le_mul_right _ hl
+    rw [Nat.succ_mul] at hlr
+    rw [hcd, Nat.sub_self, Nat.zero_mul, ite_eq_left (by lia),
+      Nat.mul_comm l, Nat.mul_add_div hL0, Nat.div_eq_of_lt ht, Nat.add_zero, Nat.mul_add_mod,
+      Nat.mod_eq_of_lt ht]
+  have hG : GarnerInv C L3.toNat r (convAll3 x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3 z0 r) 0 := by
+    refine ⟨fun l hl => absurd hl (Nat.not_lt_zero _), fun l _ hl t ht => ?_⟩
+    rw [hblk l hl t ht, ← hC]
+    exact (hcs l hl).2 t (by rw [← hL3]; exact ht)
+  have hAn : (convAll3 x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3 z0 r).n = z0.n :=
+    n_convAll3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  generalize convAll3 x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3 z0 r = A at hG hAn ⊢
+  have hga := garnerAll_spec C L3 r hr4 A 0 (by rw [hAn]; exact hz0) hG
+  rw [hornerAll_val _ _ _ _ r (by rw [n_garnerAll, hAn]; exact hz0) (by rw [hcnt, hL3]; lia) hs r out
+    (Nat.le_refl _), hout, Nat.zero_mul, Nat.zero_add]
+  rw [hsum_congr r (V' := fun l => pev (fun u => gv (C u) l) (2 ^ bw.toNat) cnt.toNat) (fun l hl =>
+    pev_congr _ _ (fun u hu => hga l hl u (by rw [hcnt] at hu; rw [hL3]; lia))), hsum_gv,
+    pev_congr _ _ (g := C) (fun u _ => by
+      rw [gS_eq, Nat.mod_eq_of_lt (by rw [← hC]; exact pconv_lt_PP _ _ _ _ _ r hr3 hr4 hbits u)]),
+    hcnt, hbw, ← hC, ← prod_pev _ _ _ _ _ hX hY hcy0, Nat.mod_eq_of_lt hW]
+
+public theorem nttMul3_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy)
+    (sq : Bool) (r k b : Nat) (res : BigNat) (hnx : 0 < nx.toNat) (hny : 0 < ny.toNat)
+    (hsq : sq = true → nx = ny ∧ x.valFrom xo.toNat nx.toNat = y.valFrom yo.toNat ny.toNat)
+    (h : nttMul3 x xo nx hx y yo ny hy sq r k b = some res) :
+    res.n = nx.toNat + ny.toNat ∧
+      res.val = x.valFrom xo.toNat nx.toNat * y.valFrom yo.toNat ny.toNat := by
+  unfold nttMul3 at h
+  split at h
+  · rename_i hf
+    injection h with h
+    subst h
+    obtain ⟨hr3, hr4, hk4, hk32, hb0, hb124, hcnt, hbits⟩ := ntt3Fits_spec hf.1
+    have hm16 := maxBytes_mul16
+    have hxy8 := hf.2.2
+    obtain ⟨cx1, cx2, cx3⟩ := nttCount_spec nx.toNat b hb0
+    obtain ⟨cy1, cy2, cy3⟩ := nttCount_spec ny.toNat b hb0
+    have cx0 := cx3 hnx
+    have cy0 := cy3 hny
+    generalize hcx : nttCount nx.toNat b = cx at *
+    generalize hcy : nttCount ny.toNat b = cy at *
+    have hcxs : cx < USize.size := by
+      have : cx ≤ cx * b := Nat.le_mul_of_pos_right _ hb0
+      lia
+    have hcys : cy < USize.size := by
+      have : cy ≤ cy * b := Nat.le_mul_of_pos_right _ hb0
+      lia
+    have hk1 : 2 ^ k = 2 * 2 ^ (k - 1) := by
+      rw [← Nat.pow_succ']; congr 1; lia
+    have hk2 : 2 ^ k = 4 * 2 ^ (k - 2) := by
+      have : 2 ^ k = 2 ^ (k - 2) * 2 * 2 := by rw [← Nat.pow_succ, ← Nat.pow_succ]; congr 1; lia
+      lia
+    have hkr : 2 ^ k ≤ 2 ^ k * r := Nat.le_mul_of_pos_right _ (by lia)
+    have hkm := hf.2.1
+    have hks : 2 ^ k < USize.size := by lia
+    have ehalf : (USize.ofNat (2 ^ (k - 1))).toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' (by lia)
+    have eL3 : (USize.ofNat (3 * 2 ^ (k - 2))).toNat = 3 * 2 ^ (k - 2) := USize.toNat_ofNat_of_lt' (by lia)
+    have ebits : b.toUInt64.toNat = b := by
+      show (UInt64.ofNat b).toNat = b
+      exact UInt64.toNat_ofNat_of_lt' (by have : UInt64.size = 18446744073709551616 := rfl; lia)
+    have ebw : (USize.ofNat b).toNat = b := USize.toNat_ofNat_of_lt' (by lia)
+    have hX := val_lt_of_count x xo.toNat nx.toNat b hb0
+    have hY := val_lt_of_count y yo.toNat ny.toNat b hb0
+    rw [hcx] at hX; rw [hcy] at hY
+    have hnn : (nx + ny).toNat = nx.toNat + ny.toNat := toNat_add_of_lt_size (by lia)
+    refine ⟨by rw [n_hornerAll, n_zeros, hnn], ?_⟩
+    apply nttMul3_core (cx := cx) (cy := cy)
+    · lia
+    · lia
+    · exact ehalf
+    · exact eL3
+    · rw [ebits]; exact hb0
+    · rw [ebits]; exact hb124
+    · rw [ebw, ebits]
+    · lia
+    · lia
+    · lia
+    · intro hs
+      obtain ⟨e1, e2⟩ := hsq hs
+      subst e1
+      exact ⟨e2, by rw [← hcx, ← hcy]⟩
+    · exact hr3
+    · exact hr4
+    · rw [n_zeros, eL3, USize.toNat_ofNat_of_lt' (by have := USize.size_pos; lia), hk2,
+        Nat.mul_comm (4 * 2 ^ (k - 2)) r]
+      exact Nat.mul_le_mul_left r (by lia)
+    · rw [ebits]; exact hbits
+    · exact USize.toNat_ofNat_of_lt' (by lia)
+    · exact cy0
+    · rw [ebits]; exact hX
+    · rw [ebits]; exact hY
+    · rw [ebw, USize.toNat_ofNat_of_lt' (by lia)]
+      have : b * (cx + cy - 1) ≤ cx * b + cy * b := by
+        rw [Nat.mul_sub, Nat.mul_add]; rw [Nat.mul_comm b cx, Nat.mul_comm b cy]; lia
+      lia
+    · simp [BigNat.val, BigNat.valUpTo_zeros]
+    · rw [n_zeros, hnn, Nat.mul_add, Nat.pow_add]
+      exact Nat.mul_lt_mul'' (x.valFrom_lt' _ _) (y.valFrom_lt' _ _)
+  · contradiction
+
 public theorem nttMul_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy)
     (sq : Bool) (res : BigNat) (hnx : 0 < nx.toNat) (hny : 0 < ny.toNat)
     (hsq : sq = true → nx = ny ∧ x.valFrom xo.toNat nx.toNat = y.valFrom yo.toNat ny.toNat)
@@ -162,8 +293,12 @@ public theorem nttMul_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny
       res.val = x.valFrom xo.toNat nx.toNat * y.valFrom yo.toNat ny.toNat := by
   unfold nttMul at h
   generalize hP : nttParams nx.toNat ny.toNat = P at h
-  obtain ⟨r, k, b⟩ := P
+  obtain ⟨r, k, b, tr⟩ := P
   dsimp only at h
+  cases tr with
+  | true => exact nttMul3_spec x xo nx hx y yo ny hy sq r k b res hnx hny hsq h
+  | false =>
+  simp only [Bool.false_eq_true, ite_false] at h
   split at h
   · rename_i hf
     injection h with h
@@ -243,8 +378,11 @@ public theorem nttInto_spec (a : BigNat) (ao na : USize) (ha) (b : BigNat) (bo n
     r.1.valFrom co.toNat (na.toNat + nb.toNat) = a.valFrom ao.toNat na.toNat * b.valFrom bo.toNat nb.toNat ∧
       Frame c r.1 co.toNat (na.toNat + nb.toNat) := by
   unfold nttInto at h
-  split at h
-  · rename_i s hs
+  generalize hm : nttMul a ao na ha b bo nb hb sq = o at h
+  rcases o with _ | s
+  · simp at h
+  · have hs := hm
+    dsimp only at h
     split at h
     · rename_i hr
       injection h with h
@@ -259,6 +397,5 @@ public theorem nttInto_spec (a : BigNat) (ao na : USize) (ha) (b : BigNat) (bo n
       refine ⟨?_, hcw.2⟩
       rw [hcw.1, USize.toNat_zero, ← hn, ← BigNat.val_eq_valFrom, hv]
     · contradiction
-  · contradiction
 
 end Lean.Runtime.Big

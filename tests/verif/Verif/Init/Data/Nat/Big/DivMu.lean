@@ -343,8 +343,8 @@ public theorem blk_digits (m a b : Nat) (hm : m < 2 ^ (64 * b)) :
 public theorem muBlock_spec (v x blk : BigNat) (n h : Nat) (hv : v.IsNorm) (hx : x.IsNorm)
     (hb : blk.IsNorm) (hh : 1 ≤ h) (hhn : h ≤ n) (hvlo : 2 ^ (64 * n - 1) ≤ v.val)
     (hvhi : v.val < 2 ^ (64 * n))
-    (hx1 : x.val * (v.val / 2 ^ (64 * (n - h))) ≤ 2 ^ (128 * h))
-    (hx2 : 2 ^ (128 * h) < (x.val + 1) * (v.val / 2 ^ (64 * (n - h))))
+    (hx1 : x.val * (v.val / 2 ^ (64 * (n - h))) ≤ 2 ^ (128 * h) + 2 * (v.val / 2 ^ (64 * (n - h))))
+    (hx2 : 2 ^ (128 * h) < (x.val + 3) * (v.val / 2 ^ (64 * (n - h))))
     (hblk : blk.val < v.val * 2 ^ (64 * h)) (hfit : (4 * n + 80) * 8 ≤ maxBytes) :
     (muBlock v x blk n h).ok ∧ DivOpt blk.val v.val (muBlock v x blk n h).get := by
   have hmb := maxBytes_mul_lt
@@ -354,12 +354,22 @@ public theorem muBlock_spec (v x blk : BigNat) (n h : Nat) (hv : v.IsNorm) (hx :
   have hvh : 2 ^ (64 * h - 1) ≤ v.val / 2 ^ (64 * (n - h)) := by
     rw [Nat.le_div_iff_mul_le (Nat.two_pow_pos _), ← Nat.pow_add]
     exact Nat.le_trans (Nat.pow_le_pow_right (by decide) (by lia)) hvlo
-  have hxle : x.val ≤ 2 ^ (64 * h + 1) := by
-    have h1 := Nat.le_trans (Nat.mul_le_mul_left x.val hvh) hx1
-    rw [show 128 * h = (64 * h + 1) + (64 * h - 1) by lia, Nat.pow_add] at h1
-    exact Nat.le_of_mul_le_mul_right h1 (Nat.two_pow_pos _)
-  have hxn : x.n ≤ h + 1 := BigNat.n_le_of_lt x hx _ (Nat.lt_of_le_of_lt hxle
-    (Nat.pow_lt_pow_right (by decide) (by lia)))
+  have hxle : x.val < 2 ^ (64 * (h + 1)) := by
+    have hvh2 : v.val / 2 ^ (64 * (n - h)) < 2 ^ (64 * h) := by
+      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add]
+      exact Nat.lt_of_lt_of_le hvhi (Nat.pow_le_pow_right (by decide) (by lia))
+    have e1 : 2 ^ (64 * h) = 2 * 2 ^ (64 * h - 1) := by
+      rw [← Nat.pow_succ']; congr 1; lia
+    have e2 : 2 ^ (128 * h) = 2 ^ (64 * h) * 2 ^ (64 * h) := by rw [← Nat.pow_add]; congr 1; lia
+    have e3 : 2 ^ (64 * (h + 1)) = 2 ^ (64 * h) * 2 ^ 64 := by
+      rw [show 64 * (h + 1) = 64 * h + 64 by lia, Nat.pow_add]
+    have := approx_lt (2 ^ (64 * h)) _ x.val (by rw [e1]; have := Nat.two_pow_pos (64 * h - 1); lia)
+      (by rw [e1]; lia) hvh2 (by rw [← e2]; exact hx1)
+    rw [e3]
+    have : 4 * 2 ^ (64 * h) ≤ 2 ^ (64 * h) * 2 ^ 64 := by
+      rw [Nat.mul_comm]; exact Nat.mul_le_mul_left _ (by decide)
+    lia
+  have hxn : x.n ≤ h + 1 := BigNat.n_le_of_lt x hx _ hxle
   -- the size of `blk` and its top digits
   have hblk2 : blk.val < 2 ^ (64 * (n + h)) := by
     rw [Nat.mul_add, Nat.pow_add]; exact Nat.lt_of_lt_of_le hblk (Nat.mul_le_mul_right _ (Nat.le_of_lt hvhi))
@@ -385,7 +395,7 @@ public theorem muBlock_spec (v x blk : BigNat) (n h : Nat) (hv : v.IsNorm) (hx :
   generalize digitsBetween m (h + 1) (rt.n + x.n) = qq at qv qn ⊢
   have hqq : qq.val < 2 ^ (64 * (h + 1)) := by
     rw [qv, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
-    exact Nat.mul_lt_mul'' hrt (Nat.lt_of_le_of_lt hxle (Nat.pow_lt_pow_right (by decide) (by lia)))
+    exact Nat.mul_lt_mul'' hrt hxle
   have hqqn : qq.n ≤ h + 1 := BigNat.n_le_of_lt qq qn _ hqq
   obtain ⟨bb1, bb2⟩ := barrett_bound blk.val v.val x.val n h hh hhn hvlo hvhi hx1 hx2 hblk
   rw [← rtv, ← qv] at bb1 bb2
@@ -410,10 +420,10 @@ public theorem muBlock_spec (v x blk : BigNat) (n h : Nat) (hv : v.IsNorm) (hx :
       (Q := fun o => DivOpt blk.val v.val o)
       (signedDiff_spec A w.2 w.1 An wnorm hN1 True (fun _ => by lia) hNs) ?_ (Or.inr trivial)
     intro sd ⟨sn, slt, sc⟩ _
-    have hT : 4 * v.val < 2 ^ (64 * (w.1 - 1)) :=
+    have hT : 10 * v.val < 2 ^ (64 * (w.1 - 1)) :=
       Nat.lt_of_lt_of_le (by
-        have : 4 * v.val < 4 * 2 ^ (64 * n) := by lia
-        have h4 : 4 * 2 ^ (64 * n) ≤ 2 ^ (64 * n + 64) := by
+        have : 10 * v.val < 10 * 2 ^ (64 * n) := by lia
+        have h4 : 10 * 2 ^ (64 * n) ≤ 2 ^ (64 * n + 64) := by
           rw [Nat.pow_add, Nat.mul_comm]; exact Nat.mul_le_mul_left _ (by decide)
         exact Nat.lt_of_lt_of_le this h4) (Nat.pow_le_pow_right (by decide) (by lia))
     have hAlt : A.val < 2 ^ (64 * w.1) := Nat.lt_of_lt_of_le A.val_lt
@@ -470,80 +480,22 @@ public theorem n_mul_le_add (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok 
   rw [mv, Nat.mul_add, Nat.pow_add]
   exact Nat.mul_lt_mul'' a.val_lt b.val_lt
 
-/-- `o`, if any, is `⌊T / V⌋`. -/
-@[expose] public def RecipOpt (T V : Nat) (o : Option BigNat) : Prop :=
-  ∀ y, o = some y → y.val = T / V ∧ y.IsNorm
+/-- What `muRecip v n` computes: within `2` of `2^(128 n) / v` for `v` with its top bit set. -/
+@[expose] public def RecipSpec (n : Nat) (v x : BigNat) : Prop :=
+  x.IsNorm ∧ x.n ≤ 2 * n + 2 ∧ (2 ^ (64 * n - 1) ≤ v.val →
+    x.val * v.val ≤ 2 ^ (128 * n) + 2 * v.val ∧ 2 ^ (128 * n) < (x.val + 3) * v.val)
 
-public theorem muRecipFix_spec (vh t : BigNat) (hvh : vh.IsNorm) (ht : t.IsNorm) (hvpos : 0 < vh.val) :
-    ∀ fuel (x p : BigNat) (S : Nat), x.IsNorm → p.IsNorm → p.val = x.val * vh.val →
-      x.n ≤ S → p.n ≤ S → vh.n ≤ S → 1 ≤ S → (S + fuel + 1) * 8 ≤ maxBytes →
-      (muRecipFix vh t x p fuel).ok ∧ RecipOpt t.val vh.val (muRecipFix vh t x p fuel).get := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro x p S hx hp hpx _ _ _ _ _
-    refine ⟨trivial, fun y hy => ?_⟩
-    simp only [muRecipFix, Res.pure_get] at hy
-    split at hy
-    · next hc =>
-      cases hy
-      simp only [Bool.and_eq_true] at hc
-      have h1 := (cmp_ne_lt_iff t p ht hp).mp hc.1
-      have h2 := (cmp_eq_lt_iff _ vh (isNorm_sub t p) hvh).mp hc.2
-      rw [(val_sub t p ht hp).1] at h2
-      exact ⟨(Nat.div_eq_of_lt_le (by lia) (by rw [Nat.add_mul, Nat.one_mul]; lia)).symm, hx⟩
-    · contradiction
-  | succ fuel ih =>
-    intro x p S hx hp hpx hxS hpS hvS hS1 hfit
-    obtain ⟨v1, n1⟩ := val_one
-    have s1 : (ofUInt64 1).n ≤ 1 := (ofUInt64 1).n_le_of_val_lt n1 1 (by rw [v1]; decide)
-    rw [muRecipFix]
-    split
-    · next hlt =>
-      have hlt' := (cmp_eq_lt_iff t p ht hp).mp hlt
-      obtain ⟨xv, xn⟩ := val_sub x (ofUInt64 1) hx n1
-      obtain ⟨pv, pn⟩ := val_sub p vh hp hvh
-      have hx1 : 1 ≤ x.val := by
-        refine Nat.pos_of_ne_zero fun h0 => ?_
-        rw [h0, Nat.zero_mul] at hpx
-        lia
-      exact ih _ _ S xn pn (by rw [xv, pv, v1, hpx, Nat.sub_one_mul])
-        (Nat.le_trans (BigNat.n_le_of_val_le x _ xn (by rw [xv]; lia)) hxS)
-        (Nat.le_trans (BigNat.n_le_of_val_le p _ pn (by rw [pv]; lia)) hpS) hvS hS1 (by lia)
-    · next hge =>
-      have hge' : p.val ≤ t.val := Nat.le_of_not_lt fun h => hge ((cmp_eq_lt_iff t p ht hp).mpr h)
-      split
-      · next hlt2 =>
-        refine ⟨trivial, fun y hy => ?_⟩
-        simp only [Res.pure_get, Option.some.injEq] at hy
-        subst hy
-        have h2 := (cmp_eq_lt_iff _ vh (isNorm_sub t p) hvh).mp hlt2
-        rw [(val_sub t p ht hp).1] at h2
-        exact ⟨(Nat.div_eq_of_lt_le (by lia) (by rw [Nat.add_mul, Nat.one_mul]; lia)).symm, hx⟩
-      · have hm1 : max x.n (ofUInt64 1).n ≤ S := Nat.max_le.mpr ⟨hxS, by lia⟩
-        have hm2 : max p.n vh.n ≤ S := Nat.max_le.mpr ⟨hpS, hvS⟩
-        refine Res.bind_spec (F := True)
-          (P := fun x' : BigNat => x'.val = x.val + 1 ∧ x'.IsNorm ∧ x'.n ≤ S + 1)
-          (Q := RecipOpt t.val vh.val) ?_ ?_ (Or.inr trivial)
-        · intro _
-          have hok := add_ok x (ofUInt64 1) (by lia)
-          obtain ⟨av, an⟩ := val_add _ _ hok
-          exact ⟨hok, by rw [av, v1], an, Nat.le_trans (n_add_le _ _) (by lia)⟩
-        intro x' ⟨xv, xn, xs⟩ _
-        refine Res.bind_spec (F := True)
-          (P := fun p' : BigNat => p'.val = p.val + vh.val ∧ p'.IsNorm ∧ p'.n ≤ S + 1)
-          (Q := RecipOpt t.val vh.val) ?_ ?_ (Or.inr trivial)
-        · intro _
-          have hok := add_ok p vh (by lia)
-          obtain ⟨av, an⟩ := val_add _ _ hok
-          exact ⟨hok, av, an, Nat.le_trans (n_add_le _ _) (by lia)⟩
-        intro p' ⟨pv, pn, ps⟩ _
-        exact ih x' p' (S + 1) xn pn (by rw [pv, xv, hpx, Nat.add_mul, Nat.one_mul]) xs ps
-          (by lia) (by lia) (by lia)
+public theorem mod_pow_sub_one (a N : Nat) :
+    a * 2 ^ (64 * N) % (2 ^ (64 * N) - 1) = a % (2 ^ (64 * N) - 1) := by
+  have h := Nat.two_pow_pos (64 * N)
+  have e : a * 2 ^ (64 * N) = (2 ^ (64 * N) - 1) * a + a := by
+    have : 2 ^ (64 * N) = (2 ^ (64 * N) - 1) + 1 := by lia
+    conv => lhs; rw [this]
+    rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm]
+  rw [e, Nat.mul_add_mod]
 
 public theorem muRecip_spec : ∀ (n : Nat) (v : BigNat), v.IsNorm → v.n ≤ n →
-    (4 * n + 64) * 8 ≤ maxBytes →
-    (muRecip v n).ok ∧ (muRecip v n).get.IsNorm ∧ (muRecip v n).get.n ≤ 2 * n + 2 := by
+    (4 * n + 64) * 8 ≤ maxBytes → (muRecip v n).ok ∧ RecipSpec n v (muRecip v n).get := by
   intro n
   induction n using Nat.strongRecOn with
   | _ n ih =>
@@ -551,13 +503,15 @@ public theorem muRecip_spec : ∀ (n : Nat) (v : BigNat), v.IsNorm → v.n ≤ n
   have hmb := maxBytes_mul_lt
   obtain ⟨v1, n1⟩ := val_one
   have s1 : (ofUInt64 1).n ≤ 1 := (ofUInt64 1).n_le_of_val_lt n1 1 (by rw [v1]; decide)
+  have hvlt : v.val < 2 ^ (64 * n) :=
+    Nat.lt_of_lt_of_le v.val_lt (Nat.pow_le_pow_right (by decide) (by lia))
   rw [muRecip]
   split
   · split
     · next hv0 =>
       have e128 : (128 * n).toUSize.toNat = 128 * n := USize.toNat_ofNat_of_lt' (by lia)
       refine Res.bind_spec (F := True) (P := fun a : BigNat => a.val = 2 ^ (128 * n) ∧ a.IsNorm)
-        (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2)
+        (Q := RecipSpec n v)
         (Res.spec_of (P := fun a : BigNat => a.val = 2 ^ (128 * n) ∧ a.IsNorm)
           (fun _ => shiftLeft_ok _ _ (by rw [e128]; lia))
           (fun hok => by
@@ -571,43 +525,71 @@ public theorem muRecip_spec : ∀ (n : Nat) (v : BigNat), v.IsNorm → v.n ≤ n
       have han : a.n ≤ 2 * n + 1 :=
         BigNat.n_le_of_lt a an _ (by rw [av]; exact Nat.pow_lt_pow_right (by decide) (by lia))
       refine Res.bind_spec (F := True) (P := DivSpec a.val v.val)
-        (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2)
+        (Q := RecipSpec n v)
         (divModDC_spec a v hv0 an hv True (fun _ => ⟨by lia, by lia⟩)) ?_ (Or.inr trivial)
       intro r ⟨rq, _, rqn, _⟩ _
       refine ⟨trivial, ?_⟩
       simp only [Res.pure_get]
-      refine ⟨rqn, Nat.le_trans (BigNat.n_le_of_lt _ rqn (2 * n + 1) ?_) (by lia)⟩
-      rw [rq]
-      exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _)
-        (by rw [av]; exact Nat.pow_lt_pow_right (by decide) (by lia))
-    · exact ⟨trivial, BigNat.isNorm_empty, by simp only [Res.pure_get, BigNat.n_empty]; lia⟩
+      refine ⟨rqn, Nat.le_trans (BigNat.n_le_of_lt _ rqn (2 * n + 1) ?_) (by lia), fun hv1 => ?_⟩
+      · rw [rq]
+        exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _)
+          (by rw [av]; exact Nat.pow_lt_pow_right (by decide) (by lia))
+      · have hvpos : 0 < v.val := Nat.lt_of_lt_of_le (Nat.two_pow_pos _) hv1
+        have h1 := Nat.div_mul_le_self a.val v.val
+        have h2 := Nat.lt_mul_div_succ a.val hvpos
+        rw [rq, ← av]
+        constructor
+        · lia
+        · rw [Nat.mul_comm] at h2
+          have : (a.val / v.val + 1) * v.val ≤ (a.val / v.val + 3) * v.val :=
+            Nat.mul_le_mul_right _ (by lia)
+          lia
+    · refine ⟨trivial, BigNat.isNorm_empty, by simp only [Res.pure_get, BigNat.n_empty]; lia,
+        fun hv1 => ?_⟩
+      have : v.val = 0 := by
+        have := v.val_lt
+        rw [show v.n = 0 by lia, Nat.mul_zero, Nat.pow_zero] at this
+        lia
+      have := Nat.two_pow_pos (64 * n - 1)
+      lia
   · next hbig =>
     have h300 : muRecipDigits = 300 := rfl
     have hn : 300 < n := by lia
     dsimp only
-    obtain ⟨dv, dn⟩ := val_digitsBetween v (n - (n / 2 + 1)) n (by lia) (by lia)
-    have hdn : (digitsBetween v (n - (n / 2 + 1)) n).n ≤ n / 2 + 1 := BigNat.n_le_of_lt _ dn _ (by
-      rw [dv]
-      exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _))
-        (Nat.pow_le_pow_right (by decide) (by lia)))
-    obtain ⟨ihok, ihn, ihs⟩ := ih (n / 2 + 1) (by lia) _ dn hdn (by lia)
-    refine Res.bind_spec (F := True)
-      (P := fun xh : BigNat => xh.IsNorm ∧ xh.n ≤ 2 * (n / 2 + 1) + 2)
-      (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2) (fun _ => ⟨ihok, ihn, ihs⟩) ?_
-      (Or.inr trivial)
-    intro xh ⟨xhn, xhs⟩ _
-    refine Res.bind_spec (F := True) (P := MulWSpec v xh (n + 2))
-      (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2)
+    generalize hh : n / 2 + 1 = h
+    have hh1 : 151 ≤ h := by lia
+    have hhn : h < n := by lia
+    have hnh : n - h < h := by lia
+    obtain ⟨dv, dn⟩ := val_digitsBetween v (n - h) n (by lia) (by lia)
+    rw [blk_digits _ _ _ hvlt] at dv
+    have hvhlt : (digitsBetween v (n - h) n).val < 2 ^ (64 * h) := by
+      rw [dv, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add]
+      exact Nat.lt_of_lt_of_le hvlt (Nat.pow_le_pow_right (by decide) (by lia))
+    have hdn : (digitsBetween v (n - h) n).n ≤ h := BigNat.n_le_of_lt _ dn _ hvhlt
+    obtain ⟨ihok, ihs⟩ := ih h (by lia) _ dn hdn (by lia)
+    generalize digitsBetween v (n - h) n = vh at dv dn hvhlt hdn ihok ihs
+    refine Res.bind_spec (F := True) (P := RecipSpec h vh) (Q := RecipSpec n v)
+      (fun _ => ⟨ihok, ihs⟩) ?_ (Or.inr trivial)
+    intro xh ⟨xhn, xhs, xha⟩ _
+    refine Res.bind_spec (F := True) (P := MulWSpec v xh (n + 2)) (Q := RecipSpec n v)
       (mulW_spec v xh (n + 2) hv xhn (by lia) True (fun _ => ⟨by lia, by lia⟩)) ?_ (Or.inr trivial)
-    intro w ⟨wN0, wN, wn, wnorm, _⟩ _
+    intro w ⟨wN0, wN, wn, wnorm, wv⟩ _
     have hwN : w.1 ≤ 2 * n + 68 := by
       have : max (2 * (n + 2) + 64) (v.n + xh.n) ≤ 2 * n + 68 := Nat.max_le.mpr ⟨by lia, by lia⟩
       lia
-    generalize hE : (if w.1 ≤ n + (n / 2 + 1) then n + (n / 2 + 1) - w.1 else n + (n / 2 + 1)) = E
-    have hE' : E ≤ n + (n / 2 + 1) := by rw [← hE]; split <;> lia
+    generalize hE : (if w.1 ≤ n + h then n + h - w.1 else n + h) = E
+    have hE' : E ≤ n + h := by rw [← hE]; split <;> lia
+    have hEN : E < w.1 := by rw [← hE]; split <;> lia
+    -- `2^(64 E) ≡ 2^(64 (n + h))` modulo `2^(64 N) - 1`
+    have hEmod : 2 ^ (64 * E) % (2 ^ (64 * w.1) - 1) = 2 ^ (64 * (n + h)) % (2 ^ (64 * w.1) - 1) := by
+      rw [← hE]
+      split
+      · rw [show n + h = (n + h - w.1) + w.1 by lia, Nat.mul_add, Nat.pow_add, mod_pow_sub_one]
+        congr 3; lia
+      · rfl
     have e64 : (64 * E).toUSize.toNat = 64 * E := USize.toNat_ofNat_of_lt' (by lia)
     refine Res.bind_spec (F := True) (P := fun a : BigNat => a.val = 2 ^ (64 * E) ∧ a.IsNorm)
-      (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2)
+      (Q := RecipSpec n v)
       (Res.spec_of (P := fun a : BigNat => a.val = 2 ^ (64 * E) ∧ a.IsNorm)
         (fun _ => shiftLeft_ok _ _ (by rw [e64]; lia))
         (fun hok => by
@@ -617,62 +599,215 @@ public theorem muRecip_spec : ∀ (n : Nat) (v : BigNat), v.IsNorm → v.n ≤ n
     intro one ⟨onev, onen⟩ _
     have hone : one.n ≤ E + 1 :=
       BigNat.n_le_of_lt one onen _ (by rw [onev]; exact Nat.pow_lt_pow_right (by decide) (by lia))
-    refine Res.bind_spec (F := True) (P := SignedSpec one w.2 w.1)
-      (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2)
+    refine Res.bind_spec (F := True) (P := SignedSpec one w.2 w.1) (Q := RecipSpec n v)
       (signedDiff_spec one w.2 w.1 onen wnorm (by lia) True (fun _ => by lia) (by lia)) ?_
       (Or.inr trivial)
-    intro sd ⟨sn, slt, _⟩ _
+    intro sd ⟨sn, slt, sc⟩ _
     have hsdn : sd.2.n ≤ w.1 := BigNat.n_le_of_lt _ sn _ slt
-    have en : (n - (n / 2 + 1)).toUSize.toNat = n - (n / 2 + 1) := USize.toNat_ofNat_of_lt' (by lia)
-    refine Res.bind_spec (F := True) (P := fun x0 : BigNat => x0.n ≤ xh.n + (n - (n / 2 + 1)))
-      (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2)
-      (Res.spec_of (P := fun x0 : BigNat => x0.n ≤ xh.n + (n - (n / 2 + 1)))
+    have en : (n - h).toUSize.toNat = n - h := USize.toNat_ofNat_of_lt' (by lia)
+    refine Res.bind_spec (F := True)
+      (P := fun x0 : BigNat => x0.val = xh.val * 2 ^ (64 * (n - h)) ∧ x0.n ≤ xh.n + (n - h))
+      (Q := RecipSpec n v)
+      (Res.spec_of (P := fun x0 : BigNat => x0.val = xh.val * 2 ^ (64 * (n - h)) ∧
+          x0.n ≤ xh.n + (n - h))
         (fun _ => shiftDigits_ok _ _ (by rw [en]; lia))
         (fun hok => by
-          have := (val_shiftDigits _ _ hok).2
+          have := val_shiftDigits _ _ hok
           rw [en] at this
           exact this)) ?_ (Or.inr trivial)
-    intro x0 hx0 _
-    obtain ⟨_, edn⟩ := val_digitsBetween sd.2 (n / 2 + 1 - 2) sd.2.n (by lia) (by lia)
-    have hen := n_digitsBetween_le sd.2 (n / 2 + 1 - 2) sd.2.n (by lia) (by lia)
-    generalize digitsBetween sd.2 (n / 2 + 1 - 2) sd.2.n = e at edn hen ⊢
-    refine Res.bind_spec (F := True) (P := fun m : BigNat => m.IsNorm ∧ m.n ≤ xh.n + e.n)
-      (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2)
+    intro x0 ⟨x0v, hx0⟩ _
+    obtain ⟨ev, edn⟩ := val_digitsBetween_top sd.2 (h - 2) (by lia)
+    have hen := n_digitsBetween_le sd.2 (h - 2) sd.2.n (by lia) (by lia)
+    generalize digitsBetween sd.2 (h - 2) sd.2.n = e at ev edn hen ⊢
+    refine Res.bind_spec (F := True)
+      (P := fun m : BigNat => m.val = xh.val * e.val ∧ m.IsNorm ∧ m.n ≤ xh.n + e.n)
+      (Q := RecipSpec n v)
       (fun _ => by
         have hok := mul_ok xh e xhn edn (by lia)
-        exact ⟨hok, (val_mul xh e xhn edn hok).2, n_mul_le_add xh e xhn edn hok⟩) ?_ (Or.inr trivial)
-    intro m ⟨mn, ms⟩ _
-    obtain ⟨_, cn⟩ := val_digitsBetween m (n / 2 + 1 + 2) (xh.n + e.n) (by lia)
+        obtain ⟨mv, mn⟩ := val_mul xh e xhn edn hok
+        exact ⟨hok, mv, mn, n_mul_le_add xh e xhn edn hok⟩) ?_ (Or.inr trivial)
+    intro m ⟨mv, mn, ms⟩ _
+    have hmlt : m.val < 2 ^ (64 * (xh.n + e.n)) := by
+      rw [mv, Nat.mul_add, Nat.pow_add]; exact Nat.mul_lt_mul'' xh.val_lt e.val_lt
+    obtain ⟨cv, cn⟩ := val_digitsBetween m (h + 2) (xh.n + e.n) (by lia)
       (by have := xh.n_le; have := e.n_le; lia)
-    have hcn := n_digitsBetween_le m (n / 2 + 1 + 2) (xh.n + e.n) (by lia)
+    rw [blk_digits _ _ _ hmlt] at cv
+    have hcn := n_digitsBetween_le m (h + 2) (xh.n + e.n) (by lia)
       (by have := xh.n_le; have := e.n_le; lia)
-    generalize digitsBetween m (n / 2 + 1 + 2) (xh.n + e.n) = c at cn hcn ⊢
-    refine Res.bind_spec (F := True) (P := fun x : BigNat => x.IsNorm)
-      (Q := fun x : BigNat => x.IsNorm ∧ x.n ≤ 2 * n + 2) ?_ ?_ (Or.inr trivial)
+    generalize digitsBetween m (h + 2) (xh.n + e.n) = c at cv cn hcn ⊢
+    -- the arithmetic of the step
+    have hstep : 2 ^ (64 * n - 1) ≤ v.val →
+        (sd.1 = false → (x0.val + c.val) * v.val ≤ 2 ^ (128 * n) + 2 * v.val ∧
+          2 ^ (128 * n) < (x0.val + c.val + 3) * v.val) ∧
+        (sd.1 = true → c.val + 1 ≤ x0.val ∧
+          (x0.val - (c.val + 1)) * v.val ≤ 2 ^ (128 * n) + 2 * v.val ∧
+          2 ^ (128 * n) < (x0.val - (c.val + 1) + 3) * v.val) := by
+      intro hv1
+      generalize hS : 2 ^ (64 * (n - h)) = S at dv x0v
+      generalize hHh : 2 ^ (64 * h) = Hh at hvhlt
+      have hG : 2 ^ (64 * n) = Hh * S := by
+        rw [← hS, ← hHh, ← Nat.pow_add]; congr 1; lia
+      have hβ : 2 ^ (128 * n) = (Hh * S) * (Hh * S) := by
+        rw [← hG, ← Nat.pow_add]; congr 1; lia
+      have hB : 2 ^ (64 * (n + h)) = Hh * Hh * S := by
+        rw [← hS, ← hHh, ← Nat.pow_add, ← Nat.pow_add]; congr 1; lia
+      have hH2 : 2 ^ (128 * h) = Hh * Hh := by rw [← hHh, ← Nat.pow_add]; congr 1; lia
+      have hS1 : 0 < S := by rw [← hS]; exact Nat.two_pow_pos _
+      have h128 : 128 * S ≤ Hh := by
+        rw [← hS, ← hHh, show 64 * h = (64 * (n - h) + 7) + (64 * h - 64 * (n - h) - 7) by lia,
+          Nat.pow_add, Nat.pow_add]
+        have := Nat.two_pow_pos (64 * h - 64 * (n - h) - 7)
+        have : 128 ≤ 2 ^ 7 * 2 ^ (64 * h - 64 * (n - h) - 7) := by
+          have : 1 ≤ 2 ^ (64 * h - 64 * (n - h) - 7) := this
+          have : (2 : Nat) ^ 7 = 128 := rfl
+          lia
+        calc 128 * 2 ^ (64 * (n - h)) ≤ 2 ^ 7 * 2 ^ (64 * h - 64 * (n - h) - 7) * 2 ^ (64 * (n - h)) :=
+              Nat.mul_le_mul_right _ this
+          _ = 2 ^ (64 * (n - h)) * 2 ^ 7 * 2 ^ (64 * h - 64 * (n - h) - 7) := by
+              rw [Nat.mul_comm (2 ^ 7 * _), Nat.mul_assoc]
+      -- the top digits
+      have hvd := Nat.div_add_mod v.val S
+      rw [← dv] at hvd
+      have hvl := Nat.mod_lt v.val hS1
+      have hvh1 : Hh ≤ 2 * vh.val := by
+        have hlo : 2 ^ (64 * n - 1) * 2 = Hh * S := by rw [← hG, ← Nat.pow_succ]; congr 1; lia
+        have : Hh * S ≤ 2 * vh.val * S + 2 * (v.val % S) := by
+          have : 2 * vh.val * S = 2 * (S * vh.val) := by grind
+          lia
+        have : Hh * S < (2 * vh.val + 2) * S := by
+          have : (2 * vh.val + 2) * S = 2 * vh.val * S + 2 * S := by grind
+          lia
+        have := Nat.lt_of_mul_lt_mul_right this
+        -- `Hh` and `2 vh` are both even
+        have hHe : Hh = 2 * (Hh / 2) := by
+          rw [← hHh, show 64 * h = (64 * h - 1) + 1 by lia, Nat.pow_succ]; lia
+        lia
+      have hvh2 : 2 ^ (64 * h - 1) ≤ vh.val := by
+        have : Hh = 2 * 2 ^ (64 * h - 1) := by
+          rw [← hHh, ← Nat.pow_succ']; congr 1; lia
+        lia
+      rw [hH2] at xha
+      obtain ⟨ih1, ih2⟩ := xha hvh2
+      have hv' : v.val = vh.val * S + v.val % S := by rw [Nat.mul_comm]; lia
+      obtain ⟨b1, b2, b3, b4⟩ := newton_bounds Hh S v.val vh.val (v.val % S) xh.val hv' hvl hvh1
+        hvhlt h128 ih1 ih2
+      -- the signed difference
+      have hT : 5 * (Hh * S) ≤ 2 ^ (64 * (w.1 - 1)) := by
+        rw [← hG]
+        calc 5 * 2 ^ (64 * n) ≤ 2 ^ 64 * 2 ^ (64 * n) := Nat.mul_le_mul_right _ (by decide)
+          _ = 2 ^ (64 * (n + 1)) := by rw [← Nat.pow_add]; congr 1; lia
+          _ ≤ 2 ^ (64 * (w.1 - 1)) := Nat.pow_le_pow_right (by decide) (by lia)
+      have hAlt : one.val < 2 ^ (64 * w.1) := by
+        rw [onev]; exact Nat.pow_lt_pow_right (by decide) (by lia)
+      have hPlt : w.2.val < 2 ^ (64 * w.1) := Nat.lt_of_lt_of_le w.2.val_lt
+        (Nat.pow_le_pow_right (by decide) (by lia))
+      obtain ⟨sf, st⟩ := sc (Hh * Hh * S) (v.val * xh.val) hAlt hPlt (by rw [onev, hEmod, hB]) wv
+        (by lia) (by lia)
+      -- the correction
+      have hD : 2 ^ (64 * (h - 2)) * 2 ^ (64 * (h + 2)) = Hh * Hh := by
+        rw [← hH2, ← Nat.pow_add]; congr 1; lia
+      have he1 : e.val * 2 ^ (64 * (h - 2)) ≤ sd.2.val := by rw [ev]; exact Nat.div_mul_le_self _ _
+      have he2 : sd.2.val < (e.val + 1) * 2 ^ (64 * (h - 2)) := by
+        rw [ev, Nat.mul_comm]; exact Nat.lt_mul_div_succ _ (Nat.two_pow_pos _)
+      have hc1 : c.val * 2 ^ (64 * (h + 2)) ≤ xh.val * e.val := by
+        rw [cv, mv]; exact Nat.div_mul_le_self _ _
+      have hc2 : xh.val * e.val < (c.val + 1) * 2 ^ (64 * (h + 2)) := by
+        rw [cv, mv, Nat.mul_comm _ (2 ^ (64 * (h + 2)))]
+        exact Nat.lt_mul_div_succ _ (Nat.two_pow_pos _)
+      obtain ⟨k1, k2⟩ := newton_core (Hh * Hh) (2 ^ (64 * (h - 2))) (2 ^ (64 * (h + 2))) xh.val
+        sd.2.val e.val c.val hD he1 he2 hc1 hc2
+      have hxD : xh.val * 2 ^ (64 * (h - 2)) ≤ Hh * Hh := by
+        rw [← hD, Nat.mul_comm (2 ^ (64 * (h - 2)))]
+        refine Nat.mul_le_mul_right _ (Nat.le_trans b1 ?_)
+        rw [show 64 * (h + 2) = 64 * h + 128 by lia, Nat.pow_add, hHh]
+        have h4 : 4 ≤ 2 ^ 128 := Nat.le_trans (by decide : 4 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by decide) (by decide))
+        have : 1 ≤ Hh := by lia
+        have : Hh * 4 ≤ Hh * 2 ^ 128 := Nat.mul_le_mul_left _ h4
+        lia
+      have hvpos : 0 < v.val := Nat.lt_of_lt_of_le (Nat.two_pow_pos _) hv1
+      have hH0 : 0 < Hh * Hh := Nat.mul_pos (by lia) (by lia)
+      have hSH : S * (Hh * Hh) = Hh * Hh * S := Nat.mul_comm _ _
+      have hBB : Hh * Hh * S * (Hh * Hh * S) = (Hh * S) * (Hh * S) * (Hh * Hh) := by grind
+      rw [hβ, x0v]
+      constructor
+      · intro hs1
+        have hs := sf hs1
+        have hss := newton_sq Hh S v.val vh.val (v.val % S) sd.2.val hv' hvh1 h128 (by lia)
+        exact newton_pos _ _ _ S _ _ xh.val _ sd.2.val c.val hBB hSH rfl hs k1 k2 hss hxD hH0 hvpos
+      · intro hs1
+        have hs := st hs1
+        have hss := newton_sq Hh S v.val vh.val (v.val % S) sd.2.val hv' hvh1 h128 (by lia)
+        have hc := newton_c Hh S xh.val sd.2.val c.val h128 hS1 b2 (by lia) k1
+        exact ⟨hc, newton_neg _ _ _ S _ _ xh.val _ sd.2.val c.val hBB hSH rfl hs k1 k2 hss hxD hH0
+          hvpos hc⟩
+    refine Res.bind_spec (F := True) (P := fun x : BigNat => x.IsNorm ∧ (2 ^ (64 * n - 1) ≤ v.val →
+        x.val * v.val ≤ 2 ^ (128 * n) + 2 * v.val ∧ 2 ^ (128 * n) < (x.val + 3) * v.val))
+      (Q := RecipSpec n v) ?_ ?_ (Or.inr trivial)
     · intro _
       split
-      · exact Res.bind_spec (F := True) (P := fun _ => True) (Q := fun x : BigNat => x.IsNorm)
-          (fun _ => ⟨add_ok _ _ (by
-            have : max c.n (ofUInt64 1).n ≤ 3 * n + 72 := Nat.max_le.mpr ⟨by lia, by lia⟩
-            lia), trivial⟩)
-          (fun _ _ _ => ⟨trivial, isNorm_sub _ _⟩) (Or.inr trivial)
-      · have hok := add_ok x0 c (by
+      · next hs1 =>
+        refine Res.bind_spec (F := True) (P := fun y : BigNat => y.val = c.val + 1 ∧ y.IsNorm)
+          (Q := fun x : BigNat => x.IsNorm ∧ (2 ^ (64 * n - 1) ≤ v.val →
+            x.val * v.val ≤ 2 ^ (128 * n) + 2 * v.val ∧ 2 ^ (128 * n) < (x.val + 3) * v.val))
+          (fun _ => by
+            have hok := add_ok c (ofUInt64 1) (by
+              have : max c.n (ofUInt64 1).n ≤ 3 * n + 72 := Nat.max_le.mpr ⟨by lia, by lia⟩
+              lia)
+            obtain ⟨yv, yn⟩ := val_add _ _ hok
+            exact ⟨hok, by rw [yv, v1], yn⟩)
+          (fun y ⟨yv, yn⟩ _ => ⟨trivial, isNorm_sub _ _, fun hv1 => ?_⟩) (Or.inr trivial)
+        obtain ⟨hc, a1, a2⟩ := (hstep hv1).2 hs1
+        -- `x0` is normalized
+        have hx0n : x0.IsNorm := by
+          refine BigNat.isNorm_of_pow_le _ fun hpos => ?_
+          have hxpos : 0 < xh.val := by
+            have : 0 < x0.val := by lia
+            rw [x0v] at this
+            exact Nat.pos_of_mul_pos_right this
+          have hxn := xh.pow_le_val xhn (BigNat.n_pos_of_val_pos xh hxpos)
+          rw [x0v]
+          refine Nat.le_trans ?_ (Nat.mul_le_mul_right _ hxn)
+          rw [← Nat.pow_add]
+          exact Nat.pow_le_pow_right (by decide) (by lia)
+        simp only [Res.pure_get]
+        rw [(val_sub x0 y hx0n yn).1, yv]
+        exact ⟨a1, a2⟩
+      · next hs1 =>
+        have hok := add_ok x0 c (by
           have : max x0.n c.n ≤ 3 * n + 72 := Nat.max_le.mpr ⟨by lia, by lia⟩
           lia)
-        exact ⟨hok, (val_add _ _ hok).2⟩
-    intro x hx _
+        obtain ⟨av, an⟩ := val_add _ _ hok
+        refine ⟨hok, an, fun hv1 => ?_⟩
+        rw [av]
+        exact (hstep hv1).1 (by simpa using hs1)
+    intro x ⟨hx, hxa⟩ _
     refine ⟨trivial, ?_⟩
     simp only [Res.pure_get]
     split
-    · exact ⟨hx, by lia⟩
-    · exact ⟨BigNat.isNorm_empty, by rw [BigNat.n_empty]; lia⟩
+    · exact ⟨hx, by lia, hxa⟩
+    · next hxn =>
+      refine ⟨BigNat.isNorm_empty, by rw [BigNat.n_empty]; lia, fun hv1 => ?_⟩
+      exfalso
+      obtain ⟨a1, -⟩ := hxa hv1
+      have hG2 : 2 ^ (64 * n) = 2 * 2 ^ (64 * n - 1) := by
+        rw [← Nat.pow_succ']; congr 1; lia
+      have hβ : 2 ^ (128 * n) = 2 ^ (64 * n) * 2 ^ (64 * n) := by rw [← Nat.pow_add]; congr 1; lia
+      have := approx_lt (2 ^ (64 * n)) v.val x.val (by have := Nat.two_pow_pos (64 * n - 1); lia)
+        (by lia) hvlt (by rw [← hβ]; exact a1)
+      have : x.val < 2 ^ (64 * (n + 2)) := by
+        rw [show 64 * (n + 2) = 64 * n + 128 by lia, Nat.pow_add]
+        have : 4 ≤ 2 ^ 128 := Nat.le_trans (by decide : 4 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by decide) (by decide))
+        have : 2 ^ (64 * n) * 4 ≤ 2 ^ (64 * n) * 2 ^ 128 := Nat.mul_le_mul_left _ this
+        lia
+      have := BigNat.n_le_of_lt x hx _ this
+      lia
 
 /-! ## Barrett's division -/
 
 public theorem muLoop_spec (u v x : BigNat) (n h M : Nat) (hv : v.IsNorm) (hx : x.IsNorm)
     (hh : 1 ≤ h) (hhn : h ≤ n) (hvlo : 2 ^ (64 * n - 1) ≤ v.val) (hvhi : v.val < 2 ^ (64 * n))
-    (hx1 : x.val * (v.val / 2 ^ (64 * (n - h))) ≤ 2 ^ (128 * h))
-    (hx2 : 2 ^ (128 * h) < (x.val + 1) * (v.val / 2 ^ (64 * (n - h))))
+    (hx1 : x.val * (v.val / 2 ^ (64 * (n - h))) ≤ 2 ^ (128 * h) + 2 * (v.val / 2 ^ (64 * (n - h))))
+    (hx2 : 2 ^ (128 * h) < (x.val + 3) * (v.val / 2 ^ (64 * (n - h))))
     (hM : 64 * M < USize.size) (hfit : (4 * n + 80) * 8 ≤ maxBytes)
     (hfu : (h + u.n) * 8 ≤ maxBytes) :
     ∀ j (q r : BigNat), j * h ≤ M → q.IsNorm → r.IsNorm → r.val < v.val →
@@ -773,61 +908,30 @@ public theorem muDivMod_spec (u v : BigNat) (n k : Nat) (hu : u.IsNorm) (hv : v.
     exact Nat.lt_of_lt_of_le hvhi (Nat.pow_le_pow_right (by decide) (by lia))
   have hvhn : vh.n ≤ h := BigNat.n_le_of_lt vh vhn h hvh_hi
   have hvhpos : 0 < vh.val := Nat.lt_of_lt_of_le (Nat.two_pow_pos _) hvh_lo
-  obtain ⟨rok, rn, rs⟩ := muRecip_spec h vh vhn hvhn (by lia)
-  refine Res.bind_spec (F := True) (P := fun x0 : BigNat => x0.IsNorm ∧ x0.n ≤ 2 * h + 2)
-    (Q := DivSpec u.val v.val) (fun _ => ⟨rok, rn, rs⟩) ?_ (Or.inr trivial)
-  intro x0 ⟨x0n, x0s⟩ _
-  have e128 : (128 * h).toUSize.toNat = 128 * h := USize.toNat_ofNat_of_lt' (by lia)
-  refine Res.bind_spec (F := True) (P := fun t : BigNat => t.val = 2 ^ (128 * h) ∧ t.IsNorm)
-    (Q := DivSpec u.val v.val)
-    (Res.spec_of (P := fun t : BigNat => t.val = 2 ^ (128 * h) ∧ t.IsNorm)
-      (fun _ => shiftLeft_ok _ _ (by
-        have : (ofUInt64 1).n ≤ 1 := (ofUInt64 1).n_le_of_val_lt n1 1 (by rw [v1]; decide)
-        rw [e128]; lia))
-      (fun hok => by
-        have := val_shiftLeft _ _ hok
-        rw [e128, v1, Nat.one_mul] at this
-        exact this)) ?_ (Or.inr trivial)
-  intro t ⟨tv, tn⟩ _
-  refine Res.bind_spec (F := True)
-    (P := fun p : BigNat => p.val = x0.val * vh.val ∧ p.IsNorm ∧ p.n ≤ x0.n + vh.n)
-    (Q := DivSpec u.val v.val)
-    (fun _ => by
-      have hok := mul_ok x0 vh x0n vhn (by lia)
-      obtain ⟨pv, pn⟩ := val_mul x0 vh x0n vhn hok
-      exact ⟨hok, pv, pn, n_mul_le_add x0 vh x0n vhn hok⟩) ?_ (Or.inr trivial)
-  intro p ⟨pv, pn, ps⟩ _
-  refine Res.bind_spec (F := True) (P := RecipOpt t.val vh.val) (Q := DivSpec u.val v.val)
-    (fun _ => muRecipFix_spec vh t vhn tn hvhpos 4 x0 p (3 * h + 2) x0n pn pv (by lia) (by lia)
-      (by lia) (by lia) (by lia)) ?_ (Or.inr trivial)
-  intro o ho _
-  rcases o with _ | x
+  obtain ⟨rok, rs⟩ := muRecip_spec h vh vhn hvhn (by lia)
+  refine Res.bind_spec (F := True) (P := RecipSpec h vh) (Q := DivSpec u.val v.val)
+    (fun _ => ⟨rok, rs⟩) ?_ (Or.inr trivial)
+  intro x ⟨xn, _, xa⟩ _
+  obtain ⟨hx1, hx2⟩ := xa hvh_lo
+  rw [vhv] at hx1 hx2
+  have hdm := Nat.div_add_mod (k + h - 1) h
+  have hml := Nat.mod_lt (k + h - 1) (by lia : 0 < h)
+  generalize (k + h - 1) / h = nb at hdm ⊢
+  have hnb1 : k ≤ nb * h := by rw [Nat.mul_comm]; lia
+  have hnb2 : nb * h ≤ k + h := by rw [Nat.mul_comm]; lia
+  obtain ⟨rv, rn'⟩ := val_digitsBetween_top u (nb * h) (by lia)
+  have hrlt : (digitsBetween u (nb * h) u.n).val < v.val := by
+    rw [rv, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
+    exact Nat.lt_of_lt_of_le huv (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by lia)))
+  refine Res.bind_spec (F := True) (P := DivOpt u.val v.val) (Q := DivSpec u.val v.val)
+    (fun _ => muLoop_spec u v x n h (k + h) hv xn hh1 hhn hvlo hvhi hx1 hx2 (by lia) (by lia)
+      (by lia) nb BigNat.empty _ hnb2 BigNat.isNorm_empty rn' hrlt
+      (by rw [BigNat.val_empty, Nat.zero_mul, Nat.zero_add, rv, Nat.mul_comm h nb])) ?_
+    (Or.inr trivial)
+  intro o2 ho2 _
+  rcases o2 with _ | r
   · exact hdc
-  · obtain ⟨xv, xn⟩ := ho x rfl
-    rw [tv] at xv
-    have hx1 : x.val * (v.val / 2 ^ (64 * (n - h))) ≤ 2 ^ (128 * h) := by
-      rw [xv, ← vhv]; exact Nat.div_mul_le_self _ _
-    have hx2 : 2 ^ (128 * h) < (x.val + 1) * (v.val / 2 ^ (64 * (n - h))) := by
-      have := Nat.lt_mul_div_succ (2 ^ (128 * h)) hvhpos
-      rw [xv, ← vhv]; rwa [Nat.mul_comm vh.val] at this
-    have hdm := Nat.div_add_mod (k + h - 1) h
-    have hml := Nat.mod_lt (k + h - 1) (by lia : 0 < h)
-    generalize (k + h - 1) / h = nb at hdm ⊢
-    have hnb1 : k ≤ nb * h := by rw [Nat.mul_comm]; lia
-    have hnb2 : nb * h ≤ k + h := by rw [Nat.mul_comm]; lia
-    obtain ⟨rv, rn'⟩ := val_digitsBetween_top u (nb * h) (by lia)
-    have hrlt : (digitsBetween u (nb * h) u.n).val < v.val := by
-      rw [rv, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
-      exact Nat.lt_of_lt_of_le huv (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by lia)))
-    refine Res.bind_spec (F := True) (P := DivOpt u.val v.val) (Q := DivSpec u.val v.val)
-      (fun _ => muLoop_spec u v x n h (k + h) hv xn hh1 hhn hvlo hvhi hx1 hx2 (by lia) (by lia)
-        (by lia) nb BigNat.empty _ hnb2 BigNat.isNorm_empty rn' hrlt
-        (by rw [BigNat.val_empty, Nat.zero_mul, Nat.zero_add, rv, Nat.mul_comm h nb])) ?_
-      (Or.inr trivial)
-    intro o2 ho2 _
-    rcases o2 with _ | r
-    · exact hdc
-    · exact ⟨trivial, ho2 r rfl⟩
+  · exact ⟨trivial, ho2 r rfl⟩
 
 public theorem divModMu_spec (a b : BigNat) (hb0 : 0 < b.n) (ha : a.IsNorm) (hb : b.IsNorm)
     (hb2 : 2 ≤ b.n) (hab : 4 * b.n + 17 ≤ 3 * a.n) (hfit : (4 * a.n + 64) * 8 ≤ maxBytes) :
@@ -918,7 +1022,7 @@ memory.
 public theorem divMod_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (divMod a b).ok) :
     (divMod a b).get.1.val = a.val / b.val ∧ (divMod a b).get.2.val = a.val % b.val ∧
       (divMod a b).get.1.IsNorm ∧ (divMod a b).get.2.IsNorm := by
-  have hmu : muDigits = 5000 := rfl
+  have hmu : muDigits = 2500 := rfl
   revert hok
   unfold divMod
   split
@@ -930,7 +1034,7 @@ public theorem divMod_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok :
 /-- `divMod` does not run out of memory if twice the dividend fits into `maxBytes`. -/
 public theorem divMod_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) : (divMod a b).ok := by
-  have hmu : muDigits = 5000 := rfl
+  have hmu : muDigits = 2500 := rfl
   unfold divMod
   split
   · next h => exact (divModMu_spec a b _ ha hb (by lia) (by lia) h.2.2).1
@@ -950,7 +1054,7 @@ public theorem divMod_triple (x y : BigNat) (E : Unit → Prop) :
 /-- `div` computes the quotient (with `a / 0 = 0`) unless it runs out of memory. -/
 public theorem div_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (div a b).ok) :
     (div a b).get.val = a.val / b.val ∧ (div a b).get.IsNorm := by
-  have hmu : muDigits = 5000 := rfl
+  have hmu : muDigits = 2500 := rfl
   revert hok
   unfold div
   split
@@ -969,7 +1073,7 @@ public theorem div_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (d
 /-- `div` does not run out of memory if twice the dividend fits into `maxBytes`. -/
 public theorem div_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) : (div a b).ok := by
-  have hmu : muDigits = 5000 := rfl
+  have hmu : muDigits = 2500 := rfl
   unfold div
   split
   · next h =>
@@ -982,7 +1086,7 @@ public theorem div_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
 /-- `div` does not run out of memory when `divMod` does not. -/
 public theorem div_ok_of_divMod_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (hok : (divMod a b).ok) : (div a b).ok := by
-  have hmu : muDigits = 5000 := rfl
+  have hmu : muDigits = 2500 := rfl
   unfold div
   split
   · next h =>

@@ -326,13 +326,13 @@ public theorem convPrime_spec (i : Nat) (hi : i < 4) [NeZero (nttP i).toNat]
   -- the forward transforms
   have hfwd : ∀ (z : BigNat) (zo nz : USize) (hzz) (cz : USize), cz.toNat ≤ 2 * half.toNat →
       cz.toNat * bw.toNat < USize.size →
-      (fwdLevels (nttP i) (nttPinv i) (splitLoop (nttP i) (nttPinv i) z zo nz hzz bits bw cz half
+      (fwdTop (nttP i) (nttPinv i) (splitLoop (nttP i) (nttPinv i) z zo nz hzz bits bw cz half
         (zeros (half + half) hz) hzn 0 0) (twTable (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i) 1 (nttR2 i)))
-          (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)) k half hh h1) (half >>> 1)).n = 2 * half.toNat ∧
+          (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)) k half hh h1) (half >>> 1) (k % 2 == 0)).n = 2 * half.toNat ∧
       Sem (nttP i).toNat (4 * (nttP i).toNat)
-        (fwdLevels (nttP i) (nttPinv i) (splitLoop (nttP i) (nttPinv i) z zo nz hzz bits bw cz half
+        (fwdTop (nttP i) (nttPinv i) (splitLoop (nttP i) (nttPinv i) z zo nz hzz bits bw cz half
           (zeros (half + half) hz) hzn 0 0) (twTable (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i) 1 (nttR2 i)))
-            (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)) k half hh h1) (half >>> 1))
+            (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)) k half hh h1) (half >>> 1) (k % 2 == 0))
         (fwdF zT (k - 1) (splitS (cfv (nttP i) (nttPinv i) (z.valFrom zo.toNat nz.toNat) bits.toNat cz.toNat)
           half.toNat cz.toNat)) := by
     intro z zo nz hzz cz hcz hsz
@@ -340,8 +340,8 @@ public theorem convPrime_spec (i : Nat) (hi : i < 4) [NeZero (nttP i).toNat]
       (zeros (half + half) hz) hzn 0 0 (by rw [n_zeros, e2]) (by simp) (by simp)
       ((Sem.zeros _ _ (by lia) _ _).congr fun y _ => by simp [splitS])
       (fun y _ _ => by rw [digit_zeros]; lia)
-    refine ⟨by simp only [n_fwdLevels, n_splitLoop, n_zeros, e2]; lia, ?_⟩
-    refine fwdLevels_sem hP _ _ (half >>> 1) (fun j hj => (htwS.2 j hj).1) zT
+    refine ⟨by simp only [n_fwdTop, n_splitLoop, n_zeros, e2]; lia, ?_⟩
+    refine fwdTop_sem hP _ _ (half >>> 1) _ (fun j hj => (htwS.2 j hj).1) zT
       (fun j hj => (htwS.2 j hj).2 (by rw [← hhalf, ← htwS.1]; exact hj))
       (by simp only [n_splitLoop, n_zeros, e2, htwS.1]; lia) (k - 1) _
       (by rw [show half >>> 1 = half >>> USize.ofNat 1 from rfl, usize_shr_toNat half 1 (by decide), hhalf])

@@ -26,8 +26,16 @@ and the pointwise products absorb the factor `L` and the Montgomery factors.
 Residues are kept lazily reduced: below `4p` in the forward transform and below `2p` in the
 inverse transform, with Montgomery multiplication (`mont`) by constants below `p`.
 
+For lengths between powers of two there is a truncated transform of length `3 Q` with `Q = 2^(k-2)`:
+the residues modulo `x^Q - 1`, `x^Q + 1` and `x^Q - i`, for `i = T[1]` a square root of `-1`, are
+computed from the three blocks of the operands (`split3Loop`) and transformed as the first three
+quarters of a transform of length `4 Q`; the inverse stops at blocks of length `Q`, and
+`crt3Loop` recovers the product from its three residues. The modulus `(x^Q - 1) (x^Q + 1) (x^Q - i)`
+is not cyclic, so the product must have fewer than `3 Q` coefficients.
+
 The coefficient size is chosen so that the coefficients of the product are below the product of
-the primes, and the number of primes so that the work `r * L` is least.
+the primes, and the length, `2^k` or `3 2^(k-2)`, and the number of primes so that the work
+`r L (k + 4)` is least.
 -/
 
 set_option compiler.extract_closed false
@@ -363,6 +371,18 @@ decreasing_by omega
 @[simp] public theorem n_fwdLevels (p pinv a tw m) : (fwdLevels p pinv a tw m).n = a.n := by
   fun_induction fwdLevels p pinv a tw m <;> simp_all
 
+/--
+The levels with blocks of length at most `2m`, after one level on the blocks of length `2m` when
+`one`: so that an odd number of levels ends in `fwd4Last` rather than in a level on blocks of `2`.
+-/
+@[inline, expose] public def fwdTop (p pinv : UInt64) (a tw : BigNat) (m : USize) (one : Bool) : BigNat :=
+  if h : one = true ∧ 0 < m.toNat ∧ m.toNat ≤ a.n then
+    fwdLevels p pinv (fwdBlocks p pinv a tw m h.2.1 h.2.2 0 0 (by simp) (by simp)) tw (m >>> 1)
+  else fwdLevels p pinv a tw m
+
+@[simp] public theorem n_fwdTop (p pinv a tw m one) : (fwdTop p pinv a tw m one).n = a.n := by
+  simp only [fwdTop]; split <;> simp
+
 /-! ## The inverse transform -/
 
 /-- The inverse butterflies `(a[t], a[t + m]) ↦ (u + v, (u - v) ζ⁻¹)` for `t < hi`. -/
@@ -663,15 +683,157 @@ when `sq`) modulo `p_i`: `L` residues below `2p_i`.
     toNat_add_of_lt_size (by have := maxBytes_lt; omega)
   have hz : (half + half).toNat * 8 ≤ maxBytes := by omega
   have hzn : half.toNat + half.toNat ≤ (zeros (half + half) hz).n := by rw [n_zeros, e2]; omega
-  let fa := fwdLevels p pinv (splitLoop p pinv x xo nx hx bits bw cx half (zeros (half + half) hz)
-    hzn 0 0) tw (half >>> 1)
+  let fa := fwdTop p pinv (splitLoop p pinv x xo nx hx bits bw cx half (zeros (half + half) hz)
+    hzn 0 0) tw (half >>> 1) (k % 2 == 0)
   let fa :=
     if sq then pointSqr p pinv K fa 0
     else
-      let fb := fwdLevels p pinv (splitLoop p pinv y yo ny hy bits bw cy half
-        (zeros (half + half) hz) hzn 0 0) tw (half >>> 1)
-      pointMul p pinv K fa fb (by simp only [fa, fb, n_fwdLevels, n_splitLoop]; omega) 0
+      let fb := fwdTop p pinv (splitLoop p pinv y yo ny hy bits bw cy half
+        (zeros (half + half) hz) hzn 0 0) tw (half >>> 1) (k % 2 == 0)
+      pointMul p pinv K fa fb (by simp only [fa, fb, n_fwdTop, n_splitLoop]; omega) 0
   invLevels p pinv fa twi 1 (by simp)
+
+/-! ## Truncated transforms
+
+A product with at most `3 L / 4` coefficients is determined by its residues modulo `x^Q - 1`,
+`x^Q + 1` and `x^Q - i` for `Q = L / 4` and `i = ζ 1`, a square root of `-1`: the blocks `0`, `1`
+and `2` of length `Q` of the transform of length `L` after two levels. The truncated transform
+computes these three residues of each operand directly, then the levels below them, the pointwise
+products and the inverse levels up to blocks of length `Q`, and recombines the three residues of
+the product. This saves a quarter of the work for products that the transform of length `L`
+would only fill to between a half and three quarters.
+-/
+
+/--
+The coefficients `t`, `Q + t` and `2Q + t` of `bits` bits of `x[xo, xo + nx)`, at the bits `pos`,
+`pos + qb` and `pos + 2 qb`, into `out[t]`, `out[Q + t]` and `out[2Q + t]` as their contributions
+to the residues modulo `x^Q - 1`, `x^Q + 1` and `x^Q - i` (Montgomery form `iw`), for `t < Q`.
+-/
+@[expose] public def split3Loop (p pinv iw : UInt64) (x : BigNat) (xo nx : USize)
+    (hx : xo.toNat + nx.toNat ≤ x.n) (bits : UInt64) (bw Q qb : USize) (out : BigNat)
+    (hout : Q.toNat + Q.toNat + Q.toNat ≤ out.n) (t pos : USize) : BigNat :=
+  if h : t < Q then
+    have ht := USize.lt_iff_toNat_lt.mp h
+    have e1 : (Q + t).toNat = Q.toNat + t.toNat := out.toNat_add_le (by omega)
+    have e0 : (Q + Q).toNat = Q.toNat + Q.toNat := out.toNat_add_le (by omega)
+    have e2 : (Q + Q + t).toNat = Q.toNat + Q.toNat + t.toNat := by
+      rw [out.toNat_add_le (by rw [e0]; omega), e0]
+    let p2 := p + p
+    let c0 := coeffAt p pinv x xo nx hx bits pos
+    let c1 := coeffAt p pinv x xo nx hx bits (pos + qb)
+    let c2 := coeffAt p pinv x xo nx hx bits (pos + qb + qb)
+    let e := red p2 (c0 + c2)
+    let f := red p2 (c0 - c2 + p2)
+    let m := mont p pinv c1 iw
+    split3Loop p pinv iw x xo nx hx bits bw Q qb
+      (((out.set t (by omega) (e + c1)).set (Q + t) (by simp only [n_set]; omega) (e - c1 + p2)).set
+        (Q + Q + t) (by simp only [n_set]; omega) (f + m))
+      (by simp only [n_set]; omega) (t + 1) (pos + bw)
+  else out
+termination_by Q.toNat - t.toNat
+decreasing_by rw [toNat_succ_of_lt h]; omega
+
+@[simp] public theorem n_split3Loop (p pinv iw x xo nx hx bits bw Q qb out hout t pos) :
+    (split3Loop p pinv iw x xo nx hx bits bw Q qb out hout t pos).n = out.n := by
+  fun_induction split3Loop p pinv iw x xo nx hx bits bw Q qb out hout t pos <;> simp_all
+
+/-- Undoes the levels with blocks of length at most `top`, two at a time, from `m = 1`. -/
+@[expose] public def invLevelsTo (p pinv : UInt64) (a tw : BigNat) (top : Nat) (m : USize)
+    (hm : 0 < m.toNat) : BigNat :=
+  if h4 : m.toNat + m.toNat + m.toNat + m.toNat ≤ a.n ∧ m.toNat + m.toNat + m.toNat + m.toNat ≤ top then
+    have e2 : (m + m).toNat = m.toNat + m.toNat := a.toNat_add_le (by omega)
+    have e3 : (m + m + m).toNat = m.toNat + m.toNat + m.toNat := by
+      rw [a.toNat_add_le (by rw [e2]; omega), e2]
+    have e4 : (m + m + m + m).toNat = m.toNat + m.toNat + m.toNat + m.toNat := by
+      rw [a.toNat_add_le (by rw [e3]; omega), e3]
+    invLevelsTo p pinv (if m = 1 then inv4First p pinv a tw 0 0 (by simp) (by simp)
+      else inv4Blocks p pinv a tw m hm (by omega) 0 0 (by simp) (by simp)) tw top
+      (m + m + m + m) (by omega)
+  else if h2 : m.toNat + m.toNat ≤ a.n ∧ m.toNat + m.toNat ≤ top then
+    invBlocks p pinv a tw m hm (by omega) 0 0 (by simp) (by simp)
+  else a
+termination_by a.n - m.toNat
+decreasing_by split <;> simp only [n_inv4First, n_inv4Blocks] <;> omega
+
+@[simp] public theorem n_invLevelsTo (p pinv a tw top m hm) : (invLevelsTo p pinv a tw top m hm).n = a.n := by
+  fun_induction invLevelsTo p pinv a tw top m hm <;> (try split) <;> simp_all
+
+/--
+The coefficients `t`, `Q + t` and `2Q + t` of a polynomial of degree below `3Q` from a quarter of
+its residues modulo `x^Q - 1`, `x^Q + 1` and `x^Q - i` at `a[t]`, `a[Q + t]` and `a[2Q + t]`, for
+`t < Q`, reduced below `2p`.
+-/
+@[expose] public def crt3Loop (p pinv iw : UInt64) (a : BigNat) (Q : USize)
+    (ha : Q.toNat + Q.toNat + Q.toNat ≤ a.n) (t : USize) : BigNat :=
+  if h : t < Q then
+    have ht := USize.lt_iff_toNat_lt.mp h
+    have e1 : (Q + t).toNat = Q.toNat + t.toNat := a.toNat_add_le (by omega)
+    have e0 : (Q + Q).toNat = Q.toNat + Q.toNat := a.toNat_add_le (by omega)
+    have e2 : (Q + Q + t).toNat = Q.toNat + Q.toNat + t.toNat := by
+      rw [a.toNat_add_le (by rw [e0]; omega), e0]
+    let p2 := p + p
+    let r0 := a.get t (by omega)
+    let r1 := a.get (Q + t) (by omega)
+    let r2 := a.get (Q + Q + t) (by omega)
+    let s := red p2 (r0 + r1)
+    let d := red p2 (r0 - r1 + p2)
+    let id := mont p pinv d iw
+    let w := red p2 (r2 + r2)
+    let u := red p2 (s + w)
+    let v := red p2 (s - w + p2)
+    crt3Loop p pinv iw
+      (((a.set t (by omega) (red p2 (u - id + p2))).set (Q + t) (by simp only [n_set]; omega)
+        (red p2 (d + d))).set (Q + Q + t) (by simp only [n_set]; omega) (red p2 (v + id)))
+      Q (by simp only [n_set]; omega) (t + 1)
+  else a
+termination_by Q.toNat - t.toNat
+decreasing_by rw [toNat_succ_of_lt h]; omega
+
+@[simp] public theorem n_crt3Loop (p pinv iw a Q ha t) : (crt3Loop p pinv iw a Q ha t).n = a.n := by
+  fun_induction crt3Loop p pinv iw a Q ha t <;> simp_all
+
+/--
+The convolution of `convPrime` for at most `3 Q` coefficients of the product, `Q = 2^(k-2)`, by the
+truncated transform: `3 Q` residues below `2p_i`.
+-/
+@[inline, expose] public def convPrime3 (i : Nat) (x : BigNat) (xo nx : USize)
+    (hx : xo.toNat + nx.toNat ≤ x.n) (y : BigNat) (yo ny : USize) (hy : yo.toNat + ny.toNat ≤ y.n)
+    (sq : Bool) (bits : UInt64) (bw : USize) (k : Nat) (half : USize)
+    (hL : half.toNat * 16 ≤ maxBytes) (h1 : 1 < half.toNat) : BigNat :=
+  let p := nttP i
+  let pinv := nttPinv i
+  let r2 := nttR2 i
+  let one := red p (mont p pinv 1 r2)
+  let wL := sqrN p pinv (nttW i) (32 - k)
+  let wLi := sqrN p pinv (nttWi i) (32 - k)
+  have hh : half.toNat * 8 ≤ maxBytes := by omega
+  let tw := twTable p pinv one wL k half hh (by omega)
+  let twi := twTable p pinv one wLi k half hh (by omega)
+  let iw := if h : (1 : USize).toNat < tw.n then tw.get 1 h else 0
+  let linv := p - ((p - 1) >>> k.toUInt64)
+  let r3 := red p (mont p pinv r2 r2)
+  let r4 := red p (mont p pinv r3 r2)
+  let r5 := red p (mont p pinv r4 r2)
+  let K := red p (mont p pinv r5 linv)
+  let Q := half >>> 1
+  have eQ : Q.toNat = half.toNat / 2 := usize_shr_toNat half 1 (by decide)
+  have e2 : (Q + Q).toNat = Q.toNat + Q.toNat :=
+    toNat_add_of_lt_size (by have := maxBytes_lt; omega)
+  have e3 : (Q + Q + Q).toNat = Q.toNat + Q.toNat + Q.toNat := by
+    rw [toNat_add_of_lt_size (by have := maxBytes_lt; omega), e2]
+  have hz : (Q + Q + Q).toNat * 8 ≤ maxBytes := by omega
+  have hzn : Q.toNat + Q.toNat + Q.toNat ≤ (zeros (Q + Q + Q) hz).n := by rw [n_zeros, e3]; omega
+  let qb := Q * bw
+  let fa := fwdTop p pinv (split3Loop p pinv iw x xo nx hx bits bw Q qb (zeros (Q + Q + Q) hz)
+    hzn 0 0) tw (Q >>> 1) (k % 2 == 1)
+  let fa :=
+    if sq then pointSqr p pinv K fa 0
+    else
+      let fb := fwdTop p pinv (split3Loop p pinv iw y yo ny hy bits bw Q qb
+        (zeros (Q + Q + Q) hz) hzn 0 0) tw (Q >>> 1) (k % 2 == 1)
+      pointMul p pinv K fa fb (by simp only [fa, fb, n_fwdTop, n_split3Loop]; omega) 0
+  let g := invLevelsTo p pinv fa twi Q.toNat 1 (by simp)
+  if h : Q.toNat + Q.toNat + Q.toNat ≤ g.n then crt3Loop p pinv iw g Q h 0 else g
 
 /-! ## Recombination
 
@@ -859,21 +1021,50 @@ decreasing_by rw [toNat_succ_of_lt hc]; omega
 @[inline, expose] public def nttPrimesFor (na nb k bits : Nat) : Nat :=
   if nttFits na nb 3 k bits then 3 else if nttFits na nb 4 k bits then 4 else 0
 
-/-- The search over the lengths `2^k, …, 2^32` for the least work `r 2^k (k + 4)`. -/
-@[expose] public def nttSearch (na nb : Nat) (k : Nat) (best : Nat × Nat × Nat) (cost : Nat) :
-    Nat × Nat × Nat :=
+/--
+Whether `r` primes, the truncated transform of length `3 2^(k-2)` and `bits`-bit coefficients fit a
+product of `na` and `nb` words.
+-/
+@[inline, expose] public def ntt3Fits (na nb r k bits : Nat) : Bool :=
+  3 ≤ r && r ≤ nttPrimes && 4 ≤ k && k ≤ 32 && 0 < bits && bits ≤ 124 &&
+    nttCount na bits + nttCount nb bits ≤ 3 * 2 ^ (k - 2) + 1 &&
+    2 * bits + clog2 (nttCount nb bits) + 1 ≤ 62 * r
+
+/-- The least number of primes, from `3`, for which the truncated transform fits, or `0`. -/
+@[inline, expose] public def ntt3PrimesFor (na nb k bits : Nat) : Nat :=
+  if ntt3Fits na nb 3 k bits then 3 else if ntt3Fits na nb 4 k bits then 4 else 0
+
+/--
+The search over the lengths `2^k` and `3 2^(k-2)`, for `k ≤ 32`, for the least work `r M (k + 4)`
+of `r` primes and length `M`.
+-/
+@[expose] public def nttSearch (na nb : Nat) (k : Nat) (best : Nat × Nat × Nat × Bool) (cost : Nat) :
+    Nat × Nat × Nat × Bool :=
   if k ≤ 32 then
     let L := 2 ^ k
     let bits := (64 * (na + nb) + L - 2) / (L - 1)
     let r := nttPrimesFor na nb k bits
     let c := r * L * (k + 4)
-    if r ≠ 0 ∧ (cost = 0 ∨ c < cost) then nttSearch na nb (k + 1) (r, k, bits) c
+    let L3 := 3 * 2 ^ (k - 2)
+    let bits3 := (64 * (na + nb) + L3 - 2) / (L3 - 1)
+    let r3 := ntt3PrimesFor na nb k bits3
+    let c3 := r3 * L3 * (k + 4)
+    -- the recursion under the conditions, so that the kernel does not unfold it for symbolic sizes
+    if r ≠ 0 ∧ (cost = 0 ∨ c < cost) then
+      if 4 ≤ k ∧ r3 ≠ 0 ∧ (c = 0 ∨ c3 < c) then nttSearch na nb (k + 1) (r3, k, bits3, true) c3
+      else nttSearch na nb (k + 1) (r, k, bits, false) c
+    else if 4 ≤ k ∧ r3 ≠ 0 ∧ (cost = 0 ∨ c3 < cost) then
+      nttSearch na nb (k + 1) (r3, k, bits3, true) c3
     else nttSearch na nb (k + 1) best cost
   else best
 termination_by 33 - k
 
-/-- `(r, k, bits)`: the parameters for a product of `na` and `nb` words. -/
-@[inline, expose] public def nttParams (na nb : Nat) : Nat × Nat × Nat := nttSearch na nb 2 (0, 0, 0) 0
+/--
+`(r, k, bits, tr)`: the parameters for a product of `na` and `nb` words, by the truncated transform
+of length `3 2^(k-2)` if `tr`, else by the transform of length `2^k`.
+-/
+@[inline, expose] public def nttParams (na nb : Nat) : Nat × Nat × Nat × Bool :=
+  nttSearch na nb 2 (0, 0, 0, false) 0
 
 /-- `res[o + t] := s[t]` for `t < s.n`, within `res`. -/
 @[expose] public def copyInto (res s : BigNat) (o t : USize) : BigNat :=
@@ -902,13 +1093,59 @@ decreasing_by
       (copyInto res (convPrime (r - (i + 1)) x xo nx hx y yo ny hy sq bits bw cx cy k half hL h1)
         (USize.ofNat (r - (i + 1)) * (half + half)) 0) i
 
+/-- The residues modulo `p_i`, …, `p_(r-1)` into `res` at `i L3`, by the truncated transform. -/
+@[inline, expose] public def convAll3 (x : BigNat) (xo nx : USize) (hx : xo.toNat + nx.toNat ≤ x.n)
+    (y : BigNat) (yo ny : USize) (hy : yo.toNat + ny.toNat ≤ y.n) (sq : Bool) (bits : UInt64)
+    (bw : USize) (k : Nat) (half : USize) (hL : half.toNat * 16 ≤ maxBytes) (h1 : 1 < half.toNat)
+    (r : Nat) (L3 : USize) (res : BigNat) : Nat → BigNat
+  | 0 => res
+  | i + 1 =>
+    convAll3 x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3
+      (copyInto res (convPrime3 (r - (i + 1)) x xo nx hx y yo ny hy sq bits bw k half hL h1)
+        (USize.ofNat (r - (i + 1)) * L3) 0) i
+
+/--
+The product of `x[xo, xo + nx)` and `y[yo, yo + ny)` by the truncated transform of length
+`3 2^(k-2)`, in `nx + ny` words, or `none` if the sizes are out of range.
+-/
+@[inline, expose] public def nttMul3 (x : BigNat) (xo nx : USize) (hx : xo.toNat + nx.toNat ≤ x.n)
+    (y : BigNat) (yo ny : USize) (hy : yo.toNat + ny.toNat ≤ y.n) (sq : Bool) (r k b : Nat) :
+    Option BigNat :=
+  let cx := nttCount nx.toNat b
+  let cy := nttCount ny.toNat b
+  if h : ntt3Fits nx.toNat ny.toNat r k b ∧ 2 ^ k * r * 16 ≤ maxBytes ∧
+      (nx.toNat + ny.toNat) * 8 ≤ maxBytes then
+    have hk : 2 ^ (k - 1) * 16 ≤ maxBytes := by
+      have : 2 ^ (k - 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
+      have : 2 ^ k * 16 ≤ 2 ^ k * r * 16 := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (by
+        simp [ntt3Fits] at h; omega))
+      omega
+    have hsz : 2 ^ (k - 1) < USize.size := by have := maxBytes_lt; omega
+    let half := USize.ofNat (2 ^ (k - 1))
+    have ehalf : half.toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' hsz
+    have h1 : 1 < half.toNat := by
+      rw [ehalf]; have : 4 ≤ k := by simp [ntt3Fits] at h; omega
+      exact Nat.one_lt_two_pow (by omega)
+    let L3 := USize.ofNat (3 * 2 ^ (k - 2))
+    have hres : (2 ^ k * r) * 8 ≤ maxBytes := by omega
+    have hrs : 2 ^ k * r < USize.size := by have := maxBytes_lt; omega
+    let res := convAll3 x xo nx hx y yo ny hy sq b.toUInt64 (USize.ofNat b) k half
+      (by rw [ehalf]; exact hk) h1 r L3
+      (zeros (USize.ofNat (2 ^ k * r)) (by rw [USize.toNat_ofNat_of_lt' hrs]; exact hres)) r
+    have hn : (nx + ny).toNat * 8 ≤ maxBytes := by
+      rw [toNat_add_of_lt_size (by have := maxBytes_lt; omega)]; exact h.2.2
+    some (hornerAll (garnerAll res L3 r 0) L3 (USize.ofNat (cx + cy - 1)) (USize.ofNat b)
+      (zeros (nx + ny) hn) r)
+  else none
+
 /--
 The product of `x[xo, xo + nx)` and `y[yo, yo + ny)` (of `x` with itself when `sq`) by the
 transforms, in `nx + ny` words, or `none` if the sizes are out of range.
 -/
 @[expose] public def nttMul (x : BigNat) (xo nx : USize) (hx : xo.toNat + nx.toNat ≤ x.n)
     (y : BigNat) (yo ny : USize) (hy : yo.toNat + ny.toNat ≤ y.n) (sq : Bool) : Option BigNat :=
-  let (r, k, b) := nttParams nx.toNat ny.toNat
+  let (r, k, b, tr) := nttParams nx.toNat ny.toNat
+  if tr then nttMul3 x xo nx hx y yo ny hy sq r k b else
   let cx := nttCount nx.toNat b
   let cy := nttCount ny.toNat b
   if h : nttFits nx.toNat ny.toNat r k b ∧ 2 ^ k * r * 16 ≤ maxBytes ∧
