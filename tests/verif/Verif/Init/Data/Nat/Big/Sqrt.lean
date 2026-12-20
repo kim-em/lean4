@@ -1026,13 +1026,6 @@ public theorem BigNat.digit_of_joined (hi lo S : BigNat) (l k : Nat) (hk : k ≤
       simp (disch := lia) only [g, g0, ite_false, BigNat.getElem!_replicate]
       rfl
 
-public theorem BigNat.valUpTo_eq_mod (a : BigNat) (k : Nat) : a.valUpTo k = a.val % 2 ^ (64 * k) := by
-  by_cases hk : a.n ≤ k
-  · rw [a.valUpTo_of_n_le k hk, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le a.val_lt
-      (Nat.pow_le_pow_right (by decide) (by lia)))]
-  · rw [a.val_eq_valUpTo_add_valFrom k (by lia), Nat.add_mul_mod_self_left,
-      Nat.mod_eq_of_lt (a.valUpTo_lt k)]
-
 public theorem BigNat.val_eq_zero_of_n (a : BigNat) (h : a.n = 0) : a.val = 0 := by
   rw [BigNat.val, h]; rfl
 
@@ -1091,20 +1084,6 @@ public theorem val_joinDigits (hi lo : BigNat) (l : USize) (hok : (joinDigits hi
     simp only [BigNat.bytes_zeros, hi.usize_add_toNat' l h, BigNat.shiftLeft_toNat l (by lia),
       BigNat.shiftLeft_toNat hi.usize (by rw [hi.usize_toNat]; lia), hi.usize_toNat,
       BigNat.shiftLeft_toNat (clampHi lo l).1 (by lia)]
-
-public theorem BigNat.valFrom_eq (a : BigNat) (q i : Nat) :
-    a.valFrom q i = a.val / 2 ^ (64 * q) % 2 ^ (64 * i) := by
-  have h1 := a.valUpTo_add (q + i) a.n
-  have h2 := a.valUpTo_add q i
-  rw [a.valUpTo_of_n_le _ (by lia), h2] at h1
-  rw [h1]
-  have hlo := a.valUpTo_lt q
-  have hfr := a.valFrom_lt q i
-  have e : 2 ^ (64 * (q + i)) = 2 ^ (64 * q) * 2 ^ (64 * i) := by
-    rw [← Nat.pow_add]; congr 1; lia
-  rw [e, Nat.mul_assoc, Nat.add_assoc, ← Nat.mul_add, Nat.add_comm,
-    Nat.mul_add_div (Nat.two_pow_pos _), Nat.div_eq_of_lt hlo, Nat.add_zero, Nat.add_mul_mod_self_left,
-    Nat.mod_eq_of_lt hfr]
 
 public theorem val_slice' (a : BigNat) (lo hi : USize) (h : lo.toNat ≤ hi.toNat) :
     (slice a lo hi).val = a.val / 2 ^ (64 * lo.toNat) % 2 ^ (64 * (hi.toNat - lo.toNat)) ∧

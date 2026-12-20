@@ -256,6 +256,16 @@ does not need a spare digit above the result, so it cannot run out of memory whe
         (by rw [hc, BigNat.usize_toNat]; omega) (by simp)).normalize
   else Res.oom ()
 
+/-- The number of significant bits. -/
+@[inline, expose] public def bitLen (a : BigNat) : USize :=
+  let n := a.usize
+  if h : n = 0 then 0
+  else
+    have hn : 0 < n.toNat := by
+      have : n.toNat ≠ 0 := fun h' => h (USize.toNat_inj.mp (by simpa using h'))
+      omega
+    ((n - 1) <<< 6) + (a.get (n - 1) (by rw [toNat_pred hn, a.usize_toNat] at *; omega)).log2.toUSize + 1
+
 /-! ## Zimmermann's square root -/
 
 /--
