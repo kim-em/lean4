@@ -647,50 +647,214 @@ public theorem mulInner_frame (a : BigNat) (la j : USize) (hla) (v : UInt64) (i 
     rw [ih (by omega), BigNat.digit_set, ite_eq_right (by rw [hij]; omega)]
   | case2 i k c hc hi h hjl => rw [BigNat.digit_set, ite_eq_right (by rw [hjl]; omega)]
 
+private theorem addmul_carry_l (a b : UInt64) :
+    (a + b).toNat + (if a + b < a then (1 : UInt64) else 0).toNat * 2 ^ 64 = a.toNat + b.toNat := by
+  have := a.toNat_lt; have := b.toNat_lt
+  simp only [UInt64.lt_iff_toNat_lt, UInt64.toNat_add, toNat_ite_01, two_pow_64] at *
+  split <;> omega
+
+private theorem addmul_carry_r (a b : UInt64) :
+    (a + b).toNat + (if a + b < b then (1 : UInt64) else 0).toNat * 2 ^ 64 = a.toNat + b.toNat := by
+  have := a.toNat_lt; have := b.toNat_lt
+  simp only [UInt64.lt_iff_toNat_lt, UInt64.toNat_add, toNat_ite_01, two_pow_64] at *
+  split <;> omega
+
+private theorem ite01_lt' (c : Prop) [Decidable c] : (if c then (1 : UInt64) else 0).toNat < 2 := by
+  split <;> decide
+
+/-- One digit of `mulInner2`: `x * V + C + z = d2 + (k + c') * 2^64` for the stored digit `d2` and the
+new two-digit carry `k + c' * 2^64`. -/
+public theorem addmul2_digit (x z v0 v1 c0 c1 lo0 lo1 d e f d2 b g k : UInt64) (h1 : lo0 = x * v0)
+    (h2 : lo1 = x * v1) (h3 : d = z + lo0) (h4 : e = x.mulHi v0 + (if d < lo0 then 1 else 0))
+    (h5 : f = e + lo1) (h6 : d2 = d + c0) (h7 : b = if d2 < d then 1 else 0) (h8 : g = f + c1)
+    (h9 : k = g + b) :
+    x.toNat * (v0.toNat + v1.toNat * 2 ^ 64) + (c0.toNat + c1.toNat * 2 ^ 64) + z.toNat =
+      d2.toNat + (k.toNat + (x.mulHi v1 + (if f < lo1 then 1 else 0) + (if g < c1 then 1 else 0) +
+        (if k < b then 1 else 0)).toNat * 2 ^ 64) * 2 ^ 64 := by
+  have hm0 := UInt64.toNat_mulHi_mul_add x v0
+  have hm1 := UInt64.toNat_mulHi_mul_add x v1
+  have hp0 : x.toNat * v0.toNat ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1) :=
+    Nat.mul_le_mul (by have := x.toNat_lt; omega) (by have := v0.toNat_lt; omega)
+  have hp1 : x.toNat * v1.toNat ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1) :=
+    Nat.mul_le_mul (by have := x.toNat_lt; omega) (by have := v1.toNat_lt; omega)
+  subst h1 h2 h3 h5 h6 h7 h8 h9
+  have hd := addmul_carry_r z (x * v0)
+  have hf := addmul_carry_r e (x * v1)
+  have hd2 := addmul_carry_l (z + x * v0) c0
+  have hg := addmul_carry_r (e + x * v1) c1
+  have hk := addmul_carry_r (e + x * v1 + c1) (if z + x * v0 + c0 < z + x * v0 then 1 else 0)
+  have he : e.toNat = (x.mulHi v0).toNat + (if z + x * v0 < x * v0 then (1 : UInt64) else 0).toNat := by
+    subst h4; have := ite01_lt' (z + x * v0 < x * v0)
+    rw [UInt64.toNat_add]; rw [two_pow_64] at hm0 hp0; apply Nat.mod_eq_of_lt; omega
+  rw [Nat.mul_add, ← Nat.mul_assoc]
+  generalize x.toNat * v0.toNat = P0 at *
+  generalize x.toNat * v1.toNat = P1 at *
+  generalize hb : (if z + x * v0 + c0 < z + x * v0 then (1 : UInt64) else 0) = b at *
+  have hb2 : b.toNat < 2 := hb ▸ ite01_lt' _
+  generalize hcd : (if z + x * v0 < x * v0 then (1 : UInt64) else 0) = cd at *
+  have hcd2 : cd.toNat < 2 := hcd ▸ ite01_lt' _
+  generalize hcf : (if e + x * v1 < x * v1 then (1 : UInt64) else 0) = cf at *
+  generalize hcg : (if e + x * v1 + c1 < c1 then (1 : UInt64) else 0) = cg at *
+  generalize hck : (if e + x * v1 + c1 + b < b then (1 : UInt64) else 0) = ck at *
+  have h1 := hcf ▸ ite01_lt' (e + x * v1 < x * v1)
+  have h2 := hcg ▸ ite01_lt' (e + x * v1 + c1 < c1)
+  have h3 := hck ▸ ite01_lt' (e + x * v1 + c1 + b < b)
+  have := z.toNat_lt; have := c0.toNat_lt; have := c1.toNat_lt; have := (e + x * v1 + c1 + b).toNat_lt
+  have := (z + x * v0 + c0).toNat_lt; have := (x.mulHi v1).toNat_lt
+  simp only [UInt64.toNat_add]
+  rw [two_pow_64] at *
+  omega
+
+private theorem addmul2_arith (cv cv' c₀v A x X Y V C z d2 K B : Nat)
+    (hinv : cv + C * (X * Y) = c₀v + A * V * Y) (hset : cv' + z * (X * Y) = cv + d2 * (X * Y))
+    (hdig : x * V + C + z = d2 + K * B) :
+    cv' + K * (X * Y * B) = c₀v + (A + x * X) * V * Y := by
+  have h := congrArg (· * (X * Y)) hdig
+  simp only [Nat.add_mul] at h
+  have e1 : x * V * (X * Y) = x * X * V * Y := by
+    rw [Nat.mul_assoc, Nat.mul_assoc, Nat.mul_assoc, Nat.mul_left_comm V, ← Nat.mul_assoc X V Y, Nat.mul_comm X V,
+      Nat.mul_assoc V]
+  have e2 : K * B * (X * Y) = K * (X * Y * B) := by
+    rw [Nat.mul_assoc, Nat.mul_comm B]
+  rw [Nat.add_mul, Nat.add_mul (A * V)]
+  omega
+
+public theorem mulInner2_spec (a : BigNat) (la j : USize) (hla) (v0 v1 : UInt64) (i : USize)
+    (c0 c1 : UInt64) (c : BigNat) (hc) (hi) (c₀ : BigNat) (T : Nat)
+    (hT : T = j.toNat + la.toNat + 2)
+    (hz0 : c₀.digit (j.toNat + la.toNat) = 0) (hz1 : c₀.digit (j.toNat + la.toNat + 1) = 0)
+    (hsame : ∀ p, j.toNat + i.toNat ≤ p → c.digit p = c₀.digit p)
+    (hinv : c.valUpTo T + (c0.toNat + c1.toNat * 2 ^ 64) * 2 ^ (64 * (j.toNat + i.toNat)) =
+      c₀.valUpTo T + a.valUpTo i.toNat * (v0.toNat + v1.toNat * 2 ^ 64) * 2 ^ (64 * j.toNat)) :
+    (mulInner2 a la j hla v0 v1 i c0 c1 c hc hi).valUpTo T =
+      c₀.valUpTo T + a.val * (v0.toNat + v1.toNat * 2 ^ 64) * 2 ^ (64 * j.toNat) := by
+  fun_induction mulInner2 a la j hla v0 v1 i c0 c1 c hc hi with
+  | case1 i c0 c1 c hc hi h hi' hij x z lo0 lo1 d e f d2 b g k ih =>
+    have hga : x.toNat = a.digit i.toNat := BigNat.get_toNat _ _ _
+    have hgc : z.toNat = c.digit (i.toNat + j.toNat) := by
+      simp only [z]; rw [BigNat.get_toNat, hij]
+    have hdig := addmul2_digit x z v0 v1 c0 c1 lo0 lo1 d e f d2 b g k rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    have hset := c.valUpTo_set' (i + j) (by omega) d2 T _ hij (by omega)
+    have hsucc := toNat_succ_of_lt h
+    apply ih
+    · intro p hp
+      rw [BigNat.digit_set, ite_eq_right (by rw [hij]; omega), hsame p (by omega)]
+    · rw [toNat_succ_of_lt h, BigNat.valUpTo] at *
+      rw [← hga, ← hgc] at *
+      rw [show 64 * (j.toNat + (i.toNat + 1)) = 64 * i.toNat + 64 * j.toNat + 64 by omega,
+        show 64 * (j.toNat + i.toNat) = 64 * i.toNat + 64 * j.toNat by omega] at *
+      rw [show 64 * (i.toNat + j.toNat) = 64 * i.toNat + 64 * j.toNat by omega] at hset
+      rw [Nat.pow_add, Nat.pow_add] at *
+      generalize (2 : Nat) ^ (64 * i.toNat) = X at *
+      generalize (2 : Nat) ^ (64 * j.toNat) = Y at *
+      simp only [dite_eq_ite] at *
+      generalize (x.mulHi v1 + (if f < lo1 then 1 else 0) + (if g < c1 then 1 else 0) +
+        (if k < b then 1 else 0)).toNat = C' at *
+      exact addmul2_arith _ _ _ _ _ _ _ _ _ _ _ _ _ hinv hset hdig
+  | case2 i c0 c1 c hc hi h hjl hjl1 =>
+    have hle := not_lt_toNat h
+    have hil : i.toNat = la.toNat := by omega
+    have h0 := c.valUpTo_set' (j + la) (by omega) c0 T _ hjl (by omega)
+    have h1 := (c.set (j + la) (by omega) c0).valUpTo_set' (j + la + 1) (by rw [BigNat.n_set]; omega)
+      c1 T _ hjl1 (by omega)
+    rw [BigNat.digit_set, ite_eq_right (by rw [hjl]; omega), hsame _ (by omega), hz1] at h1
+    rw [hsame _ (by omega), hz0] at h0
+    rw [BigNat.valUpTo_of_n_le a i.toNat (by omega), hil] at hinv
+    rw [show 64 * (j.toNat + la.toNat + 1) = 64 * (j.toNat + la.toNat) + 64 by omega, Nat.pow_add] at h1
+    generalize (2 : Nat) ^ 64 = B at *
+    generalize (2 : Nat) ^ (64 * (j.toNat + la.toNat)) = P at *
+    have : (c0.toNat + c1.toNat * B) * P = c0.toNat * P + c1.toNat * (P * B) := by
+      rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm B P]
+    rw [this] at hinv
+    generalize c0.toNat * P = Q0 at *
+    generalize c1.toNat * (P * B) = Q1 at *
+    omega
+
+public theorem mulInner2_frame (a : BigNat) (la j : USize) (hla) (v0 v1 : UInt64) (i : USize)
+    (c0 c1 : UInt64) (c : BigNat) (hc) (hi) (p : Nat)
+    (hp : p < j.toNat + i.toNat ∨ j.toNat + la.toNat + 1 < p) :
+    (mulInner2 a la j hla v0 v1 i c0 c1 c hc hi).digit p = c.digit p := by
+  fun_induction mulInner2 a la j hla v0 v1 i c0 c1 c hc hi with
+  | case1 i c0 c1 c hc hi h hi' hij x z lo0 lo1 d e f d2 b g k ih =>
+    have hsucc := toNat_succ_of_lt h
+    refine (ih (by omega)).trans ?_
+    rw [BigNat.digit_set, ite_eq_right (by rw [hij]; omega)]
+  | case2 i c0 c1 c hc hi h hjl hjl1 =>
+    rw [BigNat.digit_set, ite_eq_right (by rw [hjl1]; omega), BigNat.digit_set,
+      ite_eq_right (by rw [hjl]; omega)]
+
 public theorem mulOuter_spec (a b : BigNat) (la lb j : USize) (hla hlb) (c : BigNat) (hc) (hj) (N : Nat)
     (hN : N = la.toNat + lb.toNat)
     (hz : ∀ p, j.toNat + la.toNat ≤ p → c.digit p = 0)
     (hinv : c.valUpTo N = a.val * b.valUpTo j.toNat) :
     (mulOuter a b la lb j hla hlb c hc hj).valUpTo N = a.val * b.val := by
   fun_induction mulOuter a b la lb j hla hlb c hc hj with
-  | case1 j c hc hj h hj' v ih =>
-    have hsucc := toNat_succ_of_lt h
-    have hv : v.toNat = b.digit j.toNat := BigNat.get_toNat _ _ _
+  | case1 j c hc hj hj1 h hj' hj2 v0 v1 ih =>
+    have hv0 : v0.toNat = b.digit j.toNat := BigNat.get_toNat _ _ _
+    have hv1 : v1.toNat = b.digit (j.toNat + 1) := by
+      simp only [v1]; rw [BigNat.get_toNat, hj1]
+    have hb2 : b.valUpTo (j + 2).toNat =
+        b.valUpTo j.toNat + (v0.toNat + v1.toNat * 2 ^ 64) * 2 ^ (64 * j.toNat) := by
+      rw [hj2, BigNat.valUpTo, BigNat.valUpTo, hv0, hv1,
+        show 64 * (j.toNat + 1) = 64 * j.toNat + 64 by omega, Nat.pow_add]
+      grind
     apply ih
     · intro p hp
       split
       · exact hz p (by omega)
-      · rw [mulInner_frame _ _ _ _ _ _ _ _ _ _ _ (Or.inr (by omega)), hz p (by omega)]
-    · rw [hsucc, BigNat.valUpTo, ← hv]
+      · rw [mulInner2_frame _ _ _ _ _ _ _ _ _ _ _ _ _ (Or.inr (by omega)), hz p (by omega)]
+    · rw [hb2]
       split
       · next h0 =>
-        have : v = 0 := by simpa using h0
-        rw [this, hinv]; simp
-      · next h0 =>
-        have hvlt := v.toNat_lt
-        have hspec := mulInner_spec a la j hla v hvlt 0 0 c (by omega)
-          (by simp) (by simp) c (j.toNat + la.toNat + 1) rfl (hz _ (Nat.le_refl _))
+        simp only [Bool.and_eq_true, beq_iff_eq] at h0
+        rw [h0.1, h0.2, hinv]; simp
+      · have hspec := mulInner2_spec a la j hla v0 v1 0 0 0 c (by omega) (by simp) c
+          (j.toNat + la.toNat + 2) rfl (hz _ (Nat.le_refl _)) (hz _ (by omega))
           (fun p _ => rfl) (by simp [BigNat.valUpTo])
-        -- the row leaves the digits beyond `j + la` (all zero) untouched
-        have hT : (mulInner a la j hla v 0 0 c (by omega) (by simp)).valUpTo N =
-            (mulInner a la j hla v 0 0 c (by omega) (by simp)).valUpTo
-              (j.toNat + la.toNat + 1) := by
+        have hT : (mulInner2 a la j hla v0 v1 0 0 0 c (by omega) (by simp)).valUpTo N =
+            (mulInner2 a la j hla v0 v1 0 0 0 c (by omega) (by simp)).valUpTo
+              (j.toNat + la.toNat + 2) := by
           apply BigNat.valUpTo_eq_of_zero _ _ _ (by omega)
           intro p hp1 hp2
-          rw [mulInner_frame _ _ _ _ _ _ _ _ _ _ _ (Or.inr (by omega)), hz p (by omega)]
-        have hc0 : c.valUpTo N = c.valUpTo (j.toNat + la.toNat + 1) :=
+          rw [mulInner2_frame _ _ _ _ _ _ _ _ _ _ _ _ _ (Or.inr (by omega)), hz p (by omega)]
+        have hc0 : c.valUpTo N = c.valUpTo (j.toNat + la.toNat + 2) :=
           BigNat.valUpTo_eq_of_zero _ _ _ (by omega) (fun p hp1 _ => hz p (by omega))
         rw [hT, hspec, ← hc0, hinv]
         rw [Nat.mul_add]; grind
-  | case2 j c hc hj h =>
+  | case2 j c hc hj hj1 h h' hj' v h0 =>
+    have hv : v.toNat = b.digit j.toNat := BigNat.get_toNat _ _ _
     have hle := not_lt_toNat h
+    have : v = 0 := by simpa using h0
+    rw [← BigNat.valUpTo_of_n_le b (j.toNat + 1) (by omega), BigNat.valUpTo, ← hv, this, hinv]; simp
+  | case3 j c hc hj hj1 h h' hj' v h0 =>
+    have hv : v.toNat = b.digit j.toNat := BigNat.get_toNat _ _ _
+    have hle := not_lt_toNat h
+    rw [← BigNat.valUpTo_of_n_le b (j.toNat + 1) (by omega), BigNat.valUpTo, ← hv]
+    have hvlt := v.toNat_lt
+    have hspec := mulInner_spec a la j hla v hvlt 0 0 c (by omega)
+      (by simp) (by simp) c (j.toNat + la.toNat + 1) rfl (hz _ (Nat.le_refl _))
+      (fun p _ => rfl) (by simp [BigNat.valUpTo])
+    have hT : (mulInner a la j hla v 0 0 c (by omega) (by simp)).valUpTo N =
+        (mulInner a la j hla v 0 0 c (by omega) (by simp)).valUpTo
+          (j.toNat + la.toNat + 1) := by
+      apply BigNat.valUpTo_eq_of_zero _ _ _ (by omega)
+      intro p hp1 hp2
+      rw [mulInner_frame _ _ _ _ _ _ _ _ _ _ _ (Or.inr (by omega)), hz p (by omega)]
+    have hc0 : c.valUpTo N = c.valUpTo (j.toNat + la.toNat + 1) :=
+      BigNat.valUpTo_eq_of_zero _ _ _ (by omega) (fun p hp1 _ => hz p (by omega))
+    rw [hT, hspec, ← hc0, hinv]
+    rw [Nat.mul_add]; grind
+  | case4 j c hc hj hj1 h h' =>
+    have hle := not_lt_toNat h'
     rw [hinv, BigNat.valUpTo_of_n_le b j.toNat (by omega)]
 
 @[simp] public theorem n_mulOuter (a b : BigNat) (la lb j hla hlb c hc hj) :
     (mulOuter a b la lb j hla hlb c hc hj).n = c.n := by
   fun_induction mulOuter a b la lb j hla hlb c hc hj with
-  | case1 j c hc hj h _ v ih => exact ih.trans (by split <;> simp)
+  | case1 j c hc hj _ h _ _ v0 v1 ih => exact ih.trans (by split <;> simp)
   | case2 => rfl
+  | case3 => simp
+  | case4 => rfl
 
 public theorem BigNat.valUpTo_zeros (k : USize) (h) (T : Nat) : (BigNat.zeros k h).valUpTo T = 0 := by
   induction T with

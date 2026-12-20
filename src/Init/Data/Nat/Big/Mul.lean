@@ -46,17 +46,67 @@ decreasing_by rw [toNat_succ_of_lt h]; omega
   | case1 i k c hc hi h _ _ _ ih => rw [ih]; simp
   | case2 => simp
 
+/--
+`c[j..] += a * (v0 + v1 * 2^64)`, writing the final two digits to `c[j + la]` and `c[j + la + 1]`:
+one pass for two digits of the multiplier, where `c0 + c1 * 2^64` is the part of the product and
+the carries still to be added.
+-/
+@[expose] public def mulInner2 (a : BigNat) (la j : USize) (hla : la.toNat = a.n) (v0 v1 : UInt64)
+    (i : USize) (c0 c1 : UInt64) (c : BigNat) (hc : j.toNat + la.toNat + 1 < c.n)
+    (_hi : i.toNat ≤ la.toNat) : BigNat :=
+  if h : i < la then
+    have hi' := USize.lt_iff_toNat_lt.mp h
+    have hij : (i + j).toNat = i.toNat + j.toNat := toNat_add_of_lt_size (by
+      have := c.n_lt_size; omega)
+    let x := a.get i (by omega)
+    let z := c.get (i + j) (by omega)
+    let lo0 := x * v0
+    let lo1 := x * v1
+    let d := z + lo0
+    let e := x.mulHi v0 + (if d < lo0 then 1 else 0)
+    let f := e + lo1
+    let d2 := d + c0
+    let b : UInt64 := if d2 < d then 1 else 0
+    let g := f + c1
+    let k := g + b
+    mulInner2 a la j hla v0 v1 (i+1) k
+      (x.mulHi v1 + (if f < lo1 then 1 else 0) + (if g < c1 then 1 else 0) + (if k < b then 1 else 0))
+      (c.set (i + j) (by omega) d2) (by simp; omega) (by rw [toNat_succ_of_lt h]; omega)
+  else
+    have hjl : (j + la).toNat = j.toNat + la.toNat := toNat_add_of_lt_size (by
+      have := c.n_lt_size; omega)
+    have hjl1 : (j + la + 1).toNat = j.toNat + la.toNat + 1 := by
+      rw [toNat_succ_of_lt_size (by have := c.n_lt_size; omega), hjl]
+    (c.set (j + la) (by omega) c0).set (j + la + 1) (by rw [n_set]; omega) c1
+termination_by la.toNat - i.toNat
+decreasing_by rw [toNat_succ_of_lt h]; omega
+
+@[simp] public theorem n_mulInner2 (a : BigNat) (la j hla v0 v1 i c0 c1 c hc hi) :
+    (mulInner2 a la j hla v0 v1 i c0 c1 c hc hi).n = c.n := by
+  fun_induction mulInner2 a la j hla v0 v1 i c0 c1 c hc hi <;> simp_all
+
+/-- Adds `a * b[j..lb)` to `c`, two digits of `b` per pass while two remain. -/
 @[expose] public def mulOuter (a b : BigNat) (la lb j : USize) (hla : la.toNat = a.n) (hlb : lb.toNat = b.n)
     (c : BigNat) (hc : a.n + b.n ≤ c.n) (_hj : j.toNat ≤ lb.toNat) : BigNat :=
-  if h : j < lb then
+  have hj1 : (j + 1).toNat = j.toNat + 1 :=
+    toNat_succ_of_lt_size (by have := b.n_le; have := maxBytes_lt; have := one_le_maxBytes; omega)
+  if h : j + 1 < lb then
     have hj' := USize.lt_iff_toNat_lt.mp h
+    have hj2 : (j + 2).toNat = j.toNat + 2 := by
+      rw [USize.toNat_add, two_usize_toNat, ← USize.size_eq_two_pow,
+        Nat.mod_eq_of_lt (by have := b.n_lt_size; omega)]
+    let v0 := b.get j (by omega)
+    let v1 := b.get (j + 1) (by omega)
+    mulOuter a b la lb (j+2) hla hlb
+      (if v0 == 0 && v1 == 0 then c else mulInner2 a la j hla v0 v1 0 0 0 c (by omega) (by simp))
+      (by split <;> simp_all [n_mulInner2]) (by omega)
+  else if h' : j < lb then
+    have hj' := USize.lt_iff_toNat_lt.mp h'
     let v := b.get j (by omega)
-    mulOuter a b la lb (j+1) hla hlb
-      (if v == 0 then c else mulInner a la j hla v 0 0 c (by omega) (by simp))
-      (by split <;> simp_all [n_mulInner]) (by rw [toNat_succ_of_lt h]; omega)
+    if v == 0 then c else mulInner a la j hla v 0 0 c (by omega) (by simp)
   else c
 termination_by lb.toNat - j.toNat
-decreasing_by rw [toNat_succ_of_lt h]; omega
+decreasing_by have := USize.lt_iff_toNat_lt.mp h; omega
 
 
 public theorem BigNat.usize_add_toNat (a b : BigNat) (h : (a.n + b.n) * 8 ≤ maxBytes) :
