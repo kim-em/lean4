@@ -415,9 +415,10 @@ public theorem size_divMod (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
 
 set_option experimental.vcgen true
 
-public theorem size_lehmerStep (a b x y : BigNat) (h : lehmerStep a b = some (x, y)) :
+public theorem size_lehmerWin (a b : BigNat) (ah al bh bl : UInt64) (S : DigitMat) (x y : BigNat)
+    (h : lehmerWin a b ah al bh bl = some (S, x, y)) :
     x.bytes.size % 8 = 0 ∧ y.bytes.size % 8 = 0 := by
-  unfold lehmerStep at h
+  unfold lehmerWin at h
   dsimp only at h
   generalize hgcd2 _ _ _ _ = m at h
   split at h
@@ -427,11 +428,59 @@ public theorem size_lehmerStep (a b x y : BigNat) (h : lehmerStep a b = some (x,
   simp only at h
   split at h
   case isFalse => exact absurd h (by simp)
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  exact ⟨BigNat.size_normalize _, BigNat.size_normalize _⟩
+
+public theorem size_lehmerStep (a b x y : BigNat) (h : lehmerStep a b = some (x, y)) :
+    x.bytes.size % 8 = 0 ∧ y.bytes.size % 8 = 0 := by
+  unfold lehmerStep at h
   split at h
-  case isFalse => exact absurd h (by simp)
+  · rename_i S x' y' hw
+    split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact size_lehmerWin _ _ _ _ _ _ _ _ _ hw
+    · exact absurd h (by simp)
+  · exact absurd h (by simp)
+
+public theorem size_applySplit (M : BigMat) (α β a b : BigNat) (p : USize) (x y : BigNat)
+    (h : applySplit M α β a b p = some (x, y)) :
+    x.bytes.size % 8 = 0 ∧ y.bytes.size % 8 = 0 := by
+  unfold applySplit at h
+  simp only [bind, Option.bind_eq_some_iff] at h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h⟩ := h
+  split at h
+  · exact absurd h (by simp)
   simp only [Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
-  exact ⟨BigNat.size_normalize _, BigNat.size_normalize _⟩
+  exact ⟨size_sub _ _, size_sub _ _⟩
+
+public theorem size_hgcdStep (a b x y : BigNat) (h : hgcdStep a b = some (x, y)) :
+    x.bytes.size % 8 = 0 ∧ y.bytes.size % 8 = 0 := by
+  unfold hgcdStep at h
+  simp only [bind, Option.bind_eq_some_iff] at h
+  obtain ⟨_, _, ⟨x', y'⟩, h2, h⟩ := h
+  simp only at h
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact size_applySplit _ _ _ _ _ _ _ _ h2
+  · exact absurd h (by simp)
+
+public theorem size_reduceStep (a b : BigNat) (q : BigNat × BigNat) (h : reduceStep a b = some q) :
+    q.1.bytes.size % 8 = 0 ∧ q.2.bytes.size % 8 = 0 := by
+  obtain ⟨x, y⟩ := q
+  unfold reduceStep at h
+  split at h
+  · exact absurd h (by simp)
+  split at h
+  · split at h
+    · rename_i q hq
+      rw [Option.some.inj h] at hq
+      exact size_hgcdStep a b x y hq
+    · exact size_lehmerStep a b x y h
+  · exact size_lehmerStep a b x y h
 
 public theorem size_gcdStep (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (has : a.bytes.size % 8 = 0) (hbs : b.bytes.size % 8 = 0) (hok : (gcdStep a b).ok) :
@@ -447,13 +496,11 @@ public theorem size_gcdStep (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
       · exact fun _ => ⟨BigNat.size_ofUInt64 _, BigNat.size_empty⟩
   · split
     · exact fun _ => ⟨BigNat.size_ofUInt64 _, BigNat.size_empty⟩
-    · generalize hp : (if b.usize + 1 < a.usize || a.usize + 1 < b.usize then none else lehmerStep a b) = p
+    · generalize hp : reduceStep a b = p
       split
       · next _ q =>
         intro _
-        split at hp
-        · exact absurd hp (by simp)
-        · exact size_lehmerStep a b _ _ hp
+        exact size_reduceStep a b _ hp
       · split
         · simp only [Res.bind_ok, Res.bind_get, Res.pure_get, Res.pure_ok, and_true]
           exact fun hok => ⟨has, (size_divMod b a hb ha hbs hok).2⟩

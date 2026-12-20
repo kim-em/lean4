@@ -1,8 +1,9 @@
 /-!
 Tests `Nat.gcd` on big numbers (`Init.Data.Nat.Big.Gcd`): random operands of many sizes and size
 differences, operands with large common factors, consecutive Fibonacci numbers (where every quotient
-of Euclid's algorithm is `1`), and numbers near powers of two. The expected output was produced with
-the former GMP-based implementation; each line is a checksum over the results of one family.
+of Euclid's algorithm is `1`), numbers near powers of two, and operands large enough for half-gcd.
+The expected output was produced with the former GMP-based implementation; each line is a checksum
+over the results of one family.
 -/
 
 def rand (s : UInt64) : UInt64 := s * 6364136223846793005 + 1442695040888963407
@@ -92,3 +93,18 @@ def main : IO Unit := do
   let (b, _) := mkNat 2299 s'
   let r := Nat.gcd (g * a) (g * b)
   IO.println s!"large: {r % P} {r.log2}"
+  -- operands above `hgcdThreshold`, reduced by half-gcd
+  acc := 0
+  for n in [120000, 200000] do
+    let (a, b) := fib n
+    acc := mix acc (Nat.gcd a b)
+    acc := mix acc (Nat.gcd (b * 1000000007) (a * 1000000007))
+  for l in [1000, 1500, 4100] do
+    let (g, s') := mkNat (l / 3) s
+    let (a, s') := mkNat l s'
+    let (b, s') := mkNat (l - 1) s'
+    s := s'
+    acc := mix acc (Nat.gcd a b)
+    acc := mix acc (Nat.gcd (g * a) (g * b))
+    acc := mix acc (Nat.gcd (g * b) (g * a + g))
+  IO.println s!"half-gcd: {acc}"
