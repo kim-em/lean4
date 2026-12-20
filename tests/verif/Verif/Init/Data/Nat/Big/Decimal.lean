@@ -1363,72 +1363,37 @@ public theorem toDecimal_ok (a : BigNat) (ha : a.IsNorm) (hfit : (2 * a.n + 8) *
       exact ⟨hok1, toDecimalRec_ok _ hp _ a _ _ _ ha hfit⟩
 
 
-/-- Each entry `pows[j]` is the normalized number `10^(9 * 2^j)`. -/
-@[expose] public def PowsInv (pows : Array BigNat) : Prop :=
-  ∀ j (h : j < pows.size), pows[j].val = 10 ^ (9 * 2 ^ j) ∧ pows[j].IsNorm
+/-- Each entry of `pows` is a normalized power of five, with its exponent. -/
+@[expose] public def PowsInv (pows : Array (BigNat × Nat)) : Prop :=
+  ∀ j (h : j < pows.size), pows[j].1.val = 5 ^ pows[j].2 ∧ pows[j].1.IsNorm
 
-/-! ## Correctness of divide-and-conquer parsing -/
+public theorem PowsInv.push {ps : Array (BigNat × Nat)} (h : PowsInv ps) (x : BigNat × Nat)
+    (hx : x.1.val = 5 ^ x.2 ∧ x.1.IsNorm) : PowsInv (ps.push x) := by
+  intro j hj
+  rw [Array.size_push] at hj
+  rw [Array.getElem_push]
+  split
+  · exact h j _
+  · exact hx
 
-public theorem parsePows_spec (len fuel : Nat) (acc : Array BigNat) (hne : 0 < acc.size)
-    (hacc : PowsInv acc) (hok : (parsePows len fuel acc).ok) :
-    PowsInv (parsePows len fuel acc).get := by
-  induction fuel generalizing acc with
-  | zero => exact hacc
-  | succ fuel ih =>
-    revert hok
-    simp only [parsePows]
-    split
-    · next h =>
-      simp only [Res.bind_get, Res.bind_ok]
-      intro ⟨hok1, hok2⟩
-      refine ih _ (by simp) ?_ hok2
-      have hb : acc.back! = acc[acc.size - 1] := by
-        rw [Array.back!, getElem!_pos acc _ (by omega)]
-      obtain ⟨hv, hn⟩ := hacc (acc.size - 1) (by omega)
-      rw [← hb] at hv hn
-      obtain ⟨mv, mn⟩ := val_mul acc.back! acc.back! hn hn hok1
-      intro j hj
-      rw [Array.size_push] at hj
-      rw [Array.getElem_push]
-      split
-      · exact hacc j (by assumption)
-      · have : j = acc.size - 1 + 1 := by omega
-        subst this
-        refine ⟨?_, mn⟩
-        rw [mv, hv, ← Nat.pow_add, Nat.pow_succ]
-        congr 1
-        omega
-    · exact fun _ => hacc
+public theorem PowsInv.back {ps : Array (BigNat × Nat)} (h : PowsInv ps) {p : BigNat} {k : Nat}
+    (he : ps.back? = some (p, k)) : p.val = 5 ^ k ∧ p.IsNorm := by
+  rw [Array.back?_eq_getElem?, Array.getElem?_eq_some_iff] at he
+  obtain ⟨hl, he⟩ := he
+  have := h _ hl
+  rw [he] at this
+  exact this
 
-public theorem parsePows_ok (len fuel : Nat) (acc : Array BigNat) (hne : 0 < acc.size)
-    (hacc : PowsInv acc) : (parsePows len fuel acc).ok := by
-  induction fuel generalizing acc with
-  | zero => trivial
-  | succ fuel ih =>
-    simp only [parsePows]
-    split
-    · next h =>
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      simp only [Res.bind_ok]
-      have hb : acc.back! = acc[acc.size - 1] := by
-        rw [Array.back!, getElem!_pos acc _ (by omega)]
-      obtain ⟨hv, hn⟩ := hacc (acc.size - 1) (by omega)
-      rw [← hb] at hv hn
-      have hok1 := mul_ok acc.back! acc.back! hn hn (by omega)
-      refine ⟨hok1, ih _ (by simp) ?_⟩
-      obtain ⟨mv, mn⟩ := val_mul acc.back! acc.back! hn hn hok1
-      intro j hj
-      rw [Array.size_push] at hj
-      rw [Array.getElem_push]
-      split
-      · exact hacc j (by assumption)
-      · have : j = acc.size - 1 + 1 := by omega
-        subst this
-        refine ⟨?_, mn⟩
-        rw [mv, hv, ← Nat.pow_add, Nat.pow_succ]
-        congr 1
-        omega
-    · trivial
+public theorem pow5Word_toNat (k : Nat) (hk : k ≤ 27) : (pow5Word k).toNat = 5 ^ k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    have h1 : 5 ^ (k + 1) ≤ 5 ^ 27 := Nat.pow_le_pow_right (by decide) hk
+    have h2 : (5 : Nat) ^ 27 < 2 ^ 64 := by decide
+    have h5 : (5 : UInt64).toNat = 5 := rfl
+    rw [Nat.pow_succ] at h1
+    rw [pow5Word, UInt64.toNat_mul, ih (by lia), h5, Nat.mod_eq_of_lt (by lia), Nat.mul_comm,
+      ← Nat.pow_succ]
 
 /-- The product of normalized numbers has at most the sum of their digit counts. -/
 public theorem n_mul_le (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (mul a b).ok) :
@@ -1438,7 +1403,89 @@ public theorem n_mul_le (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (m
   rw [v, Nat.mul_add, Nat.pow_add]
   exact Nat.mul_lt_mul_of_lt_of_le a.val_lt (Nat.le_of_lt b.val_lt) (Nat.two_pow_pos _)
 
-public theorem ofDigitsRec_spec (pows : Array BigNat) (hp : PowsInv pows) (b : ByteArray)
+public theorem parsePows_spec (fuel e : Nat) (hok : (parsePows fuel e).ok) :
+    PowsInv (parsePows fuel e).get := by
+  induction fuel generalizing e with
+  | zero => intro j hj; simp [parsePows] at hj
+  | succ fuel ih =>
+    revert hok
+    simp only [parsePows]
+    split
+    · next he =>
+      intro _ j hj
+      simp only [Res.pure_get, List.size_toArray, List.length_cons, List.length_nil] at hj ⊢
+      obtain rfl : j = 0 := by lia
+      obtain ⟨v, n⟩ := val_ofUInt64 (pow5Word e)
+      exact ⟨by simpa [v] using pow5Word_toNat e he, by simpa using n⟩
+    · simp only [Res.bind_get, Res.bind_ok]
+      intro ⟨hok1, hok2⟩
+      have hp := ih (e / 2) hok1
+      revert hok2
+      split
+      · intro _; simp only [Res.pure_get]; exact hp
+      · next p k hb =>
+        obtain ⟨pv, pn⟩ := hp.back hb
+        split
+        · simp only [Res.bind_get, Res.bind_ok]
+          intro ⟨hok3, hok4⟩
+          obtain ⟨sv, sn⟩ := val_mul p p pn pn hok3
+          revert hok4
+          split
+          · simp only [Res.bind_get, Res.bind_ok, Res.pure_get]
+            intro ⟨hok5, _⟩
+            obtain ⟨mv, mn⟩ := val_mulAddSmall _ 5 0 hok5
+            refine hp.push _ ⟨?_, mn⟩
+            rw [mv, sv, pv, ← Nat.pow_add]
+            show 5 ^ (k + k) * 5 + 0 = 5 ^ (2 * k + 1)
+            rw [Nat.pow_succ, Nat.add_zero, Nat.two_mul]
+          · intro _
+            simp only [Res.pure_get]
+            refine hp.push _ ⟨?_, sn⟩
+            rw [sv, pv, ← Nat.pow_add, Nat.two_mul]
+        · intro _; simp only [Res.pure_get]; exact hp
+
+public theorem parsePows_ok (fuel e : Nat) : (parsePows fuel e).ok := by
+  induction fuel generalizing e with
+  | zero => trivial
+  | succ fuel ih =>
+    simp only [parsePows]
+    split
+    · trivial
+    · simp only [Res.bind_ok]
+      refine ⟨ih (e / 2), ?_⟩
+      have hp := parsePows_spec fuel (e / 2) (ih (e / 2))
+      split
+      · trivial
+      · next p k hb =>
+        obtain ⟨-, pn⟩ := hp.back hb
+        split
+        · next hs =>
+          simp only [Res.bind_ok]
+          have hok3 := mul_ok p p pn pn (by lia)
+          have hm := n_mul_le p p pn pn hok3
+          refine ⟨hok3, ?_⟩
+          split
+          · simp only [Res.bind_ok]
+            exact ⟨mulAddSmall_ok _ _ _ (by lia), trivial⟩
+          · trivial
+        · trivial
+
+public theorem toUSize_toNat_of_lt_maxBytes (e : Nat) (he : e < maxBytes) : e.toUSize.toNat = e :=
+  natToUSize_toNat_of_lt e (by have := maxBytes_lt; lia)
+
+/-- The digits of `a * 2^e` for `e < maxBytes`. -/
+public theorem n_shiftLeft_toUSize_le (a : BigNat) (e : Nat) (he : e < maxBytes)
+    (hok : (shiftLeft a e.toUSize).ok) : (shiftLeft a e.toUSize).get.n ≤ a.n + e / 64 + 1 := by
+  obtain ⟨v, nm⟩ := val_shiftLeft a e.toUSize hok
+  refine (shiftLeft a e.toUSize).get.n_le_of_val_lt nm _ ?_
+  rw [v, toUSize_toNat_of_lt_maxBytes e he]
+  have h1 : 2 ^ e ≤ 2 ^ (64 * (e / 64 + 1)) := Nat.pow_le_pow_right (by decide) (by lia)
+  calc a.val * 2 ^ e < 2 ^ (64 * a.n) * 2 ^ e :=
+        Nat.mul_lt_mul_of_pos_right a.val_lt (Nat.two_pow_pos _)
+    _ ≤ 2 ^ (64 * a.n) * 2 ^ (64 * (e / 64 + 1)) := Nat.mul_le_mul_left _ h1
+    _ = 2 ^ (64 * (a.n + e / 64 + 1)) := by rw [← Nat.pow_add]; congr 1; lia
+
+public theorem ofDigitsRec_spec (pows : Array (BigNat × Nat)) (hp : PowsInv pows) (b : ByteArray)
     (i : Nat) :
     ∀ lo len, lo + len ≤ b.size → AllDigits b lo len → (ofDigitsRec pows b i lo len).ok →
     (ofDigitsRec pows b i lo len).get.val = decRange b lo len ∧
@@ -1450,34 +1497,38 @@ public theorem ofDigitsRec_spec (pows : Array BigNat) (hp : PowsInv pows) (b : B
     simp only [ofDigitsRec]
     split
     · next h =>
+      obtain ⟨pv, pn⟩ := hp i h.1
+      generalize pows[i] = q at pv pn ⊢
+      obtain ⟨p, e⟩ := q
+      dsimp only at pv pn ⊢
       split
       · next hl =>
-        rw [Nat.shiftLeft_eq] at hl ⊢
         simp only [Res.bind_get, Res.bind_ok]
         intro ⟨hok1, hok2, hok3⟩
-        obtain ⟨hv, hn⟩ := ih lo (len - 9 * 2 ^ i) (by omega) (fun k hk => hd k (by omega)) hok1
-        obtain ⟨lv, ln⟩ := ih (lo + (len - 9 * 2 ^ i)) (9 * 2 ^ i) (by omega)
-          (fun k hk => by rw [Nat.add_assoc]; exact hd _ (by omega)) hok2
-        generalize (ofDigitsRec pows b i lo (len - 9 * 2 ^ i)).get = x at hv hn hok3 ⊢
-        generalize (ofDigitsRec pows b i (lo + (len - 9 * 2 ^ i)) (9 * 2 ^ i)).get = y
-          at lv ln hok3 ⊢
-        obtain ⟨pv, pn⟩ := hp i h.1
+        obtain ⟨hv, hn⟩ := ih lo (len - e) (by lia) (fun k hk => hd k (by lia)) hok1
+        obtain ⟨lv, ln⟩ := ih (lo + (len - e)) e (by lia)
+          (fun k hk => by rw [Nat.add_assoc]; exact hd _ (by lia)) hok2
+        generalize (ofDigitsRec pows b i lo (len - e)).get = x at hv hn hok3 ⊢
+        generalize (ofDigitsRec pows b i (lo + (len - e)) e).get = y at lv ln hok3 ⊢
         revert hok3
         split
-        · simp only [Res.bind_get, Res.bind_ok]
-          intro ⟨hok4, hok5⟩
-          obtain ⟨mv, mn⟩ := val_mul x pows[i] hn pn hok4
-          obtain ⟨av, an⟩ := val_add _ y hok5
+        · next hs =>
+          simp only [Res.bind_get, Res.bind_ok]
+          intro ⟨hok4, hok5, hok6⟩
+          obtain ⟨mv, mn⟩ := val_mul x p hn pn hok4
+          obtain ⟨sv, sn⟩ := val_shiftLeft _ _ hok5
+          obtain ⟨av, an⟩ := val_add _ y hok6
           refine ⟨?_, an⟩
-          rw [av, mv, hv, lv, pv]
-          conv => rhs; rw [show len = (len - 9 * 2 ^ i) + 9 * 2 ^ i by omega]
-          rw [decRange_add b lo _ _ (fun k hk => by rw [Nat.add_assoc]; exact hd _ (by omega))]
+          rw [av, sv, mv, hv, lv, pv, toUSize_toNat_of_lt_maxBytes e hs.1, Nat.mul_assoc,
+            ← Nat.mul_pow]
+          conv => rhs; rw [show len = (len - e) + e by lia]
+          rw [decRange_add b lo _ _ (fun k hk => by rw [Nat.add_assoc]; exact hd _ (by lia))]
         · exact ofDigits_spec b lo len hlen
       · exact ih lo len hlen hd
     · exact ofDigitsFast_spec b lo len hlen hd
 
 /-- `ofDigitsRec` does not run out of memory if twice `len` fits into `maxBytes`. -/
-public theorem ofDigitsRec_ok (pows : Array BigNat) (hp : PowsInv pows) (b : ByteArray)
+public theorem ofDigitsRec_ok (pows : Array (BigNat × Nat)) (hp : PowsInv pows) (b : ByteArray)
     (i : Nat) :
     ∀ lo len, lo + len ≤ b.size → AllDigits b lo len → (len + 2) * 8 ≤ maxBytes →
     (ofDigitsRec pows b i lo len).ok := by
@@ -1488,40 +1539,38 @@ public theorem ofDigitsRec_ok (pows : Array BigNat) (hp : PowsInv pows) (b : Byt
     simp only [ofDigitsRec]
     split
     · next h =>
+      obtain ⟨-, pn⟩ := hp i h.1
+      generalize pows[i] = q at pn ⊢
+      obtain ⟨p, e⟩ := q
+      dsimp only at pn ⊢
       split
       · next hl =>
-        rw [Nat.shiftLeft_eq] at hl ⊢
         simp only [Res.bind_ok]
-        have hd1 : AllDigits b lo (len - 9 * 2 ^ i) := fun k hk => hd k (by omega)
-        have hd2 : AllDigits b (lo + (len - 9 * 2 ^ i)) (9 * 2 ^ i) :=
-          fun k hk => by rw [Nat.add_assoc]; exact hd _ (by omega)
-        have hok1 := ih lo (len - 9 * 2 ^ i) (by omega) hd1 (by omega)
-        have hok2 := ih (lo + (len - 9 * 2 ^ i)) (9 * 2 ^ i) (by omega) hd2 (by omega)
-        obtain ⟨-, hn⟩ := ofDigitsRec_spec pows hp b i lo _ (by omega) hd1 hok1
-        obtain ⟨-, ln⟩ := ofDigitsRec_spec pows hp b i _ _ (by omega) hd2 hok2
+        have hd1 : AllDigits b lo (len - e) := fun k hk => hd k (by lia)
+        have hd2 : AllDigits b (lo + (len - e)) e :=
+          fun k hk => by rw [Nat.add_assoc]; exact hd _ (by lia)
+        have hok1 := ih lo (len - e) (by lia) hd1 (by lia)
+        have hok2 := ih (lo + (len - e)) e (by lia) hd2 (by lia)
+        obtain ⟨-, hn⟩ := ofDigitsRec_spec pows hp b i lo _ (by lia) hd1 hok1
+        obtain ⟨-, ln⟩ := ofDigitsRec_spec pows hp b i _ _ (by lia) hd2 hok2
         refine ⟨hok1, hok2, ?_⟩
-        generalize (ofDigitsRec pows b i lo (len - 9 * 2 ^ i)).get = x at hn ⊢
-        generalize (ofDigitsRec pows b i (lo + (len - 9 * 2 ^ i)) (9 * 2 ^ i)).get = y at ln ⊢
-        obtain ⟨-, pn⟩ := hp i h.1
+        generalize (ofDigitsRec pows b i lo (len - e)).get = x at hn ⊢
+        generalize (ofDigitsRec pows b i (lo + (len - e)) e).get = y at ln ⊢
         split
         · next hs =>
           simp only [Res.bind_ok]
-          have hok4 := mul_ok x pows[i] hn pn (by omega)
-          have hm := n_mul_le x pows[i] hn pn hok4
-          refine ⟨hok4, add_ok _ _ ?_⟩
-          rcases Nat.le_total (mul x pows[i]).get.n y.n with h' | h'
-          · rw [Nat.max_eq_right h']; omega
-          · rw [Nat.max_eq_left h']; omega
+          have hok4 := mul_ok x p hn pn (by lia)
+          have hm := n_mul_le x p hn pn hok4
+          have hok5 := shiftLeft_ok (mul x p).get e.toUSize
+            (by rw [toUSize_toNat_of_lt_maxBytes e hs.1]; lia)
+          have hs' := n_shiftLeft_toUSize_le (mul x p).get e hs.1 hok5
+          refine ⟨hok4, hok5, add_ok _ _ ?_⟩
+          rcases Nat.le_total (shiftLeft (mul x p).get e.toUSize).get.n y.n with h' | h'
+          · rw [Nat.max_eq_right h']; lia
+          · rw [Nat.max_eq_left h']; lia
         · exact ofDigits_ok b lo len hlen hfit
       · exact ih lo len hlen hd hfit
     · exact ofDigitsFast_ok b lo len hfit
-
-public theorem parsePows_init : PowsInv #[ofUInt64 1000000000] := by
-  intro j hj
-  have : j = 0 := by simp at hj; omega
-  subst this
-  have := val_ofUInt64 1000000000
-  exact ⟨this.1, this.2⟩
 
 /--
 `ofDigitsDC` computes the value of the decimal digits `b[lo, lo + len)` unless it runs out of
@@ -1536,7 +1585,7 @@ public theorem ofDigitsDC_spec (b : ByteArray) (lo len : Nat) (hlen : lo + len �
   · exact ofDigitsFast_spec b lo len hlen hd
   · simp only [Res.bind_get, Res.bind_ok]
     intro ⟨hok1, hok2⟩
-    have hp := parsePows_spec len 64 _ (by simp) parsePows_init hok1
+    have hp := parsePows_spec 64 (len / 2) hok1
     exact ofDigitsRec_spec _ hp b _ lo len hlen hd hok2
 
 /-- `ofDigitsDC` does not run out of memory if twice `len` fits into `maxBytes`. -/
@@ -1546,8 +1595,8 @@ public theorem ofDigitsDC_ok (b : ByteArray) (lo len : Nat) (hlen : lo + len ≤
   split
   · exact ofDigitsFast_ok b lo len hfit
   · simp only [Res.bind_ok]
-    have hok1 := parsePows_ok len 64 _ (by simp) parsePows_init
-    have hp := parsePows_spec len 64 _ (by simp) parsePows_init hok1
+    have hok1 := parsePows_ok 64 (len / 2)
+    have hp := parsePows_spec 64 (len / 2) hok1
     exact ⟨hok1, ofDigitsRec_ok _ hp b _ lo len hlen hd hfit⟩
 
 end Lean.Runtime.Big

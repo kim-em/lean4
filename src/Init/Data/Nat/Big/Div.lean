@@ -1056,43 +1056,62 @@ zero, at level `k` ending `19 * 2^k` digits further left.
 /-! ## Parsing -/
 
 /-- Below this many digits, `ofDigitsRec` parses by `ofDigitsFast`. -/
-@[expose] public def parseBasecaseDigits : Nat := 3000
+@[expose] public def parseBasecaseDigits : Nat := 1000
+
+/-- `5^k`, for `k ≤ 27`, below `2^64`. -/
+@[expose] public def pow5Word : Nat → UInt64
+  | 0 => 1
+  | k + 1 => 5 * pow5Word k
 
 /--
-Extends `acc`, which ends in `10^(9 * 2^(acc.size - 1))`, by squares until `9 * 2^acc.size` is at
-least `len`.
+The powers `5^k` for `ofDigitsRec`, smallest first, each with its exponent `k`: from `5^e` for the
+exponents `e, e / 2, e / 4, …` down to one of at most `27`, each the square of the one below, times
+`5` for an odd exponent, as long as the squares fit into `maxBytes`. Splitting off `e` digits with
+`10^e = 5^e * 2^e` halves the digits at each level, and the powers of five have about two thirds
+of the digits of the powers of ten.
 -/
-@[expose] public def parsePows (len : Nat) : Nat → Array BigNat → Res (Array BigNat)
-  | 0, acc => pure acc
-  | fuel + 1, acc =>
-    let p := acc.back!
-    if 9 <<< acc.size < len && (2 * p.n + 1) * 8 ≤ maxBytes then do
-      parsePows len fuel (acc.push (← mul p p))
-    else pure acc
+@[expose] public def parsePows : Nat → Nat → Res (Array (BigNat × Nat))
+  | 0, _ => pure #[]
+  | fuel + 1, e =>
+    if e ≤ 27 then pure #[(ofUInt64 (pow5Word e), e)]
+    else do
+      let ps ← parsePows fuel (e / 2)
+      match ps.back? with
+      | none => pure ps
+      | some (p, k) =>
+        if (2 * p.n + 2) * 8 ≤ maxBytes then
+          let s ← mul p p
+          if e % 2 = 1 then pure (ps.push (← mulAddSmall s 5 0, 2 * k + 1))
+          else pure (ps.push (s, 2 * k))
+        else pure ps
 
 /--
-The value of the decimal digits `b[lo, lo + len)`. At level `i + 1`, splits off the low
-`9 * 2^i` digits, parses both parts at level `i` and combines them with `pows[i]`, which is
-`10^(9 * 2^i)`.
+The value of the decimal digits `b[lo, lo + len)`. At level `i + 1`, with `pows[i] = (5^e, e)`,
+splits off the low `e` digits, parses both parts at level `i` and combines them as
+`hi * 5^e * 2^e + lw`.
 -/
-@[expose] public def ofDigitsRec (pows : Array BigNat) (b : ByteArray) :
+@[expose] public def ofDigitsRec (pows : Array (BigNat × Nat)) (b : ByteArray) :
     Nat → Nat → Nat → Res BigNat
   | 0, lo, len => ofDigitsFast b lo len
   | i + 1, lo, len =>
     if h : i < pows.size ∧ parseBasecaseDigits < len then
-      let l := 9 <<< i
-      if l < len then do
-        let hi ← ofDigitsRec pows b i lo (len - l)
-        let lw ← ofDigitsRec pows b i (lo + (len - l)) l
-        if (hi.n + pows[i].n + lw.n + 2) * 8 ≤ maxBytes then add (← mul hi pows[i]) lw
+      let e := pows[i].2
+      if e < len then do
+        let hi ← ofDigitsRec pows b i lo (len - e)
+        let lw ← ofDigitsRec pows b i (lo + (len - e)) e
+        if e < maxBytes ∧ (hi.n + pows[i].1.n + e / 64 + lw.n + 2) * 8 ≤ maxBytes then
+          add (← shiftLeft (← mul hi pows[i].1) e.toUSize) lw
         else ofDigits b lo len
       else ofDigitsRec pows b i lo len
     else ofDigitsFast b lo len
 
-/-- The value of the decimal digits `b[lo, lo + len)`, which must all be digits. -/
+/--
+The value of the decimal digits `b[lo, lo + len)`, which must all be digits: by `ofDigitsRec` with
+the powers of five from `len / 2` down, so that the splits are balanced.
+-/
 @[expose] public def ofDigitsDC (b : ByteArray) (lo len : Nat) : Res BigNat :=
   if len ≤ parseBasecaseDigits then ofDigitsFast b lo len else do
-    let pows ← parsePows len 64 #[ofUInt64 1000000000]
+    let pows ← parsePows 64 (len / 2)
     ofDigitsRec pows b pows.size lo len
 
 end Lean.Runtime.Big
