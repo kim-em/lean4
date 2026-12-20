@@ -660,7 +660,7 @@ The coefficients `c1, c2, c3` of the product `c0 + c1 X + c2 X^2 + c3 X^3 + c4 X
   let t2 := shiftRight (if neg then s else d) 1
   let e2 := sub (sub t1 r0) ri
   let u := shiftRight (sub (sub (sub r2 r0) (shiftLeft ri 4).get) (shiftLeft e2 2).get) 1
-  let e3 := (divModSmall (sub u t2) 3).1
+  let e3 := divExact (sub u t2) 3 12297829382473034411
   (sub t2 e3, e2, e3)
 
 /-- `c[co, co + len) += s` modulo `2^(64 len)`, adding at most `len` digits of `s`. -/
@@ -816,14 +816,14 @@ at `-1` (`-rm1` if `neg1`), `r2` at `2`, `rm2` at `-2` (`-rm2` if `neg2`), `rh =
   let od2 := if neg2 then s2 else d2
   let e1 := sub (sub (shiftRight ev1 1) r0) ri
   let e2 := sub (sub (shiftRight ev2 1) r0) (shl ri 6)
-  let c4 := (divModSmall (sub e2 (shl e1 2)) 12).1
+  let c4 := divExact (shiftRight (sub e2 (shl e1 2)) 2) 3 12297829382473034411
   let c2 := sub e1 c4
   let o1 := shiftRight od1 1
   let o2 := shiftRight od2 2
   let hh := shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl c2 4)) (shl c4 2)) ri) 1
-  let u := (divModSmall (sub o2 o1) 3).1
+  let u := divExact (sub o2 o1) 3 12297829382473034411
   let v := sub (shl o1 4) hh
-  let c5 := (divModSmall (sub (add (shl u 3) (shl u 2)).get v) 45).1
+  let c5 := divExact (sub (add (shl u 3) (shl u 2)).get v) 45 5738987045154082725
   let c3 := sub u (add (shl c5 2) c5).get
   (sub (sub o1 c3) c5, c2, c3, c4, c5)
 

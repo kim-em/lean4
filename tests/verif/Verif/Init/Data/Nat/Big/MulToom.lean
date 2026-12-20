@@ -106,12 +106,9 @@ public theorem toom3Interp_spec (r0 r1 rm : BigNat) (neg : Bool) (r2 ri : BigNat
       (shiftLeft (sub (sub T1 r0) ri) 2).get) 1).val = c1 + 4 * c3 := by
     rw [vu, vb3, vb2, vb1, vl4, vl2, ve2']; omega
   obtain ⟨vw, nw⟩ := val_sub _ T2 nu nt2
-  obtain ⟨vq, -, nq⟩ := val_divModSmall (sub (shiftRight (sub (sub (sub r2 r0)
-    (shiftLeft ri 4).get) (shiftLeft (sub (sub T1 r0) ri) 2).get) 1) T2) 3 (by rw [three]; decide)
-  rw [three, vw, vu', vt2] at vq
-  have vq' : (divModSmall (sub (shiftRight (sub (sub (sub r2 r0)
-    (shiftLeft ri 4).get) (shiftLeft (sub (sub T1 r0) ri) 2).get) 1) T2) 3).1.val = c3 := by
-    rw [vq]; omega
+  obtain ⟨vq', nq⟩ := val_divExact (sub (shiftRight (sub (sub (sub r2 r0)
+    (shiftLeft ri 4).get) (shiftLeft (sub (sub T1 r0) ri) 2).get) 1) T2) 3 12297829382473034411
+    (by decide) (by decide) c3 (by rw [three, vw, vu', vt2]; lia)
   obtain ⟨vr, -⟩ := val_sub T2 _ nt2 nq
   refine ⟨?_, ve2', vq'⟩
   rw [vr, vq', vt2]; omega
