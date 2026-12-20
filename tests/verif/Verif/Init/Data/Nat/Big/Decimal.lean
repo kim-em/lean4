@@ -1062,69 +1062,72 @@ public theorem toDecimalRec_spec {L : Nat} (pows : Array BigNat) (hp : PowsInv19
       obtain ⟨pv, pn⟩ := hp k h.1
       split
       · intro hok; exact ih a s pos hpos lo ha hlo h19 hz hv hok
-      · simp only [Res.bind_get, Res.bind_ok]
-        intro ⟨hok1, hok2⟩
-        obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[k] ha pn hok1
-        rw [pv] at qv rv
-        have hdm : a.val = (divMod a pows[k]).get.1.val * 10 ^ (19 * 2 ^ k) +
-            (divMod a pows[k]).get.2.val := by
-          rw [qv, rv]; exact (Nat.div_add_mod' _ _).symm
-        have hr : (divMod a pows[k]).get.2.val < 10 ^ (19 * 2 ^ k) := by
-          rw [rv]; exact Nat.mod_lt _ (Nat.pow_pos (by decide))
-        generalize (divMod a pows[k]).get = p at hdm hr qn rn qv rv hok2 ⊢
-        revert hok2
-        split
-        · next hq =>
-          intro hok2
-          have h0 : p.1.val = 0 := (usize_eq_zero_iff _ qn).mp (beq_iff_eq.mp hq)
-          have hpa : p.2.val = a.val := by rw [hdm, h0]; simp
-          obtain ⟨r1, r2⟩ := ih p.2 s pos hpos lo rn hlo h19 hz (by rw [hpa]; exact hv)
-            (by simp at hok2; exact hok2)
-          rw [hpa] at r1
-          exact ⟨r1, r2⟩
-        · next hq =>
-          try simp only [Res.bind_get, Res.bind_ok]
-          intro ⟨hok2, hok3⟩
-          have h0 : p.1.val ≠ 0 := fun h' => hq (beq_iff_eq.mpr ((usize_eq_zero_iff _ qn).mpr h'))
-          have h' := toNat_sub_toUSize pos (19 * 2 ^ k) h.2.2.2
-          obtain ⟨D, hD⟩ : ∃ D, 19 * 2 ^ k = D := ⟨_, rfl⟩
-          have h'' : (pos - (19 * 2 ^ k).toUSize).toNat = pos.toNat - D := by rw [h', hD]
-          rw [hD] at hdm hr qv
-          have hD19 : D % 19 = 0 := by rw [← hD]; exact Nat.mul_mod_right 19 _
-          have hDle : D ≤ pos.toNat := hD ▸ h.2.2.2
-          have hge : 10 ^ D ≤ a.val := by
-            rw [hdm]
-            have : 1 ≤ p.1.val := Nat.pos_of_ne_zero h0
-            exact Nat.le_add_right_of_le (Nat.le_mul_of_pos_left _ this)
-          have hlt : D < pos.toNat - lo := by
-            refine Nat.lt_of_not_le fun hc => ?_
-            have := Nat.pow_le_pow_right (show 0 < 10 by decide) hc
-            omega
-          have hPD : pos.toNat - (pos.toNat - D) = D := by omega
-          obtain ⟨r1, r2⟩ := ih p.2 s pos hpos (pos.toNat - D) rn (by omega)
-            (by rw [hPD]; exact hD19) (hz.mono_zero _ (by omega)) (by rw [hPD]; exact hr) hok2
-          have hqlt : p.1.val < 10 ^ ((pos - (19 * 2 ^ k).toUSize).toNat - lo) := by
-            rw [h'', qv]
-            apply Nat.div_lt_of_lt_mul
-            rw [← Nat.pow_add, show D + (pos.toNat - D - lo) = pos.toNat - lo by omega]
-            exact hv
-          have hz1 : DigitsAt (toDecimalRec pows k p.snd s pos hpos).get lo
-              (pos - (19 * 2 ^ k).toUSize).toNat 0 := by
-            rw [h'']
-            intro i h1 h2
-            rw [r2 i (Or.inl h2), hz i h1 (by omega)]
-            simp [placeByte]
-          have hl1 : lo ≤ (pos - (19 * 2 ^ k).toUSize).toNat := by rw [h'']; omega
-          have hm1 : ((pos - (19 * 2 ^ k).toUSize).toNat - lo) % 19 = 0 := by rw [h'']; omega
-          have ih' := fun h1 h2 h3 h4 => ih p.1 _ _ _ lo qn h1 h2 h3 h4 hok3
-          obtain ⟨t1, t2⟩ := ih' hl1 hm1 hz1 hqlt
-          rw [h''] at t1 t2
-          refine ⟨?_, fun j hj => ?_⟩
-          · have hc := DigitsAt.concat t1 (r1.congr fun j h1 _ => t2 j (Or.inr h1)) (by omega)
-              (by rw [hPD]; exact hr)
-            rw [hPD, ← hdm] at hc
-            exact hc
-          · rw [t2 j (by omega), r2 j (by omega)]
+      · split
+        · next hk =>
+          simp only [Res.bind_get, Res.bind_ok]
+          intro ⟨hok1, hok2⟩
+          obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[k] ha pn hok1
+          rw [pv] at qv rv
+          have hdm : a.val = (divMod a pows[k]).get.1.val * 10 ^ (19 * 2 ^ k) +
+              (divMod a pows[k]).get.2.val := by
+            rw [qv, rv]; exact (Nat.div_add_mod' _ _).symm
+          have hr : (divMod a pows[k]).get.2.val < 10 ^ (19 * 2 ^ k) := by
+            rw [rv]; exact Nat.mod_lt _ (Nat.pow_pos (by decide))
+          generalize (divMod a pows[k]).get = p at hdm hr qn rn qv rv hok2 ⊢
+          revert hok2
+          split
+          · next hq =>
+            intro hok2
+            have h0 : p.1.val = 0 := (usize_eq_zero_iff _ qn).mp (beq_iff_eq.mp hq)
+            have hpa : p.2.val = a.val := by rw [hdm, h0]; simp
+            obtain ⟨r1, r2⟩ := ih p.2 s pos hpos lo rn hlo h19 hz (by rw [hpa]; exact hv)
+              (by simp at hok2; exact hok2)
+            rw [hpa] at r1
+            exact ⟨r1, r2⟩
+          · next hq =>
+            try simp only [Res.bind_get, Res.bind_ok]
+            intro ⟨hok2, hok3⟩
+            have h0 : p.1.val ≠ 0 := fun h' => hq (beq_iff_eq.mpr ((usize_eq_zero_iff _ qn).mpr h'))
+            have h' := toNat_sub_toUSize pos (19 * 2 ^ k) hk
+            obtain ⟨D, hD⟩ : ∃ D, 19 * 2 ^ k = D := ⟨_, rfl⟩
+            have h'' : (pos - (19 * 2 ^ k).toUSize).toNat = pos.toNat - D := by rw [h', hD]
+            rw [hD] at hdm hr qv
+            have hD19 : D % 19 = 0 := by rw [← hD]; exact Nat.mul_mod_right 19 _
+            have hDle : D ≤ pos.toNat := hD ▸ hk
+            have hge : 10 ^ D ≤ a.val := by
+              rw [hdm]
+              have : 1 ≤ p.1.val := Nat.pos_of_ne_zero h0
+              exact Nat.le_add_right_of_le (Nat.le_mul_of_pos_left _ this)
+            have hlt : D < pos.toNat - lo := by
+              refine Nat.lt_of_not_le fun hc => ?_
+              have := Nat.pow_le_pow_right (show 0 < 10 by decide) hc
+              omega
+            have hPD : pos.toNat - (pos.toNat - D) = D := by omega
+            obtain ⟨r1, r2⟩ := ih p.2 s pos hpos (pos.toNat - D) rn (by omega)
+              (by rw [hPD]; exact hD19) (hz.mono_zero _ (by omega)) (by rw [hPD]; exact hr) hok2
+            have hqlt : p.1.val < 10 ^ ((pos - (19 * 2 ^ k).toUSize).toNat - lo) := by
+              rw [h'', qv]
+              apply Nat.div_lt_of_lt_mul
+              rw [← Nat.pow_add, show D + (pos.toNat - D - lo) = pos.toNat - lo by omega]
+              exact hv
+            have hz1 : DigitsAt (toDecimalRec pows k p.snd s pos hpos).get lo
+                (pos - (19 * 2 ^ k).toUSize).toNat 0 := by
+              rw [h'']
+              intro i h1 h2
+              rw [r2 i (Or.inl h2), hz i h1 (by omega)]
+              simp [placeByte]
+            have hl1 : lo ≤ (pos - (19 * 2 ^ k).toUSize).toNat := by rw [h'']; omega
+            have hm1 : ((pos - (19 * 2 ^ k).toUSize).toNat - lo) % 19 = 0 := by rw [h'']; omega
+            have ih' := fun h1 h2 h3 h4 => ih p.1 _ _ _ lo qn h1 h2 h3 h4 hok3
+            obtain ⟨t1, t2⟩ := ih' hl1 hm1 hz1 hqlt
+            rw [h''] at t1 t2
+            refine ⟨?_, fun j hj => ?_⟩
+            · have hc := DigitsAt.concat t1 (r1.congr fun j h1 _ => t2 j (Or.inr h1)) (by omega)
+                (by rw [hPD]; exact hr)
+              rw [hPD, ← hdm] at hc
+              exact hc
+            · rw [t2 j (by omega), r2 j (by omega)]
+        · intro hok; exact toDecimalLeaf_spec a ha s pos hpos lo hlo h19 hz hv hok
     · intro hok; exact toDecimalLeaf_spec a ha s pos hpos lo hlo h19 hz hv hok
 
 public theorem toDecimalRec_ok {L : Nat} (pows : Array BigNat) (hp : PowsInv19 pows) (k : Nat) :
@@ -1140,17 +1143,19 @@ public theorem toDecimalRec_ok {L : Nat} (pows : Array BigNat) (hp : PowsInv19 p
       obtain ⟨-, pn⟩ := hp k h.1
       split
       · exact ih a s pos hpos ha hfit
-      · simp only [Res.bind_ok]
-        have hok1 := divMod_ok a pows[k] ha pn hfit
-        obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[k] ha pn hok1
-        have sq := BigNat.n_le_of_val_le a _ qn (by rw [qv]; exact Nat.div_le_self _ _)
-        have sr := BigNat.n_le_of_val_le a _ rn (by rw [rv]; exact Nat.mod_le _ _)
-        refine ⟨hok1, ?_⟩
-        generalize (divMod a pows[k]).get = p at sq sr qn rn ⊢
-        refine ⟨ih _ _ _ _ rn (by omega), ?_⟩
-        split
-        · trivial
-        · exact ih _ _ _ _ qn (by omega)
+      · split
+        · simp only [Res.bind_ok]
+          have hok1 := divMod_ok a pows[k] ha pn hfit
+          obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[k] ha pn hok1
+          have sq := BigNat.n_le_of_val_le a _ qn (by rw [qv]; exact Nat.div_le_self _ _)
+          have sr := BigNat.n_le_of_val_le a _ rn (by rw [rv]; exact Nat.mod_le _ _)
+          refine ⟨hok1, ?_⟩
+          generalize (divMod a pows[k]).get = p at sq sr qn rn ⊢
+          refine ⟨ih _ _ _ _ rn (by omega), ?_⟩
+          split
+          · trivial
+          · exact ih _ _ _ _ qn (by omega)
+        · exact toDecimalLeaf_ok a s pos hpos (by omega)
     · exact toDecimalLeaf_ok a s pos hpos (by omega)
 
 /-! ## The final string -/

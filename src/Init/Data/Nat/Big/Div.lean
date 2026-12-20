@@ -683,16 +683,16 @@ zero, at level `k` ending `19 * 2^k` digits further left.
     Nat → BigNat → DecBuf L → (pos : USize) → pos.toNat ≤ L → Res (DecBuf L)
   | 0, a, s, pos, hpos => toDecimalLeaf a s pos hpos
   | k + 1, a, s, pos, hpos =>
-    if h : k < pows.size ∧ decimalSplitDigits ≤ a.n ∧ (a.n + 3) * 8 ≤ maxBytes ∧
-        19 * 2 ^ k ≤ pos.toNat then
+    if h : k < pows.size ∧ decimalSplitDigits ≤ a.n ∧ (a.n + 3) * 8 ≤ maxBytes then
       if a.n < pows[k].n then toDecimalRec pows k a s pos hpos
-      else do
+      else if hk : 19 * 2 ^ k ≤ pos.toNat then do
         let p ← divMod a pows[k]
         let s ← toDecimalRec pows k p.2 s pos hpos
         if p.1.usize == 0 then pure s
         else
-          have h' := toNat_sub_toUSize pos (19 * 2 ^ k) h.2.2.2
+          have h' := toNat_sub_toUSize pos (19 * 2 ^ k) hk
           toDecimalRec pows k p.1 s (pos - (19 * 2 ^ k).toUSize) (by omega)
+      else toDecimalLeaf a s pos hpos
     else toDecimalLeaf a s pos hpos
 
 /-- The decimal representation of `a`. -/
