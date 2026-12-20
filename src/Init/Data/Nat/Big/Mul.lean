@@ -930,7 +930,7 @@ most `2 k` and `2 n - 6 k` digits.
 /-- Products with both operands of at least this many digits use the transforms. -/
 @[inline, expose] public def nttThreshold : USize := 1500
 /-- Squares of at least this many digits use the transforms. -/
-@[inline, expose] public def sqrNttThreshold : USize := 2000
+@[inline, expose] public def sqrNttThreshold : USize := 1200
 
 public theorem karatsubaThreshold_toNat : karatsubaThreshold.toNat = 32 := usize_lit_toNat 32 (by decide)
 public theorem toom3Threshold_toNat : toom3Threshold.toNat = 250 := usize_lit_toNat 250 (by decide)
