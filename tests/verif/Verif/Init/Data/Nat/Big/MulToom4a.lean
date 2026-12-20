@@ -1,0 +1,239 @@
+module
+
+import all Init.Data.ByteArray.Basic
+import all Init.Data.ByteArray.Extra
+public import Verif.Init.Data.Nat.Big.MulToom
+
+/-! Correctness of the Toom-4 evaluation and interpolation. -/
+
+namespace Lean.Runtime.Big
+
+open BigNat
+
+theorem toom4_shl (x : BigNat) (s : USize) (m : Nat) (hm : 2 ^ s.toNat = m) (hs : s.toNat < 64)
+    (hsz : (x.n + 1) * 8 ≤ maxBytes) :
+    (shl x s).val = x.val * m ∧ (shl x s).IsNorm ∧ (shl x s).n ≤ x.n + 1 := by
+  have hok := shiftLeft_ok x s (by rw [Nat.div_eq_of_lt hs]; omega)
+  obtain ⟨v, nn⟩ := val_shiftLeft x s hok
+  exact ⟨by simp only [shl]; rw [v, hm], nn, n_shl_le x s hs (Nat.le_refl _)⟩
+
+theorem toom4_add (x y : BigNat) {m : Nat} (hx : x.n ≤ m) (hy : y.n ≤ m)
+    (h : (m + 1) * 8 ≤ maxBytes) :
+    (add x y).get.val = x.val + y.val ∧ (add x y).get.IsNorm ∧ (add x y).get.n ≤ m + 1 :=
+  ⟨(val_add x y (add_ok x y (by omega))).1, (val_add x y (add_ok x y (by omega))).2,
+    n_get_add_le x y hx hy⟩
+
+theorem toom4_absSub (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
+    (if (absSub x y).2 then -1 else 1) * ((absSub x y).1.val : Int) = (x.val : Int) - y.val ∧
+      (absSub x y).1.IsNorm := by
+  unfold absSub
+  rw [cmp_spec _ _ hx hy]
+  by_cases hlt : x.val < y.val
+  · have e : (compare x.val y.val == .lt) = true := by simp [Nat.compare_eq_lt, hlt]
+    simp only [e, ite_true]
+    obtain ⟨v, nn⟩ := val_sub y x hy hx
+    exact ⟨by rw [v]; omega, nn⟩
+  · have e : (compare x.val y.val == .lt) = false := by simp [Nat.compare_eq_lt, hlt]
+    simp only [e, Bool.false_eq_true, ite_false]
+    obtain ⟨v, nn⟩ := val_sub x y hx hy
+    exact ⟨by rw [v]; omega, nn⟩
+
+public theorem toom4Eval_spec (x0 x1 x2 x3 : BigNat) {k : Nat} (hk0 : x0.n ≤ k) (hk1 : x1.n ≤ k)
+    (hk2 : x2.n ≤ k) (hk3 : x3.n ≤ k) (hk : (k + 8) * 8 ≤ maxBytes) :
+    (toom4Eval x0 x1 x2 x3).1.val = x0.val + x1.val + x2.val + x3.val ∧
+      (toom4Eval x0 x1 x2 x3).1.IsNorm ∧
+    (if (toom4Eval x0 x1 x2 x3).2.1.2 then -1 else 1) * ((toom4Eval x0 x1 x2 x3).2.1.1.val : Int) =
+        (x0.val : Int) - x1.val + x2.val - x3.val ∧ (toom4Eval x0 x1 x2 x3).2.1.1.IsNorm ∧
+    (toom4Eval x0 x1 x2 x3).2.2.1.val = x0.val + 2 * x1.val + 4 * x2.val + 8 * x3.val ∧
+      (toom4Eval x0 x1 x2 x3).2.2.1.IsNorm ∧
+    (if (toom4Eval x0 x1 x2 x3).2.2.2.1.2 then -1 else 1) *
+        ((toom4Eval x0 x1 x2 x3).2.2.2.1.1.val : Int) =
+        (x0.val : Int) - 2 * x1.val + 4 * x2.val - 8 * x3.val ∧
+      (toom4Eval x0 x1 x2 x3).2.2.2.1.1.IsNorm ∧
+    (toom4Eval x0 x1 x2 x3).2.2.2.2.val = 8 * x0.val + 4 * x1.val + 2 * x2.val + x3.val ∧
+      (toom4Eval x0 x1 x2 x3).2.2.2.2.IsNorm := by
+  have one : (1 : USize).toNat = 1 := usize_lit_toNat 1 (by decide)
+  have two : (2 : USize).toNat = 2 := usize_lit_toNat 2 (by decide)
+  have three : (3 : USize).toNat = 3 := usize_lit_toNat 3 (by decide)
+  obtain ⟨vs2, -, ns2⟩ := toom4_shl x2 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
+  obtain ⟨vs1, -, ns1⟩ := toom4_shl x1 1 2 (by rw [one]) (by rw [one]; decide) (by omega)
+  obtain ⟨vs3, -, ns3⟩ := toom4_shl x3 3 8 (by rw [three]) (by rw [three]; decide) (by omega)
+  obtain ⟨vt0, -, nt0⟩ := toom4_shl x0 3 8 (by rw [three]) (by rw [three]; decide) (by omega)
+  obtain ⟨vt1, -, nt1⟩ := toom4_shl x1 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
+  obtain ⟨vt2, -, nt2⟩ := toom4_shl x2 1 2 (by rw [one]) (by rw [one]; decide) (by omega)
+  obtain ⟨ve, nve, sve⟩ := toom4_add x0 x2 hk0 hk2 (by omega)
+  obtain ⟨vo, nvo, svo⟩ := toom4_add x1 x3 hk1 hk3 (by omega)
+  obtain ⟨ve2, nve2, sve2⟩ := toom4_add x0 (shl x2 2) (m := k + 1) (by omega) (by omega) (by omega)
+  obtain ⟨vo2, nvo2, svo2⟩ := toom4_add (shl x1 1) (shl x3 3) (m := k + 1) (by omega) (by omega) (by omega)
+  obtain ⟨vp1, np1, -⟩ := toom4_add (add x0 x2).get (add x1 x3).get (m := k + 1) sve svo (by omega)
+  obtain ⟨vp2, np2, -⟩ := toom4_add (add x0 (shl x2 2)).get (add (shl x1 1) (shl x3 3)).get
+    (m := k + 2) sve2 svo2 (by omega)
+  obtain ⟨vh1, -, sh1⟩ := toom4_add (shl x0 3) (shl x1 2) (m := k + 1) (by omega) (by omega) (by omega)
+  obtain ⟨vh2, -, sh2⟩ := toom4_add (shl x2 1) x3 (m := k + 1) (by omega) (by omega) (by omega)
+  obtain ⟨vh, nh, -⟩ := toom4_add (add (shl x0 3) (shl x1 2)).get (add (shl x2 1) x3).get
+    (m := k + 2) sh1 sh2 (by omega)
+  obtain ⟨am1, nm1⟩ := toom4_absSub (add x0 x2).get (add x1 x3).get nve nvo
+  obtain ⟨am2, nm2⟩ := toom4_absSub (add x0 (shl x2 2)).get (add (shl x1 1) (shl x3 3)).get nve2 nvo2
+  simp only [toom4Eval]
+  refine ⟨by rw [vp1, ve, vo]; omega, np1, am1.trans (by rw [ve, vo]; push_cast; omega), nm1,
+    by rw [vp2, ve2, vo2, vs2, vs1, vs3]; omega, np2,
+    am2.trans (by rw [ve2, vo2, vs2, vs1, vs3]; push_cast; omega), nm2,
+    by rw [vh, vh1, vh2, vt0, vt1, vt2]; omega, nh⟩
+
+theorem toom4_hh_arith (c0 c1 c2 c3 c4 c5 c6 : Nat) :
+    (64 * c0 + 32 * c1 + 16 * c2 + 8 * c3 + 4 * c4 + 2 * c5 + c6 - c0 * 64 - c2 * 16 - c4 * 4 -
+      c6) / 2 = 16 * c1 + 4 * c3 + c5 := by
+  omega
+
+set_option maxHeartbeats 1000000 in
+public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : BigNat) (neg2 : Bool)
+    (rh ri : BigNat) (n0 : r0.IsNorm) (n1 : r1.IsNorm) (nm1 : rm1.IsNorm) (n2 : r2.IsNorm)
+    (nm2 : rm2.IsNorm) (nh : rh.IsNorm) (ni : ri.IsNorm) (c0 c1 c2 c3 c4 c5 c6 : Nat)
+    (e0 : r0.val = c0) (e1 : r1.val = c0 + c1 + c2 + c3 + c4 + c5 + c6)
+    (em1 : (if neg1 then -1 else 1) * (rm1.val : Int) =
+      (c0 : Int) - c1 + c2 - c3 + c4 - c5 + c6)
+    (e2 : r2.val = c0 + 2 * c1 + 4 * c2 + 8 * c3 + 16 * c4 + 32 * c5 + 64 * c6)
+    (em2 : (if neg2 then -1 else 1) * (rm2.val : Int) =
+      (c0 : Int) - 2 * c1 + 4 * c2 - 8 * c3 + 16 * c4 - 32 * c5 + 64 * c6)
+    (eh : rh.val = 64 * c0 + 32 * c1 + 16 * c2 + 8 * c3 + 4 * c4 + 2 * c5 + c6) (ei : ri.val = c6)
+    {L : Nat} (hL : L * 8 ≤ maxBytes) (s0 : r0.n + 3 ≤ L) (s1 : r1.n + 3 ≤ L) (sm1 : rm1.n + 3 ≤ L)
+    (s2 : r2.n + 3 ≤ L) (sm2 : rm2.n + 3 ≤ L) (sh : rh.n + 3 ≤ L) (si : ri.n + 3 ≤ L) :
+    (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).1.val = c1 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.1.val = c2 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.2.1.val = c3 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.2.2.1.val = c4 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.2.2.2.val = c5 := by
+  have _ := sh  -- `rh` needs no size bound: only its value is used
+  simp only [toom4Interp]
+  have one : (1 : USize).toNat = 1 := usize_lit_toNat 1 (by decide)
+  have two : (2 : USize).toNat = 2 := usize_lit_toNat 2 (by decide)
+  have three : (3 : USize).toNat = 3 := usize_lit_toNat 3 (by decide)
+  have four : (4 : USize).toNat = 4 := usize_lit_toNat 4 (by decide)
+  have six : (6 : USize).toNat = 6 := usize_lit_toNat 6 (by decide)
+  have d3 : (3 : UInt64).toNat = 3 := by decide
+  have d12 : (12 : UInt64).toNat = 12 := by decide
+  have d45 : (45 : UInt64).toNat = 45 := by decide
+  -- even and odd parts
+  have hrm1 : rm1.val ≤ r1.val := by cases neg1 <;> simp at em1 <;> omega
+  have hrm2 : rm2.val ≤ r2.val := by cases neg2 <;> simp at em2 <;> omega
+  obtain ⟨vs1, ns1⟩ := val_add r1 rm1 (add_ok r1 rm1 (by omega))
+  obtain ⟨vd1, nd1⟩ := val_sub r1 rm1 n1 nm1
+  obtain ⟨vs2, ns2⟩ := val_add r2 rm2 (add_ok r2 rm2 (by omega))
+  obtain ⟨vd2, nd2⟩ := val_sub r2 rm2 n2 nm2
+  generalize (add r1 rm1).get = S1 at vs1 ns1 ⊢
+  generalize sub r1 rm1 = D1 at vd1 nd1 ⊢
+  generalize (add r2 rm2).get = S2 at vs2 ns2 ⊢
+  generalize sub r2 rm2 = D2 at vd2 nd2 ⊢
+  have h1 : (shiftRight (if neg1 then D1 else S1) 1).val = c0 + c2 + c4 + c6 ∧
+      (shiftRight (if neg1 then D1 else S1) 1).IsNorm ∧
+      (shiftRight (if neg1 then S1 else D1) 1).val = c1 + c3 + c5 ∧
+      (shiftRight (if neg1 then S1 else D1) 1).IsNorm := by
+    have a1 := val_shiftRight D1 1
+    have a2 := val_shiftRight S1 1
+    rw [one, Nat.pow_one] at a1 a2
+    cases neg1 <;> simp only [Bool.false_eq_true, ite_false, ite_true] at em1 ⊢ <;>
+      refine ⟨?_, by simp [a1.2, a2.2], ?_, by simp [a1.2, a2.2]⟩ <;> simp only [a1.1, a2.1] <;>
+      omega
+  have h2 : (shiftRight (if neg2 then D2 else S2) 1).val = c0 + 4 * c2 + 16 * c4 + 64 * c6 ∧
+      (shiftRight (if neg2 then D2 else S2) 1).IsNorm ∧
+      (shiftRight (if neg2 then S2 else D2) 2).val = c1 + 4 * c3 + 16 * c5 ∧
+      (shiftRight (if neg2 then S2 else D2) 2).IsNorm := by
+    have a1 := val_shiftRight D2 1
+    have a2 := val_shiftRight S2 1
+    have a3 := val_shiftRight D2 2
+    have a4 := val_shiftRight S2 2
+    rw [one, Nat.pow_one] at a1 a2
+    rw [two, show (2 : Nat) ^ 2 = 4 from rfl] at a3 a4
+    cases neg2 <;> simp only [Bool.false_eq_true, ite_false, ite_true] at em2 ⊢ <;>
+      refine ⟨?_, by simp [a1.2, a2.2], ?_, by simp [a3.2, a4.2]⟩ <;>
+      simp only [a1.1, a2.1, a3.1, a4.1] <;> omega
+  obtain ⟨vev1, nev1, vod1, nod1⟩ := h1
+  obtain ⟨vev2, nev2, vod2, nod2⟩ := h2
+  clear em1 em2
+  generalize shiftRight (if neg1 then D1 else S1) 1 = EV1 at vev1 nev1 ⊢
+  generalize shiftRight (if neg1 then S1 else D1) 1 = O1 at vod1 nod1 ⊢
+  generalize shiftRight (if neg2 then D2 else S2) 1 = EV2 at vev2 nev2 ⊢
+  generalize shiftRight (if neg2 then S2 else D2) 2 = O2 at vod2 nod2 ⊢
+  -- `e1 = c2 + c4`, `e2 = 4 c2 + 16 c4`
+  have e1v : (sub (sub EV1 r0) ri).val = c2 + c4 ∧ (sub (sub EV1 r0) ri).IsNorm := by
+    obtain ⟨va, na⟩ := val_sub EV1 r0 nev1 n0
+    obtain ⟨vb, nb⟩ := val_sub (sub EV1 r0) ri na ni
+    exact ⟨by simp only [vb, va] <;> omega, nb⟩
+  obtain ⟨vr6, nr6, -⟩ := toom4_shl ri 6 64 (by rw [six]) (by rw [six]; decide) (by omega)
+  have e2v : (sub (sub EV2 r0) (shl ri 6)).val = 4 * c2 + 16 * c4 ∧
+      (sub (sub EV2 r0) (shl ri 6)).IsNorm := by
+    obtain ⟨va, na⟩ := val_sub EV2 r0 nev2 n0
+    obtain ⟨vb, nb⟩ := val_sub (sub EV2 r0) (shl ri 6) na nr6
+    exact ⟨by simp only [vb, va, vr6] <;> omega, nb⟩
+  generalize sub (sub EV1 r0) ri = E1 at e1v ⊢
+  generalize sub (sub EV2 r0) (shl ri 6) = E2 at e2v ⊢
+  have sE1 : E1.n ≤ r1.n := BigNat.n_le_of_val_le r1 E1 e1v.2 (by omega)
+  obtain ⟨vl1, nl1, -⟩ := toom4_shl E1 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
+  have c4v : (divModSmall (sub E2 (shl E1 2)) 12).1.val = c4 ∧
+      (divModSmall (sub E2 (shl E1 2)) 12).1.IsNorm := by
+    obtain ⟨va, -⟩ := val_sub E2 (shl E1 2) e2v.2 nl1
+    obtain ⟨vq, -, nq⟩ := val_divModSmall (sub E2 (shl E1 2)) 12 (by rw [d12]; decide)
+    exact ⟨by simp only [vq, va, d12, vl1, e2v.1, e1v.1] <;> omega, nq⟩
+  generalize (divModSmall (sub E2 (shl E1 2)) 12).1 = C4 at c4v ⊢
+  have c2v : (sub E1 C4).val = c2 ∧ (sub E1 C4).IsNorm := by
+    obtain ⟨va, na⟩ := val_sub E1 C4 e1v.2 c4v.2
+    exact ⟨by simp only [va, e1v.1, c4v.1] <;> omega, na⟩
+  generalize sub E1 C4 = C2 at c2v ⊢
+  -- `hh = 16 c1 + 4 c3 + c5`
+  have sC2 : C2.n ≤ r1.n := BigNat.n_le_of_val_le r1 C2 c2v.2 (by omega)
+  have sC4 : C4.n ≤ r1.n := BigNat.n_le_of_val_le r1 C4 c4v.2 (by omega)
+  obtain ⟨vq0, nq0, -⟩ := toom4_shl r0 6 64 (by rw [six]) (by rw [six]; decide) (by omega)
+  obtain ⟨vq2, nq2, -⟩ := toom4_shl C2 4 16 (by rw [four]) (by rw [four]; decide) (by omega)
+  obtain ⟨vq4, nq4, -⟩ := toom4_shl C4 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
+  have hhv : (shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1).val =
+        16 * c1 + 4 * c3 + c5 ∧
+      (shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1).IsNorm := by
+    obtain ⟨va, na⟩ := val_sub rh (shl r0 6) nh nq0
+    obtain ⟨vb, nb⟩ := val_sub _ (shl C2 4) na nq2
+    obtain ⟨vc, nc⟩ := val_sub _ (shl C4 2) nb nq4
+    obtain ⟨vd, nd⟩ := val_sub _ ri nc ni
+    have := val_shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1
+    rw [one, Nat.pow_one] at this
+    refine ⟨?_, this.2⟩
+    rw [this.1, vd, vc, vb, va, vq0, vq2, vq4, c2v.1, c4v.1, eh, e0, ei]
+    exact toom4_hh_arith c0 c1 c2 c3 c4 c5 c6
+  generalize shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1 = HH
+    at hhv ⊢
+  -- `u = c3 + 5 c5`, `v = 12 c3 + 15 c5`
+  have uv : (divModSmall (sub O2 O1) 3).1.val = c3 + 5 * c5 ∧
+      (divModSmall (sub O2 O1) 3).1.IsNorm := by
+    obtain ⟨va, -⟩ := val_sub O2 O1 nod2 nod1
+    obtain ⟨vq, -, nq⟩ := val_divModSmall (sub O2 O1) 3 (by rw [d3]; decide)
+    exact ⟨by simp only [vq, va, d3, vod2, vod1] <;> omega, nq⟩
+  generalize (divModSmall (sub O2 O1) 3).1 = U at uv ⊢
+  have sO1 : O1.n ≤ r1.n := BigNat.n_le_of_val_le r1 O1 nod1 (by omega)
+  obtain ⟨vo4, no4, -⟩ := toom4_shl O1 4 16 (by rw [four]) (by rw [four]; decide) (by omega)
+  have vv : (sub (shl O1 4) HH).val = 12 * c3 + 15 * c5 ∧ (sub (shl O1 4) HH).IsNorm := by
+    obtain ⟨va, na⟩ := val_sub (shl O1 4) HH no4 hhv.2
+    exact ⟨by simp only [va, vo4, vod1, hhv.1] <;> omega, na⟩
+  generalize sub (shl O1 4) HH = V at vv ⊢
+  have sU : U.n ≤ r2.n := BigNat.n_le_of_val_le r2 U uv.2 (by omega)
+  obtain ⟨vu3, -, su3⟩ := toom4_shl U 3 8 (by rw [three]) (by rw [three]; decide) (by omega)
+  obtain ⟨vu2, -, su2⟩ := toom4_shl U 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
+  obtain ⟨vu, nu, -⟩ := toom4_add (shl U 3) (shl U 2) (m := r2.n + 1) (by omega) (by omega)
+    (by omega)
+  have c5v : (divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45).1.val = c5 ∧
+      (divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45).1.IsNorm := by
+    obtain ⟨va, -⟩ := val_sub (add (shl U 3) (shl U 2)).get V nu vv.2
+    obtain ⟨vq, -, nq⟩ := val_divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45
+      (by rw [d45]; decide)
+    exact ⟨by simp only [vq, va, d45, vu, vu3, vu2, uv.1, vv.1] <;> omega, nq⟩
+  generalize (divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45).1 = C5 at c5v ⊢
+  have sC5 : C5.n ≤ r1.n := BigNat.n_le_of_val_le r1 C5 c5v.2 (by omega)
+  obtain ⟨vc52, -, sc52⟩ := toom4_shl C5 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
+  obtain ⟨vc5, nc5, -⟩ := toom4_add (shl C5 2) C5 (m := r1.n + 1) (by omega) (by omega) (by omega)
+  have c3v : (sub U (add (shl C5 2) C5).get).val = c3 ∧ (sub U (add (shl C5 2) C5).get).IsNorm := by
+    obtain ⟨va, na⟩ := val_sub U (add (shl C5 2) C5).get uv.2 nc5
+    exact ⟨by simp only [va, vc5, vc52, uv.1, c5v.1] <;> omega, na⟩
+  generalize sub U (add (shl C5 2) C5).get = C3 at c3v ⊢
+  refine ⟨?_, c2v.1, c3v.1, c4v.1, c5v.1⟩
+  obtain ⟨va, na⟩ := val_sub O1 C3 nod1 c3v.2
+  obtain ⟨vb, -⟩ := val_sub (sub O1 C3) C5 na c5v.2
+  simp only [vb, va, vod1, c3v.1, c5v.1] <;> omega
+
+end Lean.Runtime.Big

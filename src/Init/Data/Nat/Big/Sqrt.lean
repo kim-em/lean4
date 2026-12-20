@@ -158,9 +158,6 @@ the top two bits, and the root shifted back.
 
 public theorem two_usize_toNat' : (2 : USize).toNat = 2 := two_usize_toNat
 
-public theorem three_usize_toNat : (3 : USize).toNat = 3 := by
-  rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]
-
 public theorem twentyfour_le_maxBytes : 24 ≤ maxBytes := by
   rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, h]
 

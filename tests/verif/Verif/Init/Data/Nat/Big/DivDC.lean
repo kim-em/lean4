@@ -4,7 +4,7 @@ import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
 import all Init.Data.UInt.Log2
 import all Init.Data.Fin.Log2
-public import Verif.Init.Data.Nat.Big.Karatsuba
+public import Verif.Init.Data.Nat.Big.MulTop
 import Init.Internal.Order.While
 public import Std.WP
 
