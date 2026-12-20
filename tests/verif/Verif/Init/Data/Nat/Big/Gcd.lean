@@ -915,23 +915,29 @@ public theorem gcdStep_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hb0 
         · next hlt =>
           rw [cmp_spec _ _ ha hb] at hlt
           simp only [beq_iff_eq, Nat.compare_eq_lt] at hlt
-          simp only [Res.bind_ok, Res.bind_get, Res.pure_get, Res.pure_ok, and_true]
-          intro hok
-          obtain ⟨-, hr, -, nr⟩ := divMod_spec b a hb ha hok
-          have := Nat.mod_lt b.val ha0
-          refine ⟨ha, nr, ?_, ?_, ?_, ?_⟩ <;> simp only [hr]
-          · rw [Nat.gcd_comm, ← Nat.gcd_rec]
-          all_goals omega
+          simp only [Res.bind_ok, Res.bind_get]
+          split
+          · simp only [Res.pure_get, Res.pure_ok, and_true]
+            intro hok
+            obtain ⟨-, hr, -, nr⟩ := divMod_spec b a hb ha hok
+            have := Nat.mod_lt b.val ha0
+            refine ⟨ha, nr, ?_, ?_, ?_, ?_⟩ <;> simp only [hr]
+            · rw [Nat.gcd_comm, ← Nat.gcd_rec]
+            all_goals omega
+          · simp
         · next hlt =>
           rw [cmp_spec _ _ ha hb] at hlt
           simp only [beq_iff_eq, Nat.compare_eq_lt] at hlt
-          simp only [Res.bind_ok, Res.bind_get, Res.pure_get, Res.pure_ok, and_true]
-          intro hok
-          obtain ⟨-, hr, -, nr⟩ := divMod_spec a b ha hb hok
-          have := Nat.mod_lt a.val hb0
-          refine ⟨hb, nr, ?_, ?_, ?_, ?_⟩ <;> simp only [hr]
-          · rw [Nat.gcd_comm, ← Nat.gcd_rec, Nat.gcd_comm]
-          all_goals omega
+          simp only [Res.bind_ok, Res.bind_get]
+          split
+          · simp only [Res.pure_get, Res.pure_ok, and_true]
+            intro hok
+            obtain ⟨-, hr, -, nr⟩ := divMod_spec a b ha hb hok
+            have := Nat.mod_lt a.val hb0
+            refine ⟨hb, nr, ?_, ?_, ?_, ?_⟩ <;> simp only [hr]
+            · rw [Nat.gcd_comm, ← Nat.gcd_rec, Nat.gcd_comm]
+            all_goals omega
+          · simp
 
 /-- A step of `gcd` does not run out of memory if twice the larger operand fits into `maxBytes`. -/
 public theorem gcdStep_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
@@ -942,12 +948,27 @@ public theorem gcdStep_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
   · split
     · simp
     · split <;> simp
-  · split
+  · next h1 =>
+    rw [usize_le_one] at h1
+    split
     · simp
-    · split
+    · next h2 =>
+      rw [usize_le_one] at h2
+      have ha0 := pos_of_one_lt a ha (by lia)
+      have hb0 := pos_of_one_lt b hb (by lia)
+      split
       · simp
-      · split <;> simp only [Res.bind_ok, Res.pure_ok, and_true] <;> apply divMod_ok <;>
-          first | assumption | omega
+      · split
+        · have hok := divMod_ok b a hb ha (by lia)
+          obtain ⟨-, hr, -, nr⟩ := divMod_spec b a hb ha hok
+          have hc : cmp (divMod b a).get.2 a = .lt := by
+            rw [cmp_spec _ _ nr ha, hr]; exact Nat.compare_eq_lt.mpr (Nat.mod_lt _ ha0)
+          simp [hok, hc]
+        · have hok := divMod_ok a b ha hb (by lia)
+          obtain ⟨-, hr, -, nr⟩ := divMod_spec a b ha hb hok
+          have hc : cmp (divMod a b).get.2 b = .lt := by
+            rw [cmp_spec _ _ nr hb, hr]; exact Nat.compare_eq_lt.mpr (Nat.mod_lt _ hb0)
+          simp [hok, hc]
 
 open Std.WP in
 public theorem gcdStep_triple (a b : BigNat) (E : Unit → Prop) :
@@ -955,37 +976,37 @@ public theorem gcdStep_triple (a b : BigNat) (E : Unit → Prop) :
     ⦃ fun r => GcdStepPost a b r; E ⦄ :=
   ⟨fun ⟨ha, hb, hb0, hE⟩ => (Res.wp_apply_eq ..).mpr ⟨gcdStep_spec a b ha hb hb0, hE⟩⟩
 
-set_option experimental.vcgen true
+public theorem val_of_usize_eq_zero (b : BigNat) (h : b.usize = 0) : b.val = 0 := by
+  have : b.n = 0 := by rw [← b.usize_toNat, h]; rfl
+  simp [BigNat.val, this, BigNat.valUpTo]
 
-open Std.WP in
 /-- `gcdLoop` computes `Nat.gcd` unless it runs out of memory. -/
 public theorem gcdLoop_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (gcdLoop a b).ok) :
     (gcdLoop a b).get.val = Nat.gcd a.val b.val ∧ (gcdLoop a b).get.IsNorm := by
-  refine Res.of_triple (P := fun r => r.val = Nat.gcd a.val b.val ∧ r.IsNorm) ?_ hok
-  vcgen [gcdLoop, gcdStep_triple] invariants
-  | inv1 => WhileInvariant.mk fun exit (s : BigNat × BigNat) =>
-      if exit then s.1.val = Nat.gcd a.val b.val ∧ s.1.IsNorm
-      else s.1.IsNorm ∧ s.2.IsNorm ∧ Nat.gcd s.1.val s.2.val = Nat.gcd a.val b.val
-  | inv2 => .ofMeasure fun (s : BigNat × BigNat) => s.1.val + 2 * s.2.val
-  case vc9 =>
-    rename_i s1 s2 _ _ hinv hne
-    simp only [WhileInvariant.mk, ↓reduceIte, Bool.false_eq_true] at hinv ⊢
-    obtain ⟨n1, n2, hg⟩ := hinv
-    rw [usize_bne_zero_iff _ n2] at hne
-    rw [← hg, show s2.val = 0 by omega, Nat.gcd_zero_right]
-    exact ⟨rfl, n1⟩
-  all_goals grind [usize_bne_zero_iff, GcdStepPost]
+  fun_induction gcdLoop a b with
+  | case1 a b h0 =>
+    rw [val_of_usize_eq_zero b h0, Nat.gcd_zero_right]
+    exact ⟨rfl, ha⟩
+  | case2 a b h0 ih =>
+    simp only [Res.bind_ok, Res.bind_get, Res.attach_ok, Res.attach_get] at hok ⊢
+    have hb0 : 0 < b.val := (usize_bne_zero_iff b hb).mp (by simpa using h0)
+    obtain ⟨n1, n2, hg, -⟩ := gcdStep_spec a b ha hb hb0 hok.1
+    obtain ⟨e1, e2⟩ := ih ⟨_, rfl⟩ n1 n2 hok.2
+    exact ⟨e1.trans hg, e2⟩
 
-open Std.WP in
 /-- `gcdLoop` does not run out of memory if twice the larger operand fits into `maxBytes`. -/
 public theorem gcdLoop_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (hfit : (2 * max a.n b.n + 8) * 8 ≤ maxBytes) : (gcdLoop a b).ok := by
-  apply Res.ok_of_triple
-  vcgen [gcdLoop, gcdStep_triple] invariants
-  | inv1 => WhileInvariant.mk fun _ (s : BigNat × BigNat) =>
-      s.1.IsNorm ∧ s.2.IsNorm ∧ (2 * max s.1.n s.2.n + 8) * 8 ≤ maxBytes
-  | inv2 => .ofMeasure fun (s : BigNat × BigNat) => s.1.val + 2 * s.2.val
-  all_goals grind [usize_bne_zero_iff, GcdStepPost, gcdStep_ok]
+  fun_induction gcdLoop a b with
+  | case1 => trivial
+  | case2 a b h0 ih =>
+    simp only [Res.bind_ok, Res.attach_ok, Res.attach_get]
+    have hb0 : 0 < b.val := (usize_bne_zero_iff b hb).mp (by simpa using h0)
+    have hs := gcdStep_ok a b ha hb hfit
+    have hp := gcdStep_spec a b ha hb hb0 hs
+    refine ⟨hs, ih ⟨_, rfl⟩ hp.1 hp.2.1 ?_⟩
+    unfold GcdStepPost at hp
+    grind
 
 /-! ## Two digits -/
 
