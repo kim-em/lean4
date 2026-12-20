@@ -6,13 +6,14 @@ Authors: Sebastian Ullrich
 module
 
 prelude
-public import Init.Data.Nat.Big.Basic
+public import Init.Data.Nat.Big.Ntt
 import all Init.Data.ByteArray.Extra
 
 /-!
 # Big natural numbers: multiplication
 
-Schoolbook, Karatsuba, Toom-3 and Toom-4 multiplication of `BigNat`s, and powers.
+Schoolbook, Karatsuba, Toom-3 and Toom-4 multiplication of `BigNat`s, multiplication by
+number-theoretic transforms from `Init.Data.Nat.Big.Ntt` for large operands, and powers.
 -/
 
 set_option compiler.extract_closed false
@@ -890,6 +891,11 @@ most `2 k` and `2 n - 6 k` digits.
 /-- The size from which `mulInto` squares by Toom-3. -/
 @[inline, expose] public def sqrToom3Threshold : USize := 300
 
+/-- Products with both operands of at least this many digits use the transforms. -/
+@[inline, expose] public def nttThreshold : USize := 1500
+/-- Squares of at least this many digits use the transforms. -/
+@[inline, expose] public def sqrNttThreshold : USize := 2000
+
 public theorem karatsubaThreshold_toNat : karatsubaThreshold.toNat = 32 := usize_lit_toNat 32 (by decide)
 public theorem toom3Threshold_toNat : toom3Threshold.toNat = 250 := usize_lit_toNat 250 (by decide)
 public theorem sqrKaratsubaThreshold_toNat : sqrKaratsubaThreshold.toNat = 48 :=
@@ -1165,8 +1171,24 @@ termination_by i.toNat
 decreasing_by rw [e]; omega
 
 /--
+`c[co, co + na + nb) := a[ao, ao + na) * b[bo, bo + nb)` by the transforms (`a[ao, ao + na)`
+squared when `sq`), or `none` if they do not apply.
+-/
+@[inline, expose] public def nttInto (a : BigNat) (ao na : USize) (ha : ao.toNat + na.toNat ≤ a.n)
+    (b : BigNat) (bo nb : USize) (hb : bo.toNat + nb.toNat ≤ b.n) (sq : Bool) (c : BigNat) (co : USize)
+    (hc : co.toNat + na.toNat + nb.toNat ≤ c.n) : Option {c' : BigNat // c'.n = c.n} :=
+  match nttMul a ao na ha b bo nb hb sq with
+  | some r =>
+    have hs : (na + nb).toNat = na.toNat + nb.toNat :=
+      toNat_add_of_lt_size (by have := c.n_lt_size'; omega)
+    if hr : na.toNat + nb.toNat ≤ r.n then
+      some ⟨copyWin c co r 0 (na + nb) (by rw [hs]; simpa using hr) (by rw [hs]; omega), by simp⟩
+    else none
+  | none => none
+
+/--
 `c[co, co + na + nb) := a[ao, ao + na) * b[bo, bo + nb)`, by schoolbook, Karatsuba, Toom-3 or Toom-4
-multiplication; the other digits of `c` are unchanged.
+multiplication or the transforms; the other digits of `c` are unchanged.
 -/
 @[expose] public def mulInto (a : BigNat) (ao na : USize) (ha : ao.toNat + na.toNat ≤ a.n)
     (b : BigNat) (bo nb : USize) (hb : bo.toNat + nb.toNat ≤ b.n) (c : BigNat) (co : USize)
@@ -1199,9 +1221,13 @@ multiplication; the other digits of `c` are unchanged.
             else
               have : 64 ≤ na.toNat := by
                 have := not_lt_toNat hs4; rw [sqrToom4Threshold_toNat] at this; omega
-              toom4Into (n := na)
-                (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-                a ao ha b bo (by omega) c co (by omega) this
+              match (if na < sqrNttThreshold then none
+                  else nttInto a ao na ha b bo nb hb true c co hc) with
+              | some r => r
+              | none =>
+                toom4Into (n := na)
+                  (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
+                  a ao ha b bo (by omega) c co (by omega) this
         else if hk : nb < karatsubaThreshold then
           ⟨mulBaseInto a ao na ha b bo nb hb h0' c co hc, by simp⟩
         else
@@ -1218,17 +1244,25 @@ multiplication; the other digits of `c` are unchanged.
           else
             have : 64 ≤ na.toNat := by
               have := not_lt_toNat hs4; rw [toom4Threshold_toNat] at this; omega
-            toom4Into (n := na)
-              (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-              a ao ha b bo (by omega) c co (by omega) this
+            match (if nb < nttThreshold then none
+                else nttInto a ao na ha b bo nb hb false c co hc) with
+            | some r => r
+            | none =>
+              toom4Into (n := na)
+                (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
+                a ao ha b bo (by omega) c co (by omega) this
       else if hk : nb < karatsubaThreshold then
         ⟨mulBaseInto a ao na ha b bo nb hb h0' c co hc, by simp⟩
       else
         have hn' : nb.toNat < na.toNat := by
           have : na.toNat ≠ nb.toNat := fun e => hn (USize.toNat_inj.mp e)
           omega
-        unbalInto (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-          a ao ha b bo hb c co hc ⟨h0', hn'⟩
+        match (if nb < nttThreshold then none
+            else nttInto a ao na ha b bo nb hb false c co hc) with
+        | some r => r
+        | none =>
+          unbalInto (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
+            a ao ha b bo hb c co hc ⟨h0', hn'⟩
 termination_by (na.toNat + nb.toNat, if na.toNat < nb.toNat then 1 else 0)
 decreasing_by
   · have := USize.lt_iff_toNat_lt.mp hab

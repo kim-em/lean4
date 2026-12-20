@@ -6,8 +6,12 @@ public import Verif.Init.Data.Nat.Big.MulSqr
 public import Verif.Init.Data.Nat.Big.MulToom
 public import Verif.Init.Data.Nat.Big.MulToom4a
 public import Verif.Init.Data.Nat.Big.MulToom4b
+public import Verif.Init.Data.Nat.Big.NttMul
 
-/-! Correctness of Karatsuba, Toom-3, Toom-4 and unbalanced multiplication into a window, and of `mul`. -/
+/-!
+Correctness of Karatsuba, Toom-3, Toom-4, transform and unbalanced multiplication into a window,
+and of `mul`.
+-/
 
 namespace Lean.Runtime.Big
 
@@ -586,7 +590,13 @@ public theorem mulInto_spec_aux (S : Nat) : ∀ (a : BigNat) (ao na : USize)
             · exact karaInto_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
             · split
               · exact toom3Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
-              · exact toom4Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) _
+              · split
+                · next r hr =>
+                  split at hr
+                  · contradiction
+                  · rw [← show na.toNat + na.toNat = 2 * na.toNat by omega]
+                    exact nttInto_spec _ _ _ _ _ _ _ _ _ _ _ _ r hr h0' h0' (fun _ => ⟨rfl, hab'⟩)
+                · exact toom4Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) _
         · split
           · rw [← show na.toNat + na.toNat = 2 * na.toNat by omega]
             exact mulBaseInto_spec _ _ _ _ _ _ _ _ (by omega) _ _ (by omega)
@@ -597,14 +607,25 @@ public theorem mulInto_spec_aux (S : Nat) : ∀ (a : BigNat) (ao na : USize)
             · exact karaInto_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
             · split
               · exact toom3Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
-              · exact toom4Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) _
+              · split
+                · next r hr =>
+                  split at hr
+                  · contradiction
+                  · rw [← show na.toNat + na.toNat = 2 * na.toNat by omega]
+                    exact nttInto_spec _ _ _ _ _ _ _ _ _ _ _ _ r hr h0' h0' (fun h => by simp at h)
+                · exact toom4Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) _
       · next hn =>
         have hn' : nb.toNat < na.toNat := by
           have : na.toNat ≠ nb.toNat := fun e => hn (USize.toNat_inj.mp e)
           omega
         split
         · exact mulBaseInto_spec _ _ _ _ _ _ _ _ (by omega) _ _ (by omega)
-        · exact unbalInto_spec _ (hrec _ (by omega)) _ _ _ _ _ _ _ _ _ ⟨h0', hn'⟩
+        · split
+          · next r hr =>
+            split at hr
+            · contradiction
+            · exact nttInto_spec _ _ _ _ _ _ _ _ _ _ _ _ r hr (by omega) h0' (fun h => by simp at h)
+          · exact unbalInto_spec _ (hrec _ (by omega)) _ _ _ _ _ _ _ _ _ ⟨h0', hn'⟩
   intro a ao na ha b bo nb hb c co hc hS
   by_cases hab : na < nb
   · unfold MulIntoSpec
