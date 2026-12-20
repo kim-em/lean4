@@ -11,9 +11,11 @@ public import Init.Data.Nat.Big.Div
 /-!
 # Big natural numbers: greatest common divisor
 
-Lehmer's algorithm. Each step takes the leading 128 bits of both numbers, computes a matrix of
-digits `M` of determinant `1` with `(a, b) = M (x, y)` for smaller `x` and `y`, and applies `M⁻¹` to
-the full numbers in one pass. The matrix comes from two runs of the single-precision phase of GMP's
+Lehmer's algorithm, and half-gcd above `hgcdThreshold` digits.
+
+Each Lehmer step takes the leading 128 bits of both numbers, computes a matrix of digits `M` of
+determinant `1` with `(a, b) = M (x, y)` for smaller `x` and `y`, and applies `M⁻¹` to the full
+numbers in one pass. The matrix comes from two runs of the single-precision phase of GMP's
 `mpn_hgcd2`: one on the leading digits, one on the leading digits of the numbers it reduces them to.
 It reduces both numbers by about 62 bits per pass.
 
@@ -21,6 +23,13 @@ Nothing about the matrix needs a proof: a step checks that its entries are below
 determinant is `1`, that both results are nonnegative and that they are smaller than the numbers,
 and takes a step of Euclid's algorithm otherwise. This way of checking unverified cofactors follows
 François G. Dorais' lean4-mpn (https://github.com/fgdorais/lean4-mpn).
+
+Half-gcd (Schönhage, Möller) computes the matrix that halves two numbers of `n` digits from the
+matrices of their top halves, recursively, and applies matrices with the generic multiplication,
+so that a reduction costs `O(M(n) log n)` rather than `O(n²)`. Its matrices are not checked:
+`tests/verif` proves that each has determinant `1` and relates the numbers exactly, whatever
+the quotients. A matrix that does not reduce enough only costs time, and an operation that would
+not fit into `maxBytes` makes the step fall back to Lehmer's.
 -/
 
 set_option compiler.extract_closed false
@@ -182,35 +191,236 @@ public theorem maxUsize_le (a b : BigNat) : (maxUsize a b).toNat * 8 ≤ maxByte
   rw [maxUsize_toNat]; have := a.n_le; have := b.n_le; omega
 
 /--
+The matrix `S = hgcd2 ah al bh bl` of a window of `a` and `b`, and `S⁻¹ (a, b)`, if `S` passes the
+checks of a Lehmer step: entries below `2^63`, determinant `1`, and nonnegative results.
+-/
+@[inline, expose] public def lehmerWin (a b : BigNat) (ah al bh bl : UInt64) :
+    Option (DigitMat × BigNat × BigNat) :=
+  let m := hgcd2 ah al bh bl
+  if (m.u01 != 0 || m.u10 != 0) && (m.u00 ||| m.u01 ||| m.u10 ||| m.u11) >>> 63 == 0 &&
+      m.detOne then
+    let n := maxUsize a b
+    match lehmerLoop a b n m.u11 m.u01 m.u00 m.u10 0 0 0 (zeros n (maxUsize_le a b))
+        (zeros n (maxUsize_le a b)) (by simp) (by simp) (by simp) with
+    | (c, d, ok) => if ok then some (m, c.normalize, d.normalize) else none
+  else none
+
+/-- `lehmerWin` on the leading 128 bits of `a` and `b`, of at most `n` digits. -/
+@[inline, expose] public def lehmerTop (a b : BigNat) (n : USize) :
+    Option (DigitMat × BigNat × BigNat) :=
+  let t := n - 1
+  let s := clz64 (getOr0 a t ||| getOr0 b t)
+  lehmerWin a b (topWord (getOr0 a t) (getOr0 a (t - 1)) s)
+    (topWord (getOr0 a (t - 1)) (getOr0 a (t - 2)) s) (topWord (getOr0 b t) (getOr0 b (t - 1)) s)
+    (topWord (getOr0 b (t - 1)) (getOr0 b (t - 2)) s)
+
+/--
 One step of Lehmer's algorithm on `a` and `b` with at least two digits: the numbers `M⁻¹ (a, b)`
 for the matrix `hgcd2` of their leading 128 bits, if they pass the checks.
 -/
 @[expose] public def lehmerStep (a b : BigNat) : Option (BigNat × BigNat) :=
+  match lehmerTop a b (maxUsize a b) with
+  | some (_, x, y) =>
+    if cmp x a != .gt && cmp y b != .gt && (cmp x a == .lt || cmp y b == .lt) then some (x, y)
+    else none
+  | none => none
+
+/-! ## Half-gcd -/
+
+/--
+A `2 × 2` matrix of `BigNat`s. Half-gcd reduces `(a, b)` to `(x, y)` with `(a, b) = M (x, y)`,
+that is `a = u00 x + u01 y` and `b = u10 x + u11 y`, for a matrix `M` of determinant `1`.
+-/
+public structure BigMat where
+  u00 : BigNat
+  u01 : BigNat
+  u10 : BigNat
+  u11 : BigNat
+
+/-- The identity matrix, as a function so that it is not a module-level constant. -/
+@[inline, expose] public def BigMat.one (_ : Unit) : BigMat :=
+  ⟨ofUInt64 1, empty, empty, ofUInt64 1⟩
+
+/-- `a * b`, or `none` if the product might not fit into `maxBytes`. -/
+@[inline, expose] public def mulO (a b : BigNat) : Option BigNat :=
+  if (a.n + b.n + 1) * 8 ≤ maxBytes then some (mul a b).get else none
+
+/-- `a + b`, or `none` if the sum might not fit into `maxBytes`. -/
+@[inline, expose] public def addO (a b : BigNat) : Option BigNat :=
+  if (max a.n b.n + 1) * 8 ≤ maxBytes then some (add a b).get else none
+
+/-- `a + q * b`. -/
+@[inline, expose] public def addMulO (a q b : BigNat) : Option BigNat := do addO a (← mulO q b)
+
+/-- `a * 2^(64 k)`, or `none` if it might not fit into `maxBytes`. -/
+@[inline, expose] public def shiftO (a : BigNat) (k : USize) : Option BigNat :=
+  if (a.n + k.toNat) * 8 ≤ maxBytes then some (shiftDigits a k).get else none
+
+/-- Quotient and remainder, or `none` if they might not fit into `maxBytes`. -/
+@[inline, expose] public def divModO (a b : BigNat) : Option (BigNat × BigNat) :=
+  if (2 * a.n + 8) * 8 ≤ maxBytes then some (divMod a b).get else none
+
+/-- `c[i] := (u x + v y + k)[i]` for `i < n`, with the carry `k`. -/
+@[expose] public def mulAdd2Loop (x y : BigNat) (n : USize) (u v : UInt64) (i : USize) (k : UInt64)
+    (c : BigNat) (hc : n.toNat ≤ c.n) (_hi : i.toNat ≤ n.toNat) : BigNat :=
+  if h : i < n then
+    have hi' := USize.lt_iff_toNat_lt.mp h
+    let xi := getOr0 x i
+    let yi := getOr0 y i
+    let pl := u * xi
+    let l1 := pl + v * yi
+    let h1 := u.mulHi xi + v.mulHi yi + (if l1 < pl then 1 else 0)
+    let l2 := l1 + k
+    mulAdd2Loop x y n u v (i + 1) (h1 + (if l2 < l1 then 1 else 0)) (c.set i (by omega) l2)
+      (by simp; omega) (by rw [toNat_succ_of_lt h]; omega)
+  else c
+termination_by n.toNat - i.toNat
+decreasing_by rw [toNat_succ_of_lt h]; omega
+
+/-- `u x + v y` for `u, v < 2^63`. -/
+@[expose] public def mulAdd2 (x y : BigNat) (u v : UInt64) : Option BigNat :=
+  let m := maxUsize x y + 1
+  if h : m.toNat * 8 ≤ maxBytes then
+    some (mulAdd2Loop x y m u v 0 0 (zeros m h) (by simp) (by simp)).normalize
+  else none
+
+/-- `M S` for a matrix `S` of digits below `2^63`. -/
+@[expose] public def BigMat.mulDigit (M : BigMat) (S : DigitMat) : Option BigMat := do
+  return ⟨← mulAdd2 M.u00 M.u01 S.u00 S.u10, ← mulAdd2 M.u00 M.u01 S.u01 S.u11,
+    ← mulAdd2 M.u10 M.u11 S.u00 S.u10, ← mulAdd2 M.u10 M.u11 S.u01 S.u11⟩
+
+/-- `M N`. -/
+@[expose] public def BigMat.mul (M N : BigMat) : Option BigMat := do
+  return ⟨← addO (← mulO M.u00 N.u00) (← mulO M.u01 N.u10),
+    ← addO (← mulO M.u00 N.u01) (← mulO M.u01 N.u11),
+    ← addO (← mulO M.u10 N.u00) (← mulO M.u11 N.u10),
+    ← addO (← mulO M.u10 N.u01) (← mulO M.u11 N.u11)⟩
+
+/--
+A Lehmer step of half-gcd that keeps both numbers above `2^(64 s)`: on the leading 128 bits, or, if
+the larger number has `s + 1` digits, on its top two digits, so that the matrix does not reduce
+the numbers past digit `s`.
+-/
+@[expose] public def hgcdLehmer (s : USize) (a b : BigNat) : Option (DigitMat × BigNat × BigNat) :=
+  if b.usize + 1 < a.usize || a.usize + 1 < b.usize then none else
   let n := maxUsize a b
   let t := n - 1
-  let s := clz64 (getOr0 a t ||| getOr0 b t)
-  let m := hgcd2 (topWord (getOr0 a t) (getOr0 a (t - 1)) s)
-    (topWord (getOr0 a (t - 1)) (getOr0 a (t - 2)) s) (topWord (getOr0 b t) (getOr0 b (t - 1)) s)
-    (topWord (getOr0 b (t - 1)) (getOr0 b (t - 2)) s)
-  if (m.u01 != 0 || m.u10 != 0) && (m.u00 ||| m.u01 ||| m.u10 ||| m.u11) >>> 63 == 0 &&
-      m.detOne then
-    match lehmerLoop a b n m.u11 m.u01 m.u00 m.u10 0 0 0 (zeros n (maxUsize_le a b))
-        (zeros n (maxUsize_le a b)) (by simp) (by simp) (by simp) with
-    | (c, d, ok) =>
-      if ok then
-        let x := c.normalize
-        let y := d.normalize
-        if cmp x a != .gt && cmp y b != .gt && (cmp x a == .lt || cmp y b == .lt) then some (x, y)
-        else none
-      else none
+  let w :=
+    if n == s + 1 then lehmerWin a b (getOr0 a t) (getOr0 a (t - 1)) (getOr0 b t) (getOr0 b (t - 1))
+    else lehmerTop a b n
+  match w with
+  | some (S, x, y) => if s < x.usize && s < y.usize then some (S, x, y) else none
+  | none => none
+
+/--
+A step of Euclid's algorithm on `(a, b)` with the matrix `M` so far, unless the remainder would have
+at most `s` digits: `(true, M', a', b')` with `M (a, b) = M' (a', b')`, or `(false, M, a, b)`.
+-/
+@[expose] public def euclidStep (s : USize) (a b : BigNat) (M : BigMat) :
+    Option (Bool × BigMat × BigNat × BigNat) :=
+  if cmp a b == .lt then do
+    let (q, r) ← divModO b a
+    if r.usize ≤ s then return (false, M, a, b)
+    return (true, ⟨← addMulO M.u00 q M.u01, M.u01, ← addMulO M.u10 q M.u11, M.u11⟩, a, r)
+  else do
+    let (q, r) ← divModO a b
+    if r.usize ≤ s then return (false, M, a, b)
+    return (true, ⟨M.u00, ← addMulO M.u01 q M.u00, M.u10, ← addMulO M.u11 q M.u10⟩, r, b)
+
+/--
+The base case of half-gcd: Lehmer and Euclid steps while both numbers have more than `s` digits,
+at most `fuel` of them.
+-/
+@[expose] public def hgcdBase (s : USize) : Nat → BigNat → BigNat → BigMat →
+    Option (BigMat × BigNat × BigNat)
+  | 0, a, b, M => some (M, a, b)
+  | fuel + 1, a, b, M =>
+    if a.usize ≤ s || b.usize ≤ s then some (M, a, b) else
+    match hgcdLehmer s a b with
+    | some (S, x, y) => do hgcdBase s fuel x y (← M.mulDigit S)
+    | none => do
+      let (ok, M', a', b') ← euclidStep s a b M
+      if ok then hgcdBase s fuel a' b' M' else some (M, a, b)
+
+/--
+`M⁻¹ (a, b)` from `(α, β) = M⁻¹ (⌊a / 2^(64 p)⌋, ⌊b / 2^(64 p)⌋)`, by products with the low `p`
+digits only; `none` if a result would be negative.
+-/
+@[expose] public def applySplit (M : BigMat) (α β a b : BigNat) (p : USize) :
+    Option (BigNat × BigNat) := do
+  let al := slice a 0 p
+  let bl := slice b 0 p
+  let X ← addO (← shiftO α p) (← mulO M.u11 al)
+  let X' ← mulO M.u01 bl
+  let Y ← addO (← shiftO β p) (← mulO M.u00 bl)
+  let Y' ← mulO M.u10 al
+  if cmp X X' == .lt || cmp Y Y' == .lt then none else some (sub X X', sub Y Y')
+
+/-- The size up to which half-gcd takes Lehmer steps. -/
+@[inline, expose] public def hgcdBaseSize : USize := 128
+
+/--
+Half-gcd: a matrix `M` of determinant `1` and `(x, y) = M⁻¹ (a, b)` with both of more than `s`
+digits for `s = ⌊n / 2⌋ + 1`, where `n` is the larger digit count. Above `hgcdBaseSize` digits,
+by half-gcd of the top half, extended to the full numbers by `applySplit`, a step of Euclid's
+algorithm, and half-gcd of the top digits of what is left. The recursion depth is bounded by `fuel`.
+-/
+@[expose] public def hgcd : Nat → BigNat → BigNat → Option (BigMat × BigNat × BigNat)
+  | 0, a, b => some (BigMat.one (), a, b)
+  | fuel + 1, a, b =>
+    let n := maxUsize a b
+    let s := (n >>> 1) + 1
+    if a.usize ≤ s || b.usize ≤ s then some (BigMat.one (), a, b)
+    else if n ≤ hgcdBaseSize then hgcdBase s (64 * n.toNat) a b (BigMat.one ())
+    else do
+      let (M₁, α, β) ← hgcd fuel (slice a s n) (slice b s n)
+      let (a₁, b₁) ← applySplit M₁ α β a b s
+      if a₁.usize ≤ s || b₁.usize ≤ s then return (M₁, a₁, b₁)
+      let (ok, M₂, a₂, b₂) ← euclidStep s a₁ b₁ M₁
+      if !ok then return (M₂, a₂, b₂)
+      let m := maxUsize a₂ b₂
+      let p := 2 * s - m
+      let (M₃, γ, δ) ← hgcd fuel (slice a₂ p m) (slice b₂ p m)
+      let (a₃, b₃) ← applySplit M₃ γ δ a₂ b₂ p
+      return (← M₂.mul M₃, a₃, b₃)
+
+/--
+One reduction of `a` and `b` by half-gcd of their top third, as GMP's `mpn_gcd`: the matrix of the
+top digits brings them down by about a sixth of their digits.
+-/
+@[expose] public def hgcdStep (a b : BigNat) : Option (BigNat × BigNat) := do
+  let n := maxUsize a b
+  let p := n - n / 3
+  let (M, α, β) ← hgcd 64 (slice a p n) (slice b p n)
+  let (x, y) ← applySplit M α β a b p
+  if cmp x a != .gt && cmp y b != .gt && (cmp x a == .lt || cmp y b == .lt) then some (x, y)
   else none
 
 /-! ## The algorithm -/
 
 /--
+The digit count from which `gcd` reduces by half-gcd rather than by Lehmer's steps: about the
+break-even point with Karatsuba multiplication, measured on random inputs and inputs with a common
+factor.
+-/
+@[inline, expose] public def hgcdThreshold : USize := 1000
+
+/--
+A reduction of `a` and `b` with at least two digits whose digit counts differ by at most one: a
+step of half-gcd from `hgcdThreshold` digits on, and Lehmer's step below it or if that fails.
+-/
+@[expose] public def reduceStep (a b : BigNat) : Option (BigNat × BigNat) :=
+  if b.usize + 1 < a.usize || a.usize + 1 < b.usize then none
+  else if hgcdThreshold ≤ maxUsize a b then
+    match hgcdStep a b with
+    | some p => some p
+    | none => lehmerStep a b
+  else lehmerStep a b
+
+/--
 A step of the greatest common divisor of `a` and `b ≠ 0`: the greatest common divisor itself and `0`
-if either has at most one digit, Lehmer's step if their digit counts differ by at most one, and a
-step of Euclid's algorithm otherwise.
+if either has at most one digit, `reduceStep` if it succeeds, and a step of Euclid's algorithm
+otherwise.
 -/
 @[expose] public def gcdStep (a b : BigNat) : Res (BigNat × BigNat) :=
   if a.usize ≤ 1 then
@@ -222,8 +432,7 @@ step of Euclid's algorithm otherwise.
     let b0 := low64 b
     pure (ofUInt64 (gcdDigit b0 (divModSmall a b0).2), empty)
   else
-    let p := if b.usize + 1 < a.usize || a.usize + 1 < b.usize then none else lehmerStep a b
-    match p with
+    match reduceStep a b with
     | some p => pure p
     | none =>
       if cmp a b == .lt then do return (a, (← divMod b a).2)
