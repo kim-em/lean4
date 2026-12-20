@@ -2164,7 +2164,30 @@ extern "C" LEAN_EXPORT uint64 lean_string_hash(b_obj_arg s) {
 }
 
 extern "C" LEAN_EXPORT obj_res lean_string_of_usize(size_t n) {
-    return mk_ascii_string_unchecked(std::to_string(n));
+    // two digits at a time, right to left, into a buffer for the 20 digits of `2^64 - 1`
+    static char const pairs[] =
+        "00010203040506070809101112131415161718192021222324252627282930313233343536373839"
+        "40414243444546474849505152535455565758596061626364656667686970717273747576777879"
+        "8081828384858687888990919293949596979899";
+    char buf[24];
+    char * end = buf + sizeof(buf);
+    char * p = end;
+    while (n >= 100) {
+        size_t r = n % 100;
+        n /= 100;
+        p -= 2;
+        p[0] = pairs[2 * r];
+        p[1] = pairs[2 * r + 1];
+    }
+    if (n >= 10) {
+        p -= 2;
+        p[0] = pairs[2 * n];
+        p[1] = pairs[2 * n + 1];
+    } else {
+        *--p = static_cast<char>('0' + n);
+    }
+    size_t len = static_cast<size_t>(end - p);
+    return lean_mk_string_unchecked(p, len, len);
 }
 
 static int string_memcmp_core(b_obj_arg s1, b_obj_arg s2, b_obj_arg lstart, b_obj_arg rstart, b_obj_arg len) {
