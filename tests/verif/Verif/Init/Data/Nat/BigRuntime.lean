@@ -1410,10 +1410,18 @@ public theorem size_ofDigits (b : ByteArray) (lo len : Nat) :
   simp only [Res.bind_get]
   exact size_mulAddSmall _ _ _
 
+public theorem size_ofDigitsFast (b : ByteArray) (lo len : Nat) :
+    (ofDigitsFast b lo len).get.bytes.size % 8 = 0 := by
+  unfold ofDigitsFast
+  dsimp only
+  split
+  · exact BigNat.size_normalize _
+  · exact size_ofDigits b lo len
+
 public theorem size_ofDigitsRec (pows : Array BigNat) (b : ByteArray) (i : Nat) :
     ∀ lo len, (ofDigitsRec pows b i lo len).get.bytes.size % 8 = 0 := by
   induction i with
-  | zero => intro lo len; exact size_ofDigits b lo len
+  | zero => intro lo len; exact size_ofDigitsFast b lo len
   | succ i ih =>
     intro lo len
     simp only [ofDigitsRec]
@@ -1424,13 +1432,13 @@ public theorem size_ofDigitsRec (pows : Array BigNat) (b : ByteArray) (i : Nat) 
         · simp only [Res.bind_get]; exact size_add _ _
         · exact size_ofDigits b lo len
       · exact ih lo len
-    · exact size_ofDigits b lo len
+    · exact size_ofDigitsFast b lo len
 
 public theorem size_ofDigitsDC (b : ByteArray) (lo len : Nat) :
     (ofDigitsDC b lo len).get.bytes.size % 8 = 0 := by
   unfold ofDigitsDC
   split
-  · exact size_ofDigits b lo len
+  · exact size_ofDigitsFast b lo len
   · simp only [Res.bind_get]; exact size_ofDigitsRec _ b _ lo len
 
 /-- `digitsFrom b i` tests whether the bytes of `b` from `i` on are digits. -/
@@ -2327,16 +2335,108 @@ public theorem length_le_flatMap (L : List Char) :
 public theorem utf8Encode_data (l : List Char) :
     l.utf8Encode.data.toList = l.flatMap String.utf8EncodeChar := rfl
 
-/--
-The `BigNat` computation of `digitsToNat`, which it performs for more than 19 digits, does not run
-out of memory. It holds trivially if the bytes are not a valid digit sequence.
--/
-@[expose] public def digitsToNatOk (s : String) (strict : Bool) (start stop : Nat) : Prop :=
+public theorem byte_digit_of_sub_lt (c : UInt8) (h : c - '0'.toUInt8 < 10) :
+    ('0'.toUInt8 ≤ c && c ≤ '9'.toUInt8) = true := by
+  have h0 : '0'.toUInt8 = 48 := rfl
+  have h9 : '9'.toUInt8 = 57 := rfl
+  rw [h0] at h; rw [h0, h9]
+  rw [UInt8.lt_iff_toNat_lt, UInt8.toNat_sub] at h
+  have := c.toNat_lt
+  simp only [UInt8.le_iff_toNat_le, Bool.and_eq_true, decide_eq_true_eq]
+  simp at h ⊢
+  omega
+
+/-- `digitsIn` accepts only digits. -/
+public theorem digitsIn_spec (b : ByteArray) (stop : USize) (hstop) (i : USize)
+    (h : digitsIn b stop hstop i = true) : AllDigits b i.toNat (stop.toNat - i.toNat) := by
+  fun_induction digitsIn b stop hstop i with
+  | case1 i hi hi' hd ih =>
+    have hs := toNat_succ_of_lt hi
+    intro k hk
+    cases k with
+    | zero =>
+      rw [Nat.add_zero, getElem!_pos b _ (by omega)]
+      exact byte_digit_of_sub_lt _ hd
+    | succ k =>
+      have := ih h k (by rw [hs]; omega)
+      rwa [hs, Nat.add_assoc, Nat.add_comm 1 k] at this
+  | case2 i hi hi' hd => simp at h
+  | case3 i hi =>
+    intro k hk
+    have := USize.le_iff_toNat_le.mp (USize.not_lt.mp hi)
+    omega
+
+/-- On bytes that are all digits, `scanChars` counts them and evaluates them by `decRange`. -/
+public theorem scanChars_allDigits (b : ByteArray) (strict : Bool) (stop : Nat) (hstop : stop ≤ b.size)
+    (L : List Char) :
+    ∀ i prev cnt v, (b.data.toList.drop i).take (stop - i) = L.flatMap String.utf8EncodeChar →
+      AllDigits b i (stop - i) → L ≠ [] →
+      scanChars strict L prev cnt v =
+        some (cnt + (stop - i), v * 10 ^ (stop - i) + decRange b i (stop - i)) := by
+  induction L with
+  | nil => intro _ _ _ _ _ _ h; exact absurd rfl h
+  | cons c L ih =>
+    intro i prev cnt v h hd _
+    obtain ⟨b0, l, e, ha, hn⟩ := utf8EncodeChar_cons c
+    rw [List.flatMap_cons, e, List.cons_append] at h
+    obtain ⟨hi, hb, hr⟩ := drop_take_eq_cons _ _ _ _ _ h
+    have hib : i < b.size := by simpa using hi.2
+    have hdi := hd 0 (by omega)
+    rw [Nat.add_zero, getElem!_pos b i hib] at hdi
+    have hb' : b[i] = b0 := by rw [← hb, ByteArray.getElem_eq_getElem_data]; simp
+    rw [hb'] at hdi
+    have hb57 : b0.toNat ≤ 57 := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hdi
+      exact UInt8.le_iff_toNat_le.mp hdi.2
+    have h128 : c.val.toNat < 128 := by
+      refine Nat.lt_of_not_le fun hc => ?_
+      have := hn hc
+      omega
+    obtain ⟨rfl, rfl⟩ := ha h128
+    rw [byte_isDigit _ (by omega)] at hdi
+    have hd' : 48 ≤ c.val.toNat ∧ c.val.toNat ≤ 57 := by simpa using hdi
+    have hcd : c.isDigit = true := (isDigit_iff c).mpr hd'
+    rw [List.nil_append] at hr
+    have hk : stop - i = (stop - (i + 1)) + 1 := by omega
+    have hdec := decRange_succ_left b i (stop - (i + 1)) (by rw [← hk]; exact hd)
+    rw [getElem!_pos b i hib, hb', UInt8.toNat_ofNat', Nat.mod_eq_of_lt (by omega)] at hdec
+    have hct : c.toNat - '0'.toNat = c.val.toNat - 48 := rfl
+    simp only [scanChars, hcd, ↓reduceIte, hct]
+    by_cases hL : L = []
+    · subst hL
+      have hlen := congrArg List.length hr
+      simp only [List.length_take, List.length_drop, Array.length_toList, List.flatMap_nil,
+        List.length_nil] at hlen
+      have hs : stop = i + 1 := by have : b.data.size = b.size := rfl; omega
+      subst hs
+      have h0 : decRange b (i + 1) 0 = 0 := rfl
+      rw [show i + 1 - (i + 1) = 0 by omega, Nat.zero_add, Nat.pow_zero, Nat.mul_one, h0,
+        Nat.add_zero] at hdec
+      rw [show i + 1 - i = 1 by omega, hdec]
+      simp [scanChars]
+    · rw [ih (i + 1) true (cnt + 1) _ hr (AllDigits.sub hd 1 (stop - (i + 1)) (by omega)) hL, hk,
+        hdec, Nat.pow_succ]
+      congr 2
+      · omega
+      · generalize (10 : Nat) ^ (stop - (i + 1)) = X
+        generalize decRange b (i + 1) (stop - (i + 1)) = R
+        grind
+
+/-- The `BigNat` computation of `digitsToNatSlow` does not run out of memory. -/
+@[expose] public def digitsToNatSlowOk (s : String) (strict : Bool) (start stop : Nat) : Prop :=
   match scanDigits s strict stop start false 0 0 with
   | none => True
   | some (cnt, _) =>
     cnt ≤ 19 ∨ (ofDigitsDC (collectDigits s stop start (ByteArray.emptyWithCapacity cnt)) 0
       (collectDigits s stop start (ByteArray.emptyWithCapacity cnt)).size).ok
+
+/--
+The `BigNat` computation of `digitsToNat`, which it performs for more than 19 digits, does not run
+out of memory. It holds trivially if the bytes are not a valid digit sequence.
+-/
+@[expose] public def digitsToNatOk (s : String) (strict : Bool) (start stop : Nat) : Prop :=
+  (19 < stop - start → stop ≤ s.utf8ByteSize → AllDigits s.toUTF8 start (stop - start) →
+    (ofDigitsDC s.toUTF8 start (stop - start)).ok) ∧ digitsToNatSlowOk s strict start stop
 
 /-- The `BigNat` computation of `sliceToNat` does not run out of memory. -/
 @[expose] public def sliceToNatOk (s : String.Slice) : Prop :=
@@ -2351,7 +2451,9 @@ public theorem digitsToNat_ok (s : String) (strict : Bool) (start stop : Nat) (L
     (hL : (s.toByteArray.data.toList.drop start).take (stop - start) =
       L.flatMap String.utf8EncodeChar)
     (hfit : (stop - start + 2) * 8 ≤ maxBytes) : digitsToNatOk s strict start stop := by
-  unfold digitsToNatOk
+  refine ⟨fun h1 h2 hd => ofDigitsDC_ok _ _ _ (by
+    show start + (stop - start) ≤ s.utf8ByteSize; omega) hd hfit, ?_⟩
+  unfold digitsToNatSlowOk
   have := scanDigits_eq s strict stop L start false 0 0 hL
   rw [show UInt64.ofNat 0 = 0 from rfl] at this
   rw [this]
@@ -2410,14 +2512,14 @@ variable {R : NumRepr}
 value: the one for at most 19 digits in a `UInt64`, the other by `ofDigitsDC` on the digits, unless
 it runs out of memory.
 -/
-public theorem digitsToNat_spec (hR : R.Lawful) (s : String) (strict : Bool) (start stop : Nat)
+public theorem digitsToNatSlow_spec (hR : R.Lawful) (s : String) (strict : Bool) (start stop : Nat)
     (L : List Char)
     (hL : (s.toByteArray.data.toList.drop start).take (stop - start) =
       L.flatMap String.utf8EncodeChar)
-    (hok : digitsToNatOk s strict start stop) :
-    R.digitsToNat s strict start stop = (scanChars strict L false 0 0).map Prod.snd := by
-  unfold digitsToNat
-  unfold digitsToNatOk at hok
+    (hok : digitsToNatSlowOk s strict start stop) :
+    R.digitsToNatSlow s strict start stop = (scanChars strict L false 0 0).map Prod.snd := by
+  unfold digitsToNatSlow
+  unfold digitsToNatSlowOk at hok
   have := scanDigits_eq s strict stop L start false 0 0 hL
   rw [show UInt64.ofNat 0 = 0 from rfl] at this
   rw [this] at hok ⊢
@@ -2447,6 +2549,46 @@ public theorem digitsToNat_spec (hR : R.Lawful) (s : String) (strict : Bool) (st
       subst hsz
       obtain ⟨v, n⟩ := ofDigitsDC_spec b 0 b.size (by omega) hd hok
       rw [ofBigNat_spec hR _ n (size_ofDigitsDC _ _ _), v, hv]
+
+/--
+`digitsToNat` scans the UTF-8 bytes of `L` as `scanChars` scans `L`: more than 19 bytes that are all
+digits by `ofDigitsDC` on the bytes of the string, and otherwise as `digitsToNatSlow`, unless it runs
+out of memory.
+-/
+public theorem digitsToNat_spec (hR : R.Lawful) (s : String) (strict : Bool) (start stop : Nat)
+    (L : List Char)
+    (hL : (s.toByteArray.data.toList.drop start).take (stop - start) =
+      L.flatMap String.utf8EncodeChar)
+    (hok : digitsToNatOk s strict start stop) :
+    R.digitsToNat s strict start stop = (scanChars strict L false 0 0).map Prod.snd := by
+  unfold digitsToNat
+  split
+  · next h =>
+    dsimp only
+    split
+    · next hd =>
+      have hst : stop.toUSize.toNat = stop := by
+        rw [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt h.2.2]
+      have hsa : start.toUSize.toNat = start := by
+        rw [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (by omega) h.2.2)]
+      have had := digitsIn_spec _ _ _ _ hd
+      rw [hst, hsa] at had
+      have hsz : s.toUTF8.size = s.utf8ByteSize := rfl
+      have hok1 := hok.1 h.1 h.2.1 had
+      obtain ⟨v, n⟩ := ofDigitsDC_spec _ _ _ (by rw [hsz]; omega) had hok1
+      rw [ofBigNat_spec hR _ n (size_ofDigitsDC _ _ _), v]
+      have hne : L ≠ [] := by
+        rintro rfl
+        have := congrArg List.length hL
+        simp only [List.length_take, List.length_drop, Array.length_toList, List.flatMap_nil,
+          List.length_nil] at this
+        have : s.toByteArray.data.size = s.utf8ByteSize := rfl
+        omega
+      rw [scanChars_allDigits s.toUTF8 strict stop (by rw [hsz]; exact h.2.1) L start false 0 0 hL
+        had hne]
+      simp
+    · exact digitsToNatSlow_spec hR s strict start stop L hL hok.2
+  · exact digitsToNatSlow_spec hR s strict start stop L hL hok.2
 
 /--
 `sliceToNat` computes `String.Slice.toNat?`, which the runtime implements by it, unless it runs out
