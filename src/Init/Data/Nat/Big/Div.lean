@@ -12,8 +12,8 @@ public import Init.Data.Nat.Big.Mul
 # Big natural numbers: division
 
 Long division (Knuth's algorithm D, estimating quotient digits with Möller and Granlund's
-reciprocal method, two per pass for long divisors), Newton division, `divMod`, `gcd` and modular
-powers of `BigNat`s.
+reciprocal method, two per pass for long divisors), divide-and-conquer division, `divMod`, `gcd`
+and modular powers of `BigNat`s.
 -/
 
 set_option compiler.extract_closed false
@@ -462,100 +462,145 @@ when `v` has at least `div2Digits` digits.
   else pure (empty, a)
 
 
-/-! ## Newton division -/
+/-! ## Divide-and-conquer division -/
 
-@[inline, expose] public def bitLen (a : BigNat) : USize :=
-  let n := a.usize
-  if h : n = 0 then 0
-  else
-    have hn : 0 < n.toNat := by
-      have : n.toNat ≠ 0 := fun h' => h (USize.toNat_inj.mp (by simpa using h'))
+/-- The number of divisor digits from which `divMod` divides by divide and conquer. -/
+@[expose] public def dcDigits : Nat := 400
+
+/-- The number of divisor digits below which `divDC` uses long division. -/
+@[expose] public def dcBaseDigits : Nat := 128
+
+/-- The number of quotient digits below which `divDC` uses long division. -/
+@[expose] public def dcQuotDigits : Nat := 64
+
+/-- Digits `[lo, hi)` of `a`, normalized. -/
+@[inline, expose] public def digitsBetween (a : BigNat) (lo hi : Nat) : BigNat :=
+  slice a lo.toUSize hi.toUSize
+
+/--
+`lo % 2^(64 j) + hi * 2^(64 j)`: the low `j` digits of `lo`, padded with zeros, then the digits of
+`hi`, in a new buffer; aborts if the result would exceed `maxBytes`.
+-/
+@[expose] public def concatDigits (lo : BigNat) (j : Nat) (hi : BigNat) : Res BigNat :=
+  if h : (j + hi.n) * 8 ≤ maxBytes then
+    have := lo.n_mul_eight_le
+    have := hi.n_mul_eight_le
+    -- room for one more byte, as in `zeros`
+    let c := (ByteArray.replicate ((j + hi.n) * 8 + 1) 0).shrink ((j + hi.n) * 8)
+    have hc : c.size = (j + hi.n) * 8 := by rw [size_shrink, size_replicate]; omega
+    let c := lo.bytes.copySlice 0 c 0 (min lo.n j * 8)
+    have hc : c.size = (j + hi.n) * 8 := by
+      simp only [c, ByteArray.copySlice_eq_append, ByteArray.size_append, ByteArray.size_extract,
+        ByteArray.size_data, hc]
       omega
-    ((n - 1) <<< 6) + (a.get (n - 1) (by rw [toNat_pred hn, a.usize_toNat] at *; omega)).log2.toUSize + 1
-
-@[inline, expose] public def pow2 (k : USize) : Res BigNat := shiftLeft (ofUInt64 1) k
+    pure (BigNat.normalize
+      { bytes := hi.bytes.copySlice 0 c (j * 8) (hi.n * 8)
+        size_mod := by
+          simp only [ByteArray.copySlice_eq_append, ByteArray.size_append, ByteArray.size_extract,
+            ByteArray.size_data, hc]
+          omega
+        size_le := by
+          simp only [ByteArray.copySlice_eq_append, ByteArray.size_append, ByteArray.size_extract,
+            ByteArray.size_data, hc]
+          omega })
+  else Res.oom ()
 
 /--
-Approximates `2^(m + L) / b`, where `m` is the bit length of `b`, by Newton iteration, using only the
-top `L + 64` bits of `b`. Division only relies on the result through checked corrections.
+Adds `v` to `t` and decrements `q` while `t < p`, at most `fuel` times; `none` if `t < p` still
+holds then.
 -/
-@[expose] public def recip (b : BigNat) (L : USize) : Res BigNat :=
-  let m := bitLen b
-  let b := if m > L + 64 then shiftRight b (m - (L + 64)) else b
-  let m := bitLen b
-  if _hL : L < 2048 then do return (← divModBasecase (← pow2 (m + L)) b).1
-  else do
-    let h := (L >>> 1) + 1
-    -- `y ≈ 2^(m + h) / b`
-    let y ← recip b h
-    -- one Newton step: `x = y 2^(L-h) + y (2^(m+h) - b y) / 2^(m + 2h - L)`
-    let t ← pow2 (m + h)
-    let p ← mul b y
-    let sh := m + 2 * h - L
-    let base ← shiftLeft y (L - h)
-    if cmp p t != .gt then add base (shiftRight (← mul y (sub t p)) sh)
-    else
-      let d := shiftRight (← mul y (sub p t)) sh
-      return if cmp d base == .gt then empty else sub base d
-termination_by L.toNat
+@[expose] public def dcFix (v p q t : BigNat) : Nat → Res (Option (BigNat × BigNat))
+  | 0 => pure (if cmp t p == .lt then none else some (q, t))
+  | fuel + 1 =>
+    if cmp t p == .lt then do dcFix v p (sub q (ofUInt64 1)) (← add t v) fuel
+    else pure (some (q, t))
+
+/-- `2^(64 s) - 1`. -/
+@[expose] public def dcOnes (s : Nat) : Res BigNat := do
+  return sub (← shiftLeft (ofUInt64 1) (64 * s).toUSize) (ofUInt64 1)
+
+/--
+The estimate `(2^(64 s) - 1, wh - (2^(64 s) - 1) * vh)`, for when the top `s` digits of `wh` are at
+least `vh`.
+-/
+@[expose] public def dcEstTop (wh vh : BigNat) (s : Nat) : Res (BigNat × BigNat) := do
+  pure (← dcOnes s, ← add (sub wh (← shiftDigits vh s.toUSize)) vh)
+
+/--
+Given an estimate `e` of the quotient of `w = ⌊u / 2^(64 j)⌋` by `v` and the remainder `e.2` of the
+top digits of `w` by those of `v`, the quotient and remainder of `w` by `v`.
+-/
+@[expose] public def dcCorrect (u v : BigNat) (n s j : Nat) (e : BigNat × BigNat) :
+    Res (BigNat × BigNat) := do
+  -- `w - e.1 * v = t - p`
+  let p ← mul e.1 (digitsBetween v 0 (n - s))
+  let t ← concatDigits (digitsBetween u j (j + n - s)) (n - s) e.2
+  match ← dcFix v p e.1 t 4 with
+  | some (q, t) => pure (q, sub t p)
+  | none => divModBasecase (digitsBetween u j (u.n)) v
+
+/--
+Quotient and remainder of `u` by `v`, for `2^(64 (n - 1)) ≤ v < 2^(64 n)` and `u < v * 2^(64 k)`,
+by divide and conquer (Burnikel and Ziegler's method, as GMP's `mpn_dcpi1_div_qr`): the top
+`s ≤ n / 2` quotient digits are those of `w = ⌊u / 2^(64 (k - s))⌋` by `v`, which the quotient of
+the top `2 s` digits of `w` by the top `s` digits of `v` overestimates; a product with the low
+digits of `v` and at most four additions of `v` (two if `v` is normalized) correct the estimate,
+and the rest is divided recursively. Long division takes over below `dcBaseDigits` divisor or
+`dcQuotDigits` quotient digits, and if the estimate needs more corrections.
+-/
+@[expose] public def divDC (u v : BigNat) (n k : Nat) : Res (BigNat × BigNat) :=
+  if _h : n < dcBaseDigits ∨ k < dcQuotDigits then divModBasecase u v
+  else
+    let s := if k % (n / 2) = 0 then n / 2 else k % (n / 2)
+    let j := k - s
+    let wh := digitsBetween u (j + n - s) (u.n)
+    let vh := digitsBetween v (n - s) n
+    do
+    -- `(q, r)` with `q * vh + r = wh` and `w / v ≤ q`
+    let e ← (if cmp (digitsBetween wh s (2 * s)) vh != .lt then dcEstTop wh vh s
+      else divDC wh vh s s)
+    let d ← dcCorrect u v n s j e
+    let r ← divDC (← concatDigits u j d.2) v n j
+    return (← concatDigits r.1 j d.1, r.2)
+termination_by (n, k)
 decreasing_by
-  have hL' := not_lt_toNat _hL
-  have e : (2048 : USize).toNat = 2048 := by
-    rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]
-  have e1 : (1 : USize).toNat % System.Platform.numBits = 1 := by
-    rcases System.Platform.numBits_eq with h | h <;> simp [h]
-  have hs : (L >>> 1).toNat = L.toNat / 2 := by
-    rw [USize.toNat_shiftRight, e1, Nat.shiftRight_eq_div_pow]
-  have := L.toNat_lt_size
-  rw [toNat_succ_of_lt_size (by omega), hs]
-  omega
+  all_goals
+    have h2 : 2 ≤ dcBaseDigits := by decide
+    have h1 : 1 ≤ dcQuotDigits := by decide
+    have hm : 0 < n / 2 := by omega
+    have := Nat.mod_lt k hm
+    have := Nat.mod_le k (n / 2)
+  · apply Prod.Lex.left
+    split <;> omega
+  · apply Prod.Lex.right
+    split
+    · omega
+    · rename_i hk
+      have : 0 < k % (n / 2) := Nat.pos_of_ne_zero hk
+      omega
 
-/-- Steps the quotient estimate `q` (with `qb = q * b`) down until `qb ≤ a`. -/
-@[expose] public def newtonDown (a b : BigNat) (q qb : BigNat) : BigNat × BigNat := Id.run do
-  let mut q := q
-  let mut qb := qb
-  while cmp qb a == .gt do
-    q := sub q (ofUInt64 1)
-    qb := sub qb b
-  return (q, sub a qb)
-
-/-- Steps the quotient estimate `q` (with `q * b + r = a`) up until `r < b`. -/
-@[expose] public def newtonUp (b q r : BigNat) : Res (BigNat × BigNat) := do
-  let mut q := q
-  let mut r := r
-  while cmp r b != .lt do
-    q ← add q (ofUInt64 1)
-    r := sub r b
-  return (q, r)
-
-/--
-Corrects the quotient estimate `q` to the exact quotient and remainder. The size check, which a
-good estimate always passes, keeps `mul q b` from overflowing.
--/
-@[inline, expose] public def newtonFinish (a b q : BigNat) : Res (BigNat × BigNat) :=
-  if q.n + b.n ≤ a.n + 2 then do
-    let qb ← mul q b
-    if cmp qb a == .gt then return newtonDown a b q qb else newtonUp b q (sub a qb)
-  else divModBasecase a b
-
-/-- Quotient and remainder by `b ≠ 0` via a Newton reciprocal, for `b ≤ a`. -/
-@[expose] public def divModNewton (a b : BigNat) : Res (BigNat × BigNat) := do
-  let m := bitLen b
-  let n := bitLen a
-  let L := n - m + 1
-  let x ← recip b L
-  -- only the top `L + 64` bits of `a` affect the quotient beyond the final correction
-  let s := if n > L + 64 then n - (L + 64) else 0
-  newtonFinish a b (shiftRight (← mul (shiftRight a s) x) (m + L - s))
+/-- Quotient and remainder by divide and conquer, for `b ≠ 0`, of the operands shifted to set the top
+bit of `b`. -/
+@[expose] public def divModDC (a b : BigNat) (hb : 0 < b.n) : Res (BigNat × BigNat) :=
+  have : (b.usize - 1).toNat < b.n := by
+    rw [toNat_pred (by rw [b.usize_toNat]; omega), b.usize_toNat]; omega
+  let sh := (63 - (b.get (b.usize - 1) this).log2).toUSize
+  do
+  let v ← shiftLeft b sh
+  let u ← shiftLeft a sh
+  let k := if cmp (digitsBetween u (u.n - v.n) (u.n)) v == .lt then u.n - v.n else u.n - v.n + 1
+  let r ← divDC u v v.n k
+  return (r.1.normalize, shiftRight r.2 sh)
 
 /--
-Quotient and remainder. Uses Newton division if both `b` and the quotient have at least 393216 bits
-(above the measured break-even point), and long division otherwise.
+Quotient and remainder. Uses divide and conquer if `b` has at least `dcDigits` digits and the
+quotient at least `dcQuotDigits`, and long division otherwise.
 -/
 @[expose] public def divMod (a b : BigNat) : Res (BigNat × BigNat) :=
-  let m := bitLen b
-  let n := bitLen a
-  if m ≥ 393216 && n ≥ m + 393216 then divModNewton a b else divModBasecase a b
+  if h : dcDigits ≤ b.n ∧ b.n + dcQuotDigits ≤ a.n then
+    divModDC a b (by have : 1 ≤ dcDigits := by decide
+                     omega)
+  else divModBasecase a b
 
 
 /-! ## Greatest common divisor -/
