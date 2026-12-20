@@ -106,6 +106,22 @@ termination_by b.size - i
 termination_by stop.toNat - i.toNat
 decreasing_by rw [toNat_succ_of_lt h]; omega
 
+/-- The byte of `s` at `i`, or `0` past its end. -/
+@[inline, expose] public def byteAt (s : @& String) (i : Nat) : UInt8 :=
+  if h : i < s.utf8ByteSize then s.getUTF8Byte ⟨i⟩ (String.Pos.Raw.lt_iff.mpr h) else 0
+
+/-- Whether the bytes `s[i, stop)` are decimal digits, read in place. -/
+@[expose] public def digitsInStr (s : @& String) (stop i : Nat) : Bool :=
+  if i < stop then
+    if byteAt s i - '0'.toUInt8 < 10 then digitsInStr s stop (i + 1) else false
+  else true
+termination_by stop - i
+
+/-- `acc * 10^k` plus the value of the `k` digits `s[i, i + k)`, as `readDigits` on `s.toUTF8`. -/
+@[expose] public def readStr (s : @& String) (i : Nat) : Nat → UInt64 → UInt64
+  | 0, acc => acc
+  | k + 1, acc => readStr s (i + 1) k (acc * 10 + (byteAt s i - 48).toUInt64)
+
 @[expose] public def gcdUSize (a b : USize) : USize := if _h : b = 0 then a else gcdUSize b (a % b)
 termination_by b.toNat
 decreasing_by
@@ -242,16 +258,31 @@ optional `-`.
       some (R.ofBigNat (ofDigitsDC b 0 b.size).get)
 
 /--
-The value of the decimal digits in `s[start, stop)` if `scanDigits` accepts them: for more than 19
-bytes that are all digits, by `ofDigitsDC` on the bytes of `s` directly.
+The value of the decimal digits in `s[start, stop)` if `scanDigits` accepts them. One to 37 bytes
+that are all digits are read in place into one or two words; more than 37 by `ofDigitsDC` on the
+bytes of `s`.
 -/
 @[inline, expose] public def digitsToNat (s : @& String) (strict : Bool) (start stop : Nat) :
     Option Nat :=
-  -- more than 19 bytes, all digits: parse the bytes of `s` in place
-  if h : 19 < stop - start ∧ stop ≤ s.utf8ByteSize ∧ stop < USize.size then
+  if 0 < stop - start ∧ stop - start ≤ 37 ∧ stop ≤ s.utf8ByteSize then
+    if digitsInStr s stop start then
+      let f := stop - start
+      if f ≤ 19 then some (R.uint64ToNat (readStr s start f 0))
+      else
+        -- as `ofDigitsFast` for fewer than 38 digits
+        let hi := readStr s start (f - 19) 0
+        let lw := readStr s (start + (f - 19)) (f - (f - 19)) 0
+        let c0 := hi * ten19 + lw
+        let c1 := UInt64.mulHi hi ten19 + (if c0 < lw then 1 else 0)
+        some (R.ofBigNat (ofWords2 c0 c1))
+    else R.digitsToNatSlow s strict start stop
+  -- more than 37 bytes, all digits: parse the bytes of `s` by `ofDigitsDC`
+  else if h : 19 < stop - start ∧ stop ≤ s.utf8ByteSize ∧ stop < maxBytes then
     let b := s.toUTF8
     have hb : stop.toUSize.toNat ≤ b.size := by
-      rw [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt h.2.2]; exact h.2.1
+      have : USize.size = 2 ^ System.Platform.numBits := rfl
+      rw [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt (by have := maxBytes_lt; omega)]
+      exact h.2.1
     if digitsIn b stop.toUSize hb start.toUSize then
       some (R.ofBigNat (ofDigitsDC b start (stop - start)).get)
     else R.digitsToNatSlow s strict start stop

@@ -154,6 +154,178 @@ the top two bits, and the root shifted back.
   let hi := (a1 <<< sh) ||| ((a0 >>> 1) >>> (63 - sh))
   (sqrtRem2 hi (a0 <<< sh)).1 >>> (sh >>> 1)
 
+/-! ## Fixed sizes
+
+Zimmermann's square root of six, eight and ten words in local variables, on `sqrtRem4`, with the
+root of the top four or six words as the divisor `t` of two or three words. Each returns a flag,
+which is `false` in the rare cases that it leaves to the general code: a quotient by `t` of `2`
+times the digit base, and, where the remainder is needed, a root that is one too big.
+-/
+
+/--
+`(q, r1, r0)`, the quotient and remainder of `x2 * 2^128 + x1 * 2^64 + x0` by `t1 * 2^64 + t0`, for
+`x2 * 2^64 + x1 < t1 * 2^64 + t0` with `2^63 ≤ t1`: `trial`, which is at most one too big, and the
+remainder, corrected by adding `t` back if it is negative.
+-/
+@[inline, expose] public def div3by2 (x2 x1 x0 t1 t0 : UInt64) : UInt64 × UInt64 × UInt64 :=
+  let q := trial x2 x1 x0 t1 t0
+  let p0 := mulAdd q t0 0 0
+  let p1 := mulAdd q t1 p0.2 0
+  let d0 := subb x0 p0.1 0
+  let d1 := subb x1 p1.1 d0.2
+  let d2 := subb x2 p1.2 d1.2
+  let neg := d2.2 != 0
+  let e0 := addc d0.1 t0 0
+  let e1 := addc d1.1 t1 e0.2
+  (if neg then q - 1 else q, if neg then e1.1 else d1.1, if neg then e0.1 else d0.1)
+
+/--
+`(q, r2, r1, r0)`, the quotient and remainder of `x3 * 2^192 + x2 * 2^128 + x1 * 2^64 + x0` by the
+three words `t = t2 * 2^128 + t1 * 2^64 + t0`, for `x3 * 2^128 + x2 * 2^64 + x1 < t` with
+`2^63 ≤ t2`, as `div3by2`.
+-/
+@[inline, expose] public def div4by3 (x3 x2 x1 x0 t2 t1 t0 : UInt64) :
+    UInt64 × UInt64 × UInt64 × UInt64 :=
+  let q := trial x3 x2 x1 t2 t1
+  let p0 := mulAdd q t0 0 0
+  let p1 := mulAdd q t1 p0.2 0
+  let p2 := mulAdd q t2 p1.2 0
+  let d0 := subb x0 p0.1 0
+  let d1 := subb x1 p1.1 d0.2
+  let d2 := subb x2 p2.1 d1.2
+  let d3 := subb x3 p2.2 d2.2
+  let neg := d3.2 != 0
+  let e0 := addc d0.1 t0 0
+  let e1 := addc d1.1 t1 e0.2
+  let e2 := addc d2.1 t2 e1.2
+  (if neg then q - 1 else q, if neg then e2.1 else d2.1, if neg then e1.1 else d1.1,
+    if neg then e0.1 else d0.1)
+
+/--
+`(ge, bad, b1, b0)` for the remainder `r = r2 * 2^128 + r1 * 2^64 + r0` of a root
+`t = t1 * 2^64 + t0`: whether `t ≤ r`, whether also `t ≤ r - t`, and `r - t` or `r`, whichever
+`ge` says is below `t` unless `bad`.
+-/
+@[inline, expose] public def reduce2 (r2 r1 r0 t1 t0 : UInt64) : Bool × Bool × UInt64 × UInt64 :=
+  let s0 := subb r0 t0 0
+  let s1 := subb r1 t1 s0.2
+  let s2 := subb r2 0 s1.2
+  let ge := s2.2 == 0
+  let b0 := if ge then s0.1 else r0
+  let b1 := if ge then s1.1 else r1
+  let w0 := subb b0 t0 0
+  let w1 := subb b1 t1 w0.2
+  (ge, ge && w1.2 == 0, b1, b0)
+
+/-- `reduce2` for a remainder of four words and a root of three. -/
+@[inline, expose] public def reduce3 (r3 r2 r1 r0 t2 t1 t0 : UInt64) :
+    Bool × Bool × UInt64 × UInt64 × UInt64 :=
+  let s0 := subb r0 t0 0
+  let s1 := subb r1 t1 s0.2
+  let s2 := subb r2 t2 s1.2
+  let s3 := subb r3 0 s2.2
+  let ge := s3.2 == 0
+  let b0 := if ge then s0.1 else r0
+  let b1 := if ge then s1.1 else r1
+  let b2 := if ge then s2.1 else r2
+  let w0 := subb b0 t0 0
+  let w1 := subb b1 t1 w0.2
+  let w2 := subb b2 t2 w1.2
+  (ge, ge && w2.2 == 0, b2, b1, b0)
+
+/-- The top bit `1` if `b`, as a digit. -/
+@[inline, expose] public def topBit (b : Bool) : UInt64 := (if b then 1 else 0 : UInt64) <<< 63
+
+/--
+`(ok, s2, s1, s0, r3, r2, r1, r0)` with `s2 * 2^128 + s1 * 2^64 + s0 = ⌊√N⌋` and
+`r3 * 2^192 + r2 * 2^128 + r1 * 2^64 + r0 = N - ⌊√N⌋²` if `ok`, for the six words `N` with
+`2^62 ≤ n5`: one step of Zimmermann's square root on `sqrtRem4`, with one-word digits.
+-/
+@[inline, expose] public def sqrtRem6 (n5 n4 n3 n2 n1 n0 : UInt64) :
+    Bool × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 :=
+  let p := sqrtRem4 n5 n4 n3 n2
+  let t1 := p.1; let t0 := p.2.1
+  let b := reduce2 p.2.2.1 p.2.2.2.1 p.2.2.2.2 t1 t0
+  let d := div3by2 b.2.2.1 b.2.2.2 n1 t1 t0
+  let q := topBit b.1 ||| (d.1 >>> 1)
+  -- the remainder by `2 t`
+  let odd := d.1 &&& 1 == 1
+  let u0' := addc d.2.2 t0 0
+  let u1' := addc d.2.1 t1 u0'.2
+  let u0 := if odd then u0'.1 else d.2.2
+  let u1 := if odd then u1'.1 else d.2.1
+  let u2 := if odd then u1'.2 else 0
+  -- `u * 2^64 + n0 - q²`, which is negative only if the root is one too big
+  let qq := mulAdd q q 0 0
+  let e0 := subb n0 qq.1 0
+  let e1 := subb u0 qq.2 e0.2
+  let e2 := subb u1 0 e1.2
+  let e3 := subb u2 0 e2.2
+  (!b.2.1 && e3.2 == 0, t1, t0, q, e3.1, e2.1, e1.1, e0.1)
+
+/--
+`(ok, s3, s2, s1, s0)` with `s3 * 2^192 + s2 * 2^128 + s1 * 2^64 + s0 = ⌊√N⌋` if `ok`, for the eight
+words `N` with `2^62 ≤ n7`: one step of Zimmermann's square root on `sqrtRem6`, with one-word digits.
+-/
+@[inline, expose] public def sqrt8 (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) :
+    Bool × UInt64 × UInt64 × UInt64 × UInt64 :=
+  let p := sqrtRem6 n7 n6 n5 n4 n3 n2
+  let t2 := p.2.1; let t1 := p.2.2.1; let t0 := p.2.2.2.1
+  let b := reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2 t2 t1 t0
+  let d := div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n1 t2 t1 t0
+  let q := topBit b.1 ||| (d.1 >>> 1)
+  let odd := d.1 &&& 1 == 1
+  let c2 := d.2.1; let c1 := d.2.2.1; let c0 := d.2.2.2
+  let u0' := addc c0 t0 0
+  let u1' := addc c1 t1 u0'.2
+  let u2' := addc c2 t2 u1'.2
+  -- no correction if the remainder `u` by `2 t` is at least `2^64`
+  let big := if odd then u2'.2 != 0 || u2'.1 != 0 || u1'.1 != 0 else c2 != 0 || c1 != 0
+  let u0 := if odd then u0'.1 else c0
+  let qq := mulAdd q q 0 0
+  let f0 := subb n0 qq.1 0
+  let f1 := subb u0 qq.2 f0.2
+  (p.1 && !b.2.1, t2, t1, t0, if !big && f1.2 != 0 then q - 1 else q)
+
+/--
+`(ok, s4, s3, s2, s1, s0, r5, r4, r3, r2, r1, r0)` with the five words `s` of `⌊√N⌋` and the six
+words `r` of `N - ⌊√N⌋²` if `ok`, for the ten words `N` with `2^62 ≤ n9`: one step of Zimmermann's
+square root on `sqrtRem6`, with two-word digits.
+-/
+@[inline, expose] public def sqrtRem10 (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) :
+    Bool × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
+      UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 :=
+  let p := sqrtRem6 n9 n8 n7 n6 n5 n4
+  let t2 := p.2.1; let t1 := p.2.2.1; let t0 := p.2.2.2.1
+  let b := reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2 t2 t1 t0
+  let d := div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n3 t2 t1 t0
+  let e := div4by3 d.2.1 d.2.2.1 d.2.2.2 n2 t2 t1 t0
+  let q1 := topBit b.1 ||| (d.1 >>> 1)
+  let q0 := ((d.1 &&& 1) <<< 63) ||| (e.1 >>> 1)
+  let odd := e.1 &&& 1 == 1
+  let c2 := e.2.1; let c1 := e.2.2.1; let c0 := e.2.2.2
+  let u0' := addc c0 t0 0
+  let u1' := addc c1 t1 u0'.2
+  let u2' := addc c2 t2 u1'.2
+  let u0 := if odd then u0'.1 else c0
+  let u1 := if odd then u1'.1 else c1
+  let u2 := if odd then u2'.1 else c2
+  let u3 := if odd then u2'.2 else 0
+  -- `q² = w3 * 2^192 + w2 * 2^128 + w1 * 2^64 + w0`
+  let a0 := mulAdd q0 q0 0 0
+  let m := mulAdd q0 q1 0 0
+  let x0 := addc a0.2 m.1 0
+  let x1 := addc x0.1 m.1 0
+  let a2 := mulAdd q1 q1 m.2 (x0.2 + x1.2)
+  let x2 := addc a2.1 m.2 0
+  let f0 := subb n0 a0.1 0
+  let f1 := subb n1 x1.1 f0.2
+  let f2 := subb u0 x2.1 f1.2
+  let f3 := subb u1 (a2.2 + x2.2) f2.2
+  let f4 := subb u2 0 f3.2
+  let f5 := subb u3 0 f4.2
+  (p.1 && !b.2.1 && f5.2 == 0, t2, t1, t0, q1, q0, f5.1, f4.1, f3.1, f2.1, f1.1, f0.1)
+
 /-! ## Digits -/
 
 public theorem two_usize_toNat' : (2 : USize).toNat = 2 := two_usize_toNat
@@ -174,6 +346,73 @@ public theorem twentyfour_le_maxBytes : 24 ≤ maxBytes := by
   ((((zeros 3 (by rw [three_usize_toNat]; have := twentyfour_le_maxBytes; omega)).set 0
     (by simp [three_usize_toNat]) d0).set 1 (by simp [three_usize_toNat]) d1).set 2
     (by simp [three_usize_toNat]) d2).normalize
+
+public theorem four_usize_toNat : (4 : USize).toNat = 4 := by
+  rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]
+
+public theorem five_usize_toNat : (5 : USize).toNat = 5 := by
+  rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]
+
+public theorem six_usize_toNat : (6 : USize).toNat = 6 := by
+  rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]
+
+public theorem fortyeight_le_maxBytes : 48 ≤ maxBytes := by
+  rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, h]
+
+/-- The `BigNat` with the digits `d0, d1, d2, d3`. -/
+@[inline, expose] public def ofWords4 (d0 d1 d2 d3 : UInt64) : BigNat :=
+  (((((zeros 4 (by rw [four_usize_toNat]; have := fortyeight_le_maxBytes; omega)).set 0
+    (by simp [four_usize_toNat]) d0).set 1 (by simp [four_usize_toNat]) d1).set 2
+    (by simp [four_usize_toNat]) d2).set 3 (by simp [four_usize_toNat]) d3).normalize
+
+/-- The `BigNat` with the digits `d0, …, d4`. -/
+@[inline, expose] public def ofWords5 (d0 d1 d2 d3 d4 : UInt64) : BigNat :=
+  ((((((zeros 5 (by rw [five_usize_toNat]; have := fortyeight_le_maxBytes; omega)).set 0
+    (by simp [five_usize_toNat]) d0).set 1 (by simp [five_usize_toNat]) d1).set 2
+    (by simp [five_usize_toNat]) d2).set 3 (by simp [five_usize_toNat]) d3).set 4
+    (by simp [five_usize_toNat]) d4).normalize
+
+/-- The `BigNat` with the digits `d0, …, d5`. -/
+@[inline, expose] public def ofWords6 (d0 d1 d2 d3 d4 d5 : UInt64) : BigNat :=
+  (((((((zeros 6 (by rw [six_usize_toNat]; have := fortyeight_le_maxBytes; omega)).set 0
+    (by simp [six_usize_toNat]) d0).set 1 (by simp [six_usize_toNat]) d1).set 2
+    (by simp [six_usize_toNat]) d2).set 3 (by simp [six_usize_toNat]) d3).set 4
+    (by simp [six_usize_toNat]) d4).set 5 (by simp [six_usize_toNat]) d5).normalize
+
+/--
+The root and remainder of `N < 2^(128 n)` with `2^(128 n) ≤ 4 N` by `sqrtRem6` for `n = 3` and
+`sqrtRem10` for `n = 5`, unless their flag is `false`.
+-/
+@[inline, expose] public def sqrtRemFast (N : BigNat) (n : USize) : Option (BigNat × BigNat) :=
+  if n == 3 then
+    let p := sqrtRem6 (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
+    if p.1 then
+      some (ofWords3 p.2.2.2.1 p.2.2.1 p.2.1,
+        ofWords4 p.2.2.2.2.2.2.2 p.2.2.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.1)
+    else none
+  else if n == 5 then
+    let p := sqrtRem10 (getOr0 N 9) (getOr0 N 8) (getOr0 N 7) (getOr0 N 6) (getOr0 N 5)
+      (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
+    if p.1 then
+      some (ofWords5 p.2.2.2.2.2.1 p.2.2.2.2.1 p.2.2.2.1 p.2.2.1 p.2.1,
+        ofWords6 p.2.2.2.2.2.2.2.2.2.2.2 p.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.1
+          p.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.1)
+    else none
+  else none
+
+/--
+The root of `N < 2^(128 n)` with `2^(128 n) ≤ 4 N` by `sqrtRem6` for `n = 3` and `sqrt8` for
+`n = 4`, unless their flag is `false`.
+-/
+@[inline, expose] public def sqrtTopFast (N : BigNat) (n : USize) : Option BigNat :=
+  if n == 3 then
+    let p := sqrtRem6 (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
+    if p.1 then some (ofWords3 p.2.2.2.1 p.2.2.1 p.2.1) else none
+  else if n == 4 then
+    let p := sqrt8 (getOr0 N 7) (getOr0 N 6) (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2)
+      (getOr0 N 1) (getOr0 N 0)
+    if p.1 then some (ofWords4 p.2.2.2.2 p.2.2.2.1 p.2.2.1 p.2.1) else none
+  else none
 
 public theorem BigNat.usize_add_toNat' (a : BigNat) (l : USize) (h : (a.n + l.toNat) * 8 ≤ maxBytes) :
     (a.usize + l).toNat = a.n + l.toNat := by
@@ -304,7 +543,9 @@ top `2 (n - l)` digits, for `l = ⌊n / 2⌋`, by recursion, then `sqrtStep`, an
   else if _h : n ≤ 2 then
     let p := sqrtRem4 (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
     pure (ofWords2 p.2.1 p.1, ofWords3 p.2.2.2.2 p.2.2.2.1 p.2.2.1)
-  else do
+  else match sqrtRemFast N n with
+  | some r => pure r
+  | none => do
     let l := n >>> 1
     let p ← sqrtRemRec (slice N (l <<< 1) (n <<< 1)) (n - l)
     let st ← sqrtStep N p.1 p.2 l
@@ -327,7 +568,9 @@ correction needs no square.
   else if n ≤ 2 then
     let p := sqrtRem4 (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
     pure (ofWords2 p.2.1 p.1)
-  else do
+  else match sqrtTopFast N n with
+  | some r => pure r
+  | none => do
     let l := (n - 1) >>> 1
     let p ← sqrtRemRec (slice N (l <<< 1) (n <<< 1)) (n - l)
     let st ← sqrtStep N p.1 p.2 l
