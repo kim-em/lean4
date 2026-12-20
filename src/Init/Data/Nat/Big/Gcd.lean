@@ -400,10 +400,10 @@ top digits brings them down by about a sixth of their digits.
 
 /--
 The digit count from which `gcd` reduces by half-gcd rather than by Lehmer's steps: about the
-break-even point with Karatsuba multiplication, measured on random inputs and inputs with a common
+break-even point with Toom multiplication, measured on random inputs and inputs with a common
 factor.
 -/
-@[inline, expose] public def hgcdThreshold : USize := 1000
+@[inline, expose] public def hgcdThreshold : USize := 600
 
 /--
 A reduction of `a` and `b` with at least two digits whose digit counts differ by at most one: a
