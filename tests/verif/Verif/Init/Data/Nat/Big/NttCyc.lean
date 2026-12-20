@@ -394,20 +394,20 @@ public theorem nttCycPrimesFor_fits (k bits : Nat) (h : nttCycPrimesFor k bits �
     · assumption
     · simp_all
 
-public theorem nttCycSearch_fits (n k : Nat) (best : Nat × Nat × Nat) (cost : Nat)
+public theorem nttCycSearch_fits (s : UInt64) (k : Nat) (best : Nat × Nat × Nat) (cost : UInt64)
     (hb : best.1 ≠ 0 → nttCycFits best.1 best.2.1 best.2.2 = true) :
-    (nttCycSearch n k best cost).1 ≠ 0 →
-      nttCycFits (nttCycSearch n k best cost).1 (nttCycSearch n k best cost).2.1
-        (nttCycSearch n k best cost).2.2 = true := by
-  fun_induction nttCycSearch n k best cost with
-  | case1 k best cost hk L bits r c hc ih =>
+    (nttCycSearch s k best cost).1 ≠ 0 →
+      nttCycFits (nttCycSearch s k best cost).1 (nttCycSearch s k best cost).2.1
+        (nttCycSearch s k best cost).2.2 = true := by
+  fun_induction nttCycSearch s k best cost with
+  | case1 k best cost hk L b bits r c hc ih =>
     exact ih (fun h => nttCycPrimesFor_fits k bits (by simpa using h))
-  | case2 k best cost hk L bits r c hc ih => exact ih hb
+  | case2 k best cost hk L b bits r c hc ih => exact ih hb
   | case3 k best cost hk => exact hb
 
 public theorem nttCycParams_spec (n : Nat) : (nttCycParams n).1 ≠ 0 →
     nttCycFits (nttCycParams n).1 (nttCycParams n).2.1 (nttCycParams n).2.2 = true :=
-  nttCycSearch_fits n 6 (0, 0, 0) 0 (fun h => absurd rfl h)
+  nttCycSearch_fits (64 * n.toUInt64) 6 (0, 0, 0) 0 (fun h => absurd rfl h)
 
 set_option maxHeartbeats 1000000 in
 /-- The cyclic product is congruent to the product modulo `2^(bits 2^k) - 1`. -/

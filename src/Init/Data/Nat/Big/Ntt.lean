@@ -1011,10 +1011,13 @@ decreasing_by rw [toNat_succ_of_lt hc]; omega
 /-- The number of coefficients of `bits` bits of `n` words. -/
 @[inline, expose] public def nttCount (n bits : Nat) : Nat := (64 * n + bits - 1) / bits
 
-/-- Whether `r` primes, length `2^k` and `bits`-bit coefficients fit a product of `na` and `nb` words. -/
+/--
+Whether `r` primes, length `2^k` and `bits`-bit coefficients fit a product of `na` and `nb` words.
+The length is a shift, which does not allocate while it is small, unlike `2 ^ k`.
+-/
 @[inline, expose] public def nttFits (na nb r k bits : Nat) : Bool :=
   3 ≤ r && r ≤ nttPrimes && 2 ≤ k && k ≤ 32 && 0 < bits && bits ≤ 124 &&
-    nttCount na bits + nttCount nb bits ≤ 2 ^ k + 1 &&
+    nttCount na bits + nttCount nb bits ≤ (1 <<< k) + 1 &&
     2 * bits + clog2 (nttCount nb bits) + 1 ≤ 62 * r
 
 /-- The least number of primes, from `3`, for which `bits`-bit coefficients fit, or `0`. -/
@@ -1027,7 +1030,7 @@ product of `na` and `nb` words.
 -/
 @[inline, expose] public def ntt3Fits (na nb r k bits : Nat) : Bool :=
   3 ≤ r && r ≤ nttPrimes && 4 ≤ k && k ≤ 32 && 0 < bits && bits ≤ 124 &&
-    nttCount na bits + nttCount nb bits ≤ 3 * 2 ^ (k - 2) + 1 &&
+    nttCount na bits + nttCount nb bits ≤ 3 * (1 <<< (k - 2)) + 1 &&
     2 * bits + clog2 (nttCount nb bits) + 1 ≤ 62 * r
 
 /-- The least number of primes, from `3`, for which the truncated transform fits, or `0`. -/
@@ -1035,36 +1038,55 @@ product of `na` and `nb` words.
   if ntt3Fits na nb 3 k bits then 3 else if ntt3Fits na nb 4 k bits then 4 else 0
 
 /--
-The search over the lengths `2^k` and `3 2^(k-2)`, for `k ≤ 32`, for the least work `r M (k + 4)`
-of `r` primes and length `M`.
+The work `r M (k + 4)` of `r` primes and the transform length `M`: `3 2^(k-2)` if `tr`, else `2^k`.
+It is a `UInt64`, at most `4 2^32 36 < 2^40` for `k ≤ 32`, so that no big `Nat` arises on 32-bit
+platforms.
 -/
-@[expose] public def nttSearch (na nb : Nat) (k : Nat) (best : Nat × Nat × Nat × Bool) (cost : Nat) :
-    Nat × Nat × Nat × Bool :=
-  if k ≤ 32 then
-    let L := 2 ^ k
-    let bits := (64 * (na + nb) + L - 2) / (L - 1)
+@[inline, expose] public def nttWork (r k : Nat) (tr : Bool) : UInt64 :=
+  r.toUInt64 * (if tr then 3 <<< (k - 2).toUInt64 else 1 <<< k.toUInt64) * (k + 4).toUInt64
+
+/--
+`⌈s / (L - 1)⌉`, the coefficient size of `nttSearch` for `s` bits and length `L`, or `0` if it is
+above `124`, so that it is a small `Nat`.
+-/
+@[inline, expose] public def nttBits (s L : UInt64) : Nat :=
+  let b := (s + L - 2) / (L - 1)
+  if b ≤ 124 then b.toNat else 0
+
+/--
+The search over the lengths `2^k` and `3 2^(k-2)`, for `k ≤ 32` and `2^(k+6) ≤ maxBytes`, for the
+least work `r M (k + 4)` of `r` primes and length `M`. The lengths, the bit count `s = 64 (na + nb)`
+and the work are `UInt64`s, and `na`, `nb`, `k` and the coefficient sizes small, so that no step
+creates a big `Nat`, on 32-bit platforms too.
+-/
+@[expose] public def nttSearch (na nb : Nat) (s : UInt64) (k : Nat) (best : Nat × Nat × Nat × Bool)
+    (cost : UInt64) : Nat × Nat × Nat × Bool :=
+  let L : UInt64 := 1 <<< k.toUInt64
+  if k ≤ 32 ∧ L * 64 ≤ maxBytes.toUInt64 then
+    let bits := nttBits s L
     let r := nttPrimesFor na nb k bits
-    let c := r * L * (k + 4)
-    let L3 := 3 * 2 ^ (k - 2)
-    let bits3 := (64 * (na + nb) + L3 - 2) / (L3 - 1)
+    let c := nttWork r k false
+    let bits3 := nttBits s (3 <<< (k - 2).toUInt64)
     let r3 := ntt3PrimesFor na nb k bits3
-    let c3 := r3 * L3 * (k + 4)
+    let c3 := nttWork r3 k true
     -- the recursion under the conditions, so that the kernel does not unfold it for symbolic sizes
     if r ≠ 0 ∧ (cost = 0 ∨ c < cost) then
-      if 4 ≤ k ∧ r3 ≠ 0 ∧ (c = 0 ∨ c3 < c) then nttSearch na nb (k + 1) (r3, k, bits3, true) c3
-      else nttSearch na nb (k + 1) (r, k, bits, false) c
+      if 4 ≤ k ∧ r3 ≠ 0 ∧ (c = 0 ∨ c3 < c) then nttSearch na nb s (k + 1) (r3, k, bits3, true) c3
+      else nttSearch na nb s (k + 1) (r, k, bits, false) c
     else if 4 ≤ k ∧ r3 ≠ 0 ∧ (cost = 0 ∨ c3 < cost) then
-      nttSearch na nb (k + 1) (r3, k, bits3, true) c3
-    else nttSearch na nb (k + 1) best cost
+      nttSearch na nb s (k + 1) (r3, k, bits3, true) c3
+    else nttSearch na nb s (k + 1) best cost
   else best
 termination_by 33 - k
 
 /--
 `(r, k, bits, tr)`: the parameters for a product of `na` and `nb` words, by the truncated transform
-of length `3 2^(k-2)` if `tr`, else by the transform of length `2^k`.
+of length `3 2^(k-2)` if `tr`, else by the transform of length `2^k`; `r = 0` if there are none or
+`16 (na + nb) > maxBytes`, which keeps `64 na` and `64 nb` small.
 -/
 @[inline, expose] public def nttParams (na nb : Nat) : Nat × Nat × Nat × Bool :=
-  nttSearch na nb 2 (0, 0, 0, false) 0
+  if (na + nb) * 16 ≤ maxBytes then nttSearch na nb (64 * (na + nb).toUInt64) 2 (0, 0, 0, false) 0
+  else (0, 0, 0, false)
 
 /-- `res[o + t] := s[t]` for `t < s.n`, within `res`. -/
 @[expose] public def copyInto (res s : BigNat) (o t : USize) : BigNat :=
@@ -1191,16 +1213,20 @@ two coefficients of the linear convolution.
 @[inline, expose] public def nttCycPrimesFor (k bits : Nat) : Nat :=
   if nttCycFits 3 k bits then 3 else if nttCycFits 4 k bits then 4 else 0
 
-/-- The search over the lengths `2^k, …, 2^32` for the least work `r 2^k (k + 4)`. -/
-@[expose] public def nttCycSearch (n : Nat) (k : Nat) (best : Nat × Nat × Nat) (cost : Nat) :
+/--
+The search over the lengths `2^k, …, 2^32` for the least work `r 2^k (k + 4)`, in `UInt64`s as
+`nttSearch`, for `s = 64 n` bits.
+-/
+@[expose] public def nttCycSearch (s : UInt64) (k : Nat) (best : Nat × Nat × Nat) (cost : UInt64) :
     Nat × Nat × Nat :=
   if k ≤ 32 then
-    let L := 2 ^ k
-    let bits := (64 * n + L - 1) / L
+    let L : UInt64 := 1 <<< k.toUInt64
+    let b := (s + L - 1) / L
+    let bits := if b ≤ 124 then b.toNat else 0
     let r := nttCycPrimesFor k bits
-    let c := r * L * (k + 4)
-    if r ≠ 0 ∧ (cost = 0 ∨ c < cost) then nttCycSearch n (k + 1) (r, k, bits) c
-    else nttCycSearch n (k + 1) best cost
+    let c := nttWork r k false
+    if r ≠ 0 ∧ (cost = 0 ∨ c < cost) then nttCycSearch s (k + 1) (r, k, bits) c
+    else nttCycSearch s (k + 1) best cost
   else best
 termination_by 33 - k
 
@@ -1208,7 +1234,8 @@ termination_by 33 - k
 `(r, k, bits)`: the parameters of a cyclic product modulo `2^(bits 2^k) - 1` with
 `64 n ≤ bits 2^k`, or `r = 0`.
 -/
-@[inline, expose] public def nttCycParams (n : Nat) : Nat × Nat × Nat := nttCycSearch n 6 (0, 0, 0) 0
+@[inline, expose] public def nttCycParams (n : Nat) : Nat × Nat × Nat :=
+  nttCycSearch (64 * n.toUInt64) 6 (0, 0, 0) 0
 
 /--
 A number congruent to `x y` modulo `2^(bits 2^k) - 1`, for `x` and `y` below `2^(bits 2^k)`, by

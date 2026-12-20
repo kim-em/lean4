@@ -610,6 +610,13 @@ modulo `2^(64 N) - 1`, again by the cyclic transforms, at about half the cost of
     if x.n ≤ N then pure x
     else do foldW (← add (digitsBetween x 0 N) (digitsBetween x N x.n)) N fuel
 
+/--
+`bits 2^k / 64`, the number of words of a cyclic product, for `bits < 2^7` and `k ≤ 32`: by a shift
+of a `UInt64`, so that no big `Nat` arises on 32-bit platforms.
+-/
+@[inline, expose] public def nttCycWords (bits k : Nat) : Nat :=
+  ((bits.toUInt64 <<< k.toUInt64) >>> 6).toNat
+
 /-- `(max N0 (a.n + b.n), a * b)`. -/
 @[inline, expose] public def mulWExact (a b : BigNat) (N0 : Nat) : Res (Nat × BigNat) := do
   return (max N0 (a.n + b.n), ← mul a b)
@@ -620,7 +627,7 @@ cyclic transforms if they are shorter than the product, else the product itself.
 -/
 @[expose] public def mulW (a b : BigNat) (N0 : Nat) : Res (Nat × BigNat) :=
   let p := nttCycParams N0
-  let N := p.2.2 * 2 ^ p.2.1 / 64
+  let N := nttCycWords p.2.2 p.2.1
   if N0 ≤ N ∧ N ≤ 2 * N0 + 64 ∧ N < a.n + b.n then do
     let a' ← foldW a N 3
     let b' ← foldW b N 3
@@ -714,22 +721,23 @@ above them, by `muBlock`; `none` if a block is not decided.
     | none => pure none
 
 /-- The work of a product of `m` by `m` digits by the transforms, as `nttSearch` counts it. -/
-@[inline, expose] public def mulWork (m : Nat) : Nat :=
+@[inline, expose] public def mulWork (m : Nat) : UInt64 :=
   let p := nttParams m m
-  p.1 * (if p.2.2.2 then 3 * 2 ^ (p.2.1 - 2) else 2 ^ p.2.1) * (p.2.1 + 4)
+  nttWork p.1 p.2.1 p.2.2.2
 
 /-- The work of a product modulo `2^(64 N) - 1` by the cyclic transforms. -/
-@[inline, expose] public def mulWWork (N : Nat) : Nat :=
+@[inline, expose] public def mulWWork (N : Nat) : UInt64 :=
   let p := nttCycParams N
-  p.1 * 2 ^ p.2.1 * (p.2.1 + 4)
+  nttWork p.1 p.2.1 false
 
 /--
 The estimated work of `muDivMod` for `k` quotient digits by `n` divisor digits in `b` blocks of
 `⌈k / b⌉` digits, in half products: about three for the reciprocal, and for each block two for the
-estimate and two for the wrapped product with the divisor.
+estimate and two for the wrapped product with the divisor. Each product is below `2^40`, so this
+wraps only for more than `2^20` blocks, where it only affects the choice of `muBlockDigits`.
 -/
-@[inline, expose] public def muWork (n k b : Nat) : Nat :=
-  (3 + 2 * b) * mulWork ((k + b - 1) / b) + 2 * b * mulWWork (n + 2)
+@[inline, expose] public def muWork (n k b : Nat) : UInt64 :=
+  (3 + 2 * b).toUInt64 * mulWork ((k + b - 1) / b) + (2 * b).toUInt64 * mulWWork (n + 2)
 
 /--
 The number of quotient digits per block of `muDivMod` for `k` quotient digits by `n` divisor

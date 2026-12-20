@@ -17,7 +17,7 @@ public theorem le_two_pow_clog2 (n : Nat) : n ≤ 2 ^ clog2 n := by
 public theorem nttFits_spec {na nb r k b : Nat} (h : nttFits na nb r k b = true) :
     3 ≤ r ∧ r ≤ 4 ∧ 2 ≤ k ∧ k ≤ 32 ∧ 0 < b ∧ b ≤ 124 ∧
       nttCount na b + nttCount nb b ≤ 2 ^ k + 1 ∧ 2 * b + clog2 (nttCount nb b) + 1 ≤ 62 * r := by
-  simp only [nttFits, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [nttFits, Nat.one_shiftLeft, Bool.and_eq_true, decide_eq_true_eq] at h
   have : nttPrimes = 4 := rfl
   lia
 
@@ -153,7 +153,7 @@ public theorem nttMul_core (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny
 public theorem ntt3Fits_spec {na nb r k b : Nat} (h : ntt3Fits na nb r k b = true) :
     3 ≤ r ∧ r ≤ 4 ∧ 4 ≤ k ∧ k ≤ 32 ∧ 0 < b ∧ b ≤ 124 ∧
       nttCount na b + nttCount nb b ≤ 3 * 2 ^ (k - 2) + 1 ∧ 2 * b + clog2 (nttCount nb b) + 1 ≤ 62 * r := by
-  simp only [ntt3Fits, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [ntt3Fits, Nat.one_shiftLeft, Bool.and_eq_true, decide_eq_true_eq] at h
   have : nttPrimes = 4 := rfl
   lia
 

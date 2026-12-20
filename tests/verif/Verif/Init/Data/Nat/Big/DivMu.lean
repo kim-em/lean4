@@ -125,6 +125,22 @@ public theorem mulWExact_spec (a b : BigNat) (N0 : Nat) (ha : a.IsNorm) (hb : b.
   rw [cv, Nat.mul_add, Nat.pow_add]
   exact Nat.mul_lt_mul'' a.val_lt b.val_lt
 
+/-- `nttCycWords` is `bits 2^k / 64` for the parameters of a cyclic product. -/
+public theorem nttCycWords_eq {r k bits : Nat} (h : nttCycFits r k bits = true) :
+    nttCycWords bits k = bits * 2 ^ k / 64 := by
+  obtain ⟨-, -, -, hk, -, hb, -⟩ := nttCycFits_spec h
+  unfold nttCycWords
+  have h1 : bits * 2 ^ k < 2 ^ 64 := by
+    have : 2 ^ k ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) hk
+    have := Nat.mul_le_mul (show bits ≤ 124 from hb) this
+    have : (124 : Nat) * 2 ^ 32 < 2 ^ 64 := by decide
+    lia
+  simp only [UInt64.toNat_shiftRight, UInt64.toNat_shiftLeft, Nat.toUInt64_eq, UInt64.toNat_ofNat',
+    Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  rw [Nat.mod_eq_of_lt (a := bits) (by lia), Nat.mod_eq_of_lt (a := k) (by lia),
+    Nat.mod_eq_of_lt (a := k) (by lia), Nat.mod_eq_of_lt h1]
+  rfl
+
 public theorem mulW_spec (a b : BigNat) (N0 : Nat) (ha : a.IsNorm) (hb : b.IsNorm) (hN0 : 1 ≤ N0)
     (F : Prop)
     (hF : F → (a.n + b.n + 1) * 8 ≤ maxBytes ∧ (2 * N0 + 69) * 8 ≤ maxBytes) :
@@ -136,7 +152,7 @@ public theorem mulW_spec (a b : BigNat) (N0 : Nat) (ha : a.IsNorm) (hb : b.IsNor
   dsimp only
   split
   · next hc =>
-    generalize hN : bits * 2 ^ k / 64 = N at hc
+    generalize hN : nttCycWords bits k = N at hc
     have hN1 : 1 ≤ N := by lia
     refine Res.bind_spec (P := fun y : BigNat =>
       y.val % (2 ^ (64 * N) - 1) = a.val % (2 ^ (64 * N) - 1) ∧ y.IsNorm ∧ y.n ≤ a.n)
@@ -150,7 +166,8 @@ public theorem mulW_spec (a b : BigNat) (N0 : Nat) (ha : a.IsNorm) (hb : b.IsNor
     · next c hcyc =>
       obtain ⟨hfit, hcn⟩ := nttMulCyc_some hcyc
       obtain ⟨cn, cv⟩ := nttMulCyc_spec a' b' r k bits c hcyc
-      rw [nttCycFits_dvd hfit, hN] at cv
+      rw [nttCycFits_dvd hfit, ← nttCycWords_eq hfit, hN] at cv
+      rw [← nttCycWords_eq hfit, hN] at hcn
       refine Res.bind_spec (P := fun y : BigNat =>
         y.val % (2 ^ (64 * N) - 1) = c.val % (2 ^ (64 * N) - 1) ∧ y.IsNorm ∧ y.n ≤ c.n)
         (Q := MulWSpec a b N0) (foldW_spec N hN1 F 3 c cn (fun h => by have := hF h; lia)) ?_
