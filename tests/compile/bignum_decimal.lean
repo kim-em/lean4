@@ -20,11 +20,12 @@ def check (name : String) (b : Bool) : IO Unit :=
   unless b do IO.println s!"FAIL {name}"
 
 def main : IO Unit := do
-  -- `USize.repr` edge values
+  -- `USize.repr` edge values, checked on the platform's word size; the printed values are the
+  -- same on 32- and 64-bit platforms
   for n in [0, 1, 9, 10, 11, 99, 100, 101, 999, 1000, 12345678901234567890,
       2^32 - 1, 2^32, 2^63 - 1, 2^63, 2^64 - 1] do
-    check s!"usize {n}" ((n.toUSize).repr == refStr (n % 2^64))
-    IO.println (n.toUSize).repr
+    check s!"usize {n}" ((n.toUSize).repr == refStr (n % 2 ^ System.Platform.numBits))
+    IO.println (if n < 2^32 then (n.toUSize).repr else refStr (n % 2^64))
   -- printing and parsing of numbers with every digit count up to 800, and some long ones
   let mut x : Nat := 7
   for k in [1:800] do
