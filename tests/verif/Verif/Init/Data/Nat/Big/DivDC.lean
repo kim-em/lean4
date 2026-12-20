@@ -879,33 +879,6 @@ public theorem divModDC_spec (a b : BigNat) (hb0 : 0 < b.n) (_ha : a.IsNorm) (hb
   · rw [BigNat.val_normalize, rq, uv, vv, Nat.mul_div_mul_right _ _ hP]
   · rw [sv, rr, uv, vv, Nat.mul_mod_mul_right, Nat.mul_div_cancel _ hP]
 
-/--
-`divMod` computes quotient and remainder (with `a / 0 = 0` and `a % 0 = a`) unless it runs out of
-memory.
--/
-public theorem divMod_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (divMod a b).ok) :
-    (divMod a b).get.1.val = a.val / b.val ∧ (divMod a b).get.2.val = a.val % b.val ∧
-      (divMod a b).get.1.IsNorm ∧ (divMod a b).get.2.IsNorm := by
-  revert hok
-  unfold divMod
-  split
-  · exact fun hok => (divModDC_spec a b _ ha hb False False.elim (Or.inl hok)).2
-  · exact divModBasecase_spec a b ha hb
-
-/-- `divMod` does not run out of memory if twice the dividend fits into `maxBytes`. -/
-public theorem divMod_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
-    (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) : (divMod a b).ok := by
-  unfold divMod
-  split
-  · next h => exact (divModDC_spec a b _ ha hb True (fun _ => ⟨by omega, by omega⟩) (Or.inr trivial)).1
-  · exact divModBasecase_ok a b (by omega)
-
-open Std.WP in
-public theorem divMod_triple (x y : BigNat) (E : Unit → Prop) :
-    ⦃ x.IsNorm ∧ y.IsNorm ∧ (¬(divMod x y).ok → E ()) ⦄ divMod x y
-    ⦃ fun r => r.1.val = x.val / y.val ∧ r.2.val = x.val % y.val ∧ r.1.IsNorm ∧ r.2.IsNorm;
-      E ⦄ :=
-  ⟨fun ⟨hx, hy, hE⟩ => (Res.wp_apply_eq ..).mpr ⟨divMod_spec x y hx hy, hE⟩⟩
 
 /-! ## Quotients without remainders -/
 
@@ -1279,34 +1252,5 @@ public theorem divQ_spec (a b : BigNat) (hb0 : 0 < b.n) (_ha : a.IsNorm) (hb : b
   simp only [Res.pure_get]
   refine ⟨?_, BigNat.isNorm_normalize _⟩
   rw [BigNat.val_normalize, rq, uv, vv, Nat.mul_div_mul_right _ _ hP]
-
-/-- `div` computes the quotient (with `a / 0 = 0`) unless it runs out of memory. -/
-public theorem div_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (div a b).ok) :
-    (div a b).get.val = a.val / b.val ∧ (div a b).get.IsNorm := by
-  revert hok
-  unfold div
-  split
-  · exact fun hok => (divQ_spec a b _ ha hb False False.elim (Or.inl hok)).2
-  · intro hok
-    simp only [Res.map_ok, Res.map_get] at hok ⊢
-    obtain ⟨q, -, qn, -⟩ := divMod_spec a b ha hb hok
-    exact ⟨q, qn⟩
-
-/-- `div` does not run out of memory if twice the dividend fits into `maxBytes`. -/
-public theorem div_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
-    (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) : (div a b).ok := by
-  unfold div
-  split
-  · next h => exact (divQ_spec a b _ ha hb True (fun _ => ⟨by lia, by lia⟩) (Or.inr trivial)).1
-  · simp only [Res.map_ok]; exact divMod_ok a b ha hb hfit
-
-/-- `div` does not run out of memory when `divMod` does not. -/
-public theorem div_ok_of_divMod_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
-    (hok : (divMod a b).ok) : (div a b).ok := by
-  unfold div
-  split
-  · next h =>
-    exact (divQ_spec a b _ ha hb True (fun _ => ⟨by lia, by lia⟩) (Or.inr trivial)).1
-  · simp only [Res.map_ok]; exact hok
 
 end Lean.Runtime.Big

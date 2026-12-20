@@ -407,6 +407,11 @@ public theorem size_divMod (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
   have _ := ha; have _ := hb; have _ := hok
   unfold divMod
   split
+  · unfold divModMu
+    dsimp only
+    simp only [Res.bind_get, Res.pure_get]
+    exact ⟨BigNat.size_normalize _, size_shiftRight _ _⟩
+  split
   · unfold divModDC
     dsimp only
     simp only [Res.bind_get, Res.pure_get]
@@ -417,6 +422,13 @@ public theorem size_div (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (has : a.bytes.size % 8 = 0) (hok : (div a b).ok) : (div a b).get.bytes.size % 8 = 0 := by
   revert hok
   unfold div
+  split
+  · intro _
+    simp only [Res.map_get]
+    unfold divModMu
+    dsimp only
+    simp only [Res.bind_get, Res.pure_get]
+    exact BigNat.size_normalize _
   split
   · intro _
     unfold divQ

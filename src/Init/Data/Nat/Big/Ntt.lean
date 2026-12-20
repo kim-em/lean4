@@ -934,4 +934,74 @@ transforms, in `nx + ny` words, or `none` if the sizes are out of range.
       (zeros (nx + ny) hn) r)
   else none
 
+/-! ## Products modulo `2^(64 N) - 1`
+
+The cyclic convolution of length `L` of the coefficients of `x` and `y` gives the product modulo
+`2^(bits L) - 1` from operands below `2^(bits L)`, at the cost of a product of `bits L / 64` words
+rather than of `x.n + y.n`.
+-/
+
+/--
+Whether `r` primes, length `2^k` and `bits`-bit coefficients fit a cyclic product modulo
+`2^(bits 2^k) - 1`: one more bit than `nttFits`, as each coefficient of the product is the sum of
+two coefficients of the linear convolution.
+-/
+@[inline, expose] public def nttCycFits (r k bits : Nat) : Bool :=
+  3 ≤ r && r ≤ nttPrimes && 6 ≤ k && k ≤ 32 && 0 < bits && bits ≤ 124 &&
+    2 * bits + k + 2 ≤ 62 * r
+
+/-- The least number of primes, from `3`, for which a cyclic product fits, or `0`. -/
+@[inline, expose] public def nttCycPrimesFor (k bits : Nat) : Nat :=
+  if nttCycFits 3 k bits then 3 else if nttCycFits 4 k bits then 4 else 0
+
+/-- The search over the lengths `2^k, …, 2^32` for the least work `r 2^k (k + 4)`. -/
+@[expose] public def nttCycSearch (n : Nat) (k : Nat) (best : Nat × Nat × Nat) (cost : Nat) :
+    Nat × Nat × Nat :=
+  if k ≤ 32 then
+    let L := 2 ^ k
+    let bits := (64 * n + L - 1) / L
+    let r := nttCycPrimesFor k bits
+    let c := r * L * (k + 4)
+    if r ≠ 0 ∧ (cost = 0 ∨ c < cost) then nttCycSearch n (k + 1) (r, k, bits) c
+    else nttCycSearch n (k + 1) best cost
+  else best
+termination_by 33 - k
+
+/--
+`(r, k, bits)`: the parameters of a cyclic product modulo `2^(bits 2^k) - 1` with
+`64 n ≤ bits 2^k`, or `r = 0`.
+-/
+@[inline, expose] public def nttCycParams (n : Nat) : Nat × Nat × Nat := nttCycSearch n 6 (0, 0, 0) 0
+
+/--
+A number congruent to `x y` modulo `2^(bits 2^k) - 1`, for `x` and `y` below `2^(bits 2^k)`, by
+the cyclic convolution of length `2^k` modulo `r` primes; `none` if the parameters do not fit.
+-/
+@[expose] public def nttMulCyc (x y : BigNat) (r k bits : Nat) : Option BigNat :=
+  let cx := nttCount x.n bits
+  let cy := nttCount y.n bits
+  if h : nttCycFits r k bits ∧ 0 < x.n ∧ 0 < y.n ∧ cx ≤ 2 ^ k ∧ cy ≤ 2 ^ k ∧
+      2 ^ k * r * 16 ≤ maxBytes ∧ (bits * 2 ^ k / 64 + 4) * 8 ≤ maxBytes then
+    have hk : 2 ^ (k - 1) * 16 ≤ maxBytes := by
+      have : 2 ^ (k - 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
+      have : 2 ^ k * 16 ≤ 2 ^ k * r * 16 := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (by
+        simp [nttCycFits] at h; omega))
+      omega
+    have hsz : 2 ^ (k - 1) < USize.size := by have := maxBytes_lt; omega
+    let half := USize.ofNat (2 ^ (k - 1))
+    have ehalf : half.toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' hsz
+    have h1 : 0 < half.toNat := by rw [ehalf]; exact Nat.two_pow_pos _
+    let L := half + half
+    have hres : (2 ^ k * r) * 8 ≤ maxBytes := by omega
+    have hrs : 2 ^ k * r < USize.size := by have := maxBytes_lt; omega
+    let res := convAll x 0 x.usize (by simp [usize_toNat]) y 0 y.usize (by simp [usize_toNat])
+      false bits.toUInt64 (USize.ofNat bits) (USize.ofNat cx) (USize.ofNat cy) k half
+      (by rw [ehalf]; exact hk) h1 r
+      (zeros (USize.ofNat (2 ^ k * r)) (by rw [USize.toNat_ofNat_of_lt' hrs]; exact hres)) r
+    have hw : (bits * 2 ^ k / 64 + 4) < USize.size := by have := maxBytes_lt; omega
+    some (hornerAll (garnerAll res L r 0) L L (USize.ofNat bits)
+      (zeros (USize.ofNat (bits * 2 ^ k / 64 + 4))
+        (by rw [USize.toNat_ofNat_of_lt' hw]; exact h.2.2.2.2.2.2)) r).normalize
+  else none
+
 end Lean.Runtime.Big
