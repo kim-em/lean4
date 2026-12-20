@@ -352,26 +352,11 @@ public theorem size_sub (a b : BigNat) : (sub a b).bytes.size % 8 = 0 := by
     · exact BigNat.size_normalize _
     · exact BigNat.size_empty
 
-public theorem size_mulBasecase (a b : BigNat) : (mulBasecase a b).get.bytes.size % 8 = 0 := by
-  unfold mulBasecase
-  split
-  · split <;> simp [BigNat.size_normalize]
-  · simp [size_outOfMemory]
-
 public theorem size_mul (a b : BigNat) : (mul a b).get.bytes.size % 8 = 0 := by
-  have h : ∀ a b : BigNat, ¬ a.usize < b.usize → (mul a b).get.bytes.size % 8 = 0 := by
-    intro a b hab
-    rw [mul]
-    simp only [hab, ↓reduceDIte]
-    split
-    · exact size_mulBasecase a b
-    · split <;> simp only [Res.bind_get] <;> exact size_add _ _
-  by_cases hab : a.usize < b.usize
-  · rw [mul]
-    simp only [hab, ↓reduceDIte]
-    exact h b a (fun h' => by
-      have := USize.lt_iff_toNat_lt.mp hab; have := USize.lt_iff_toNat_lt.mp h'; omega)
-  · exact h a b hab
+  unfold mul
+  split
+  · exact BigNat.size_normalize _
+  · exact size_outOfMemory
 
 /-! ## Sizes of results of division and its users -/
 
