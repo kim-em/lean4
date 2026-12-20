@@ -216,101 +216,307 @@ public theorem ofDigits_ok (b : ByteArray) (lo len : Nat) (hlen : lo + len ≤ b
   exact mulAddSmall_ok _ _ _ (by omega)
 
 
-/-! ## Correctness of printing -/
+/-! ## Parsing 38 digits at a time -/
 
-public theorem toNat_natToUInt32 (n : Nat) (h : n < 2 ^ 32) : n.toUInt32.toNat = n := by
-  show (UInt32.ofNat n).toNat = n
-  rw [UInt32.toNat_ofNat']; exact Nat.mod_eq_of_lt h
+public theorem ten19_toNat : ten19.toNat = 10 ^ 19 := rfl
 
-public theorem back!_eq_getLast {α} [Inhabited α] (arr : Array α) (h : arr.toList ≠ []) :
-    arr.back! = arr.toList.getLast h := by
-  rcases arr with ⟨l⟩
-  have hl : 0 < l.length := List.length_pos_iff.mpr h
-  simp only [Array.back!, List.getLast_eq_getElem] at *
-  rw [getElem!_pos ({ toList := l } : Array α) _ (by simp; omega)]
-  simp
+public theorem toNat_ite_01' (c : Prop) [Decidable c] :
+    (if c then (1 : UInt64) else 0).toNat = if c then 1 else 0 := by
+  split <;> rfl
 
-/-- The base-`10^9` digits of `n`, least significant first. -/
-@[expose] public def chunkList (n : Nat) : List UInt32 :=
-  if h : n = 0 then [] else (n % 1000000000).toUInt32 :: chunkList (n / 1000000000)
-termination_by n
-decreasing_by exact Nat.div_lt_self (by omega) (by decide)
+public theorem AllDigits.sub {b : ByteArray} {lo len : Nat} (h : AllDigits b lo len) (o k : Nat)
+    (hk : o + k ≤ len) : AllDigits b (lo + o) k :=
+  fun j hj => by rw [Nat.add_assoc]; exact h (o + j) (by omega)
 
-/-- Two steps of `chunkList`, splitting off `n % 10^18` at once. -/
-public theorem chunkList_two (n : Nat) (hn : n ≠ 0) :
-    chunkList n = (n % 1000000000000000000 % 1000000000).toUInt32 ::
-      if n / 1000000000000000000 = 0 ∧ n % 1000000000000000000 < 1000000000 then []
-      else (n % 1000000000000000000 / 1000000000).toUInt32 :: chunkList (n / 1000000000000000000) := by
-  rw [chunkList.eq_def n, dite_eq_right hn,
-    show n % 1000000000 = n % 1000000000000000000 % 1000000000 by omega]
-  congr 1
-  split
-  · next h =>
-    rw [show n / 1000000000 = 0 by omega, chunkList]; simp
-  · next h =>
-    rw [chunkList.eq_def (n / 1000000000), dite_eq_right (by omega),
-      show n / 1000000000 % 1000000000 = n % 1000000000000000000 / 1000000000 by omega,
-      show n / 1000000000 / 1000000000 = n / 1000000000000000000 by omega]
+public theorem digit_byte (b : ByteArray) (i : Nat)
+    (h : ('0'.toUInt8 ≤ b[i]! && b[i]! ≤ '9'.toUInt8) = true) :
+    (b[i]! - 48).toUInt64.toNat = b[i]!.toNat - 48 ∧ 48 ≤ b[i]!.toNat ∧ b[i]!.toNat ≤ 57 := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have h1 := UInt8.le_iff_toNat_le.mp h.1
+  have h2 := UInt8.le_iff_toNat_le.mp h.2
+  have e1 : '0'.toUInt8.toNat = 48 := rfl
+  have e2 : '9'.toUInt8.toNat = 57 := rfl
+  rw [e1] at h1; rw [e2] at h2
+  refine ⟨?_, h1, h2⟩
+  rw [UInt8.toNat_toUInt64, UInt8.toNat_sub_of_le _ _ (UInt8.le_iff_toNat_le.mpr (by simpa using h1))]
+  rfl
 
-/--
-One step of `chunksLoop`: the chunks of `x` are the ones it pushes, then those of the quotient.
--/
-theorem chunkList_step (x : BigNat) (hx : x.IsNorm) (h : (x.usize != 0) = true) :
-    chunkList x.val = ((divModSmall x 1000000000000000000).2 % 1000000000).toUInt32 ::
-      ((if ((divModSmall x 1000000000000000000).1.usize != 0 ||
-          (divModSmall x 1000000000000000000).2 ≥ 1000000000) = true then
-        [((divModSmall x 1000000000000000000).2 / 1000000000).toUInt32] else []) ++
-        chunkList (divModSmall x 1000000000000000000).1.val) ∧
-      (divModSmall x 1000000000000000000).1.IsNorm ∧
-      (divModSmall x 1000000000000000000).1.val < x.val := by
-  have hpos : x.val ≠ 0 := Nat.pos_iff_ne_zero.mp ((usize_bne_zero_iff x hx).mp h)
-  obtain ⟨hq, hr, hqn⟩ := val_divModSmall x 1000000000000000000 (by decide)
-  simp only [show (1000000000000000000 : UInt64).toNat = 1000000000000000000 from rfl] at hq hr
-  have hqlt : (divModSmall x 1000000000000000000).1.val < x.val := by
-    rw [hq]; exact Nat.div_lt_self (by omega) (by decide)
-  rw [chunkList_two _ hpos, ← hq, ← hr]
-  generalize divModSmall x 1000000000000000000 = p at hq hr hqn hqlt ⊢
-  obtain ⟨q, r⟩ := p
-  dsimp only at hq hr hqn hqlt ⊢
-  have hrl : r.toNat < 1000000000000000000 := by rw [hr]; omega
-  have hlo : (r % 1000000000).toUInt32 = (r.toNat % 1000000000).toUInt32 := by
-    apply UInt32.toNat_inj.mp
-    have hm : r.toNat % 1000000000 < 2 ^ 32 := by omega
-    rw [UInt64.toNat_toUInt32, UInt64.toNat_mod,
-      show (1000000000 : UInt64).toNat = 1000000000 from rfl, Nat.mod_eq_of_lt hm,
-      toNat_natToUInt32 _ hm]
-  have hhi : (r / 1000000000).toUInt32 = (r.toNat / 1000000000).toUInt32 := by
-    apply UInt32.toNat_inj.mp
-    have hm : r.toNat / 1000000000 < 2 ^ 32 := by omega
-    rw [UInt64.toNat_toUInt32, UInt64.toNat_div,
-      show (1000000000 : UInt64).toNat = 1000000000 from rfl, Nat.mod_eq_of_lt hm,
-      toNat_natToUInt32 _ hm]
-  have hc : ((q.usize != 0 || decide (r ≥ 1000000000)) = true) ↔
-      ¬(q.val = 0 ∧ r.toNat < 1000000000) := by
-    simp only [Bool.or_eq_true, usize_bne_zero_iff q hqn, decide_eq_true_eq, ge_iff_le,
-      UInt64.le_iff_toNat_le, show (1000000000 : UInt64).toNat = 1000000000 from rfl]
+public theorem decRange_one (b : ByteArray) (i : Nat)
+    (h : ('0'.toUInt8 ≤ b[i]! && b[i]! ≤ '9'.toUInt8) = true) :
+    decRange b i 1 = b[i]!.toNat - 48 := by
+  simp [decRange, h]
+
+public theorem decRange_succ_left (b : ByteArray) (i k : Nat) (hd : AllDigits b i (k + 1)) :
+    decRange b i (k + 1) = (b[i]!.toNat - 48) * 10 ^ k + decRange b (i + 1) k := by
+  rw [Nat.add_comm k 1, decRange_add b i 1 k (AllDigits.sub hd 1 k (by omega)),
+    decRange_one b i (by simpa using hd 0 (by omega))]
+
+public theorem readDigits_spec (b : ByteArray) (k : Nat) :
+    ∀ (i : Nat) (acc : UInt64), AllDigits b i k → acc.toNat * 10 ^ k + decRange b i k < 2 ^ 64 →
+      (readDigits b i k acc).toNat = acc.toNat * 10 ^ k + decRange b i k := by
+  induction k with
+  | zero => intro i acc _ _; simp [readDigits, decRange]
+  | succ k ih =>
+    intro i acc hd hb
+    have hi := hd 0 (by omega)
+    simp only [Nat.add_zero] at hi
+    obtain ⟨d1, d2, d3⟩ := digit_byte b i hi
+    rw [decRange_succ_left b i k hd] at hb ⊢
+    have hX : 1 ≤ 10 ^ k := Nat.pow_pos (by decide)
+    have hR := decRange_lt b (i + 1) k
+    generalize hD : b[i]!.toNat - 48 = D at *
+    have e : (acc.toNat * 10 + D) * 10 ^ k = acc.toNat * 10 ^ (k + 1) + D * 10 ^ k := by
+      rw [Nat.pow_succ]; grind
+    have hacc : (acc * 10 + (b[i]! - 48).toUInt64).toNat = acc.toNat * 10 + D := by
+      rw [UInt64.toNat_add, UInt64.toNat_mul, d1]
+      have : acc.toNat * 10 + D ≤ (acc.toNat * 10 + D) * 10 ^ k := Nat.le_mul_of_pos_right _ hX
+      simp only [UInt64.reduceToNat]
+      rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+    rw [readDigits, ih (i + 1) _ (AllDigits.sub hd 1 k (by omega))
+      (by rw [hacc]; omega), hacc]
     omega
-  refine ⟨?_, hqn, hqlt⟩
-  rw [hlo]
-  by_cases hb : q.val = 0 ∧ r.toNat < 1000000000
-  · rw [ite_eq_left hb, ite_eq_right (fun h' => hc.mp h' hb), hb.1]
-    simp [chunkList]
-  · rw [ite_eq_right hb, ite_eq_left (hc.mpr hb), hhi]
+
+public theorem read4_spec (b : ByteArray) (i : Nat) (hd : AllDigits b i 4) :
+    (read4 b i).toNat = decRange b i 4 := by
+  have h0 := hd 0 (by omega); have h1 := hd 1 (by omega)
+  have h2 := hd 2 (by omega); have h3 := hd 3 (by omega)
+  simp only [Nat.add_zero] at h0
+  obtain ⟨a0, b0, c0⟩ := digit_byte b _ h0
+  obtain ⟨a1, b1, c1⟩ := digit_byte b _ h1
+  obtain ⟨a2, b2, c2⟩ := digit_byte b _ h2
+  obtain ⟨a3, b3, c3⟩ := digit_byte b _ h3
+  simp only [decRange, h0, h1, h2, h3, Nat.add_zero, ↓reduceIte]
+  simp only [read4, UInt64.toNat_add, UInt64.toNat_mul, a0, a1, a2, a3, UInt64.reduceToNat]
+  omega
+
+public theorem read19_spec (b : ByteArray) (i : Nat) (hd : AllDigits b i 19) :
+    (read19 b i).toNat = decRange b i 19 := by
+  have r0 := read4_spec b i (AllDigits.sub hd 0 4 (by omega))
+  have r4 := read4_spec b (i + 4) (AllDigits.sub hd 4 4 (by omega))
+  have r8 := read4_spec b (i + 8) (AllDigits.sub hd 8 4 (by omega))
+  have r12 := read4_spec b (i + 12) (AllDigits.sub hd 12 4 (by omega))
+  have e8 := decRange_add b i 4 4 (AllDigits.sub hd 4 4 (by omega))
+  have e12 := decRange_add b i 8 4 (AllDigits.sub hd 8 4 (by omega))
+  have e16 := decRange_add b i 12 4 (AllDigits.sub hd 12 4 (by omega))
+  have e19 := decRange_add b i 16 3 (AllDigits.sub hd 16 3 (by omega))
+  have l4 := decRange_lt b i 4; have l8 := decRange_lt b i 8
+  have l12 := decRange_lt b i 12; have l16 := decRange_lt b i 16
+  have l4' := decRange_lt b (i + 4) 4; have l8' := decRange_lt b (i + 8) 4
+  have l12' := decRange_lt b (i + 12) 4; have l3 := decRange_lt b (i + 16) 3
+  simp only [Nat.reducePow, Nat.reduceAdd] at *
+  unfold read19
+  dsimp only
+  have s8 : (read4 b i * 10000 + read4 b (i + 4)).toNat = decRange b i 8 := by
+    rw [UInt64.toNat_add, UInt64.toNat_mul, r0, r4]; simp only [UInt64.reduceToNat]; omega
+  have s12 : ((read4 b i * 10000 + read4 b (i + 4)) * 10000 + read4 b (i + 8)).toNat =
+      decRange b i 12 := by
+    rw [UInt64.toNat_add, UInt64.toNat_mul, s8, r8]; simp only [UInt64.reduceToNat]; omega
+  have s16 : (((read4 b i * 10000 + read4 b (i + 4)) * 10000 + read4 b (i + 8)) * 10000 +
+      read4 b (i + 12)).toNat = decRange b i 16 := by
+    rw [UInt64.toNat_add, UInt64.toNat_mul, s12, r12]; simp only [UInt64.reduceToNat]; omega
+  rw [readDigits_spec b 3 _ _ (AllDigits.sub hd 16 3 (by omega)) (by rw [s16]; simp; omega), s16]
+  simp; omega
+
+/-- The two digits of `hi * 10^19 + lo`. -/
+public theorem toNat_c0_c1 (hi lo : UInt64) (hh : hi.toNat < 10 ^ 19) :
+    (hi * ten19 + lo).toNat +
+        (UInt64.mulHi hi ten19 + (if hi * ten19 + lo < lo then 1 else 0)).toNat * 2 ^ 64 =
+      hi.toNat * 10 ^ 19 + lo.toNat := by
+  have hp := UInt64.toNat_mulHi_mul_add hi ten19
+  rw [ten19_toNat] at hp
+  have hm : (UInt64.mulHi hi ten19).toNat < 2 ^ 63 := by
+    rw [UInt64.toNat_mulHi, ten19_toNat, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos 64)]
+    have h1 : hi.toNat * 10 ^ 19 < 10 ^ 19 * 10 ^ 19 := Nat.mul_lt_mul_of_pos_right hh (by decide)
+    have h2 : (10 : Nat) ^ 19 * 10 ^ 19 < 2 ^ 63 * 2 ^ 64 := by decide +kernel
+    exact Nat.lt_trans h1 h2
+  have hl := lo.toNat_lt
+  have hml := (hi * ten19).toNat_lt
+  rw [UInt64.toNat_add (UInt64.mulHi hi ten19), toNat_ite_01', UInt64.toNat_add]
+  by_cases hc : hi * ten19 + lo < lo
+  · rw [ite_eq_left hc]
+    rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add] at hc
+    have : (2 : Nat) ^ 63 < 2 ^ 64 := by decide +kernel
+    rw [Nat.mod_eq_of_lt (a := (UInt64.mulHi hi ten19).toNat + 1) (by omega)]
+    omega
+  · rw [ite_eq_right hc]
+    rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add] at hc
+    have : (2 : Nat) ^ 63 < 2 ^ 64 := by decide +kernel
+    rw [Nat.add_zero, Nat.mod_eq_of_lt (a := (UInt64.mulHi hi ten19).toNat) (by omega)]
+    omega
+
+public theorem ten38_toNat : ten38Lo.toNat + ten38Hi.toNat * 2 ^ 64 = 10 ^ 38 := by decide +kernel
+
+public theorem mulAdd38Loop_spec (A : BigNat) (K₀ : Nat) (a : BigNat) (len : USize) (hlen) (i : USize)
+    (hi) (c0 c1 : UInt64)
+    (hfr : ∀ j, i.toNat ≤ j → j < len.toNat → a.digit j = A.digit j)
+    (hinv : a.valUpTo i.toNat + (c0.toNat + c1.toNat * 2 ^ 64) * 2 ^ (64 * i.toNat) =
+      A.valUpTo i.toNat * 10 ^ 38 + K₀) :
+    (mulAdd38Loop a len hlen i hi c0 c1).valUpTo (len.toNat + 2) = A.valUpTo len.toNat * 10 ^ 38 + K₀ ∧
+      ∀ j, len.toNat + 2 ≤ j → (mulAdd38Loop a len hlen i hi c0 c1).digit j = a.digit j := by
+  fun_induction mulAdd38Loop a len hlen i hi c0 c1 with
+  | case1 a hlen i hi c0 c1 h hi' x t u ih =>
+    have hx : x.toNat = A.digit i.toNat := by
+      simp only [x]; rw [BigNat.get_toNat]; exact hfr _ (Nat.le_refl _) hi'
+    have hsucc := toNat_succ_of_lt h
+    obtain ⟨t1, t2⟩ := toNat_mulAdd x ten38Lo c0 0
+    obtain ⟨u1, u2⟩ := toNat_mulAdd x ten38Hi c1 t.2
+    obtain ⟨r1, r2⟩ := ih (fun j h1 h2 => by
+        rw [BigNat.digit_set, ite_eq_right (by omega)]; exact hfr j (by omega) h2) (by
+      rw [hsucc, BigNat.valUpTo_set_succ, show A.valUpTo (i.toNat + 1) =
+        A.valUpTo i.toNat + A.digit i.toNat * 2 ^ (64 * i.toNat) from rfl,
+        show 64 * (i.toNat + 1) = 64 * i.toNat + 64 by omega, Nat.pow_add]
+      have hT := ten38_toNat
+      have hd1 := Nat.div_add_mod (x.toNat * ten38Lo.toNat + c0.toNat + (0 : UInt64).toNat) (2 ^ 64)
+      have hd2 := Nat.div_add_mod (x.toNat * ten38Hi.toNat + c1.toNat + t.2.toNat) (2 ^ 64)
+      rw [← t1, ← t2] at hd1
+      rw [← u1, ← u2] at hd2
+      rw [hx] at hd1 hd2
+      simp only [UInt64.toNat_zero, Nat.add_zero] at hd1
+      generalize (2 : Nat) ^ (64 * i.toNat) = X at *
+      generalize (2 : Nat) ^ 64 = W at *
+      generalize (10 : Nat) ^ 38 = T at *
+      grind)
+    refine ⟨r1, fun j hj => ?_⟩
+    rw [r2 j hj, BigNat.digit_set, ite_eq_right (by omega)]
+  | case2 a hlen i hi c0 c1 h =>
+    have hle := not_lt_toNat h
+    have hil : i.toNat = len.toNat := by omega
+    have h1 : (len + 1).toNat = len.toNat + 1 :=
+      toNat_succ_of_lt_size (by have := a.n_lt_size; omega)
+    refine ⟨?_, fun j hj => ?_⟩
+    · rw [show len.toNat + 2 = (len + 1).toNat + 1 by omega, BigNat.valUpTo_set_succ, h1,
+        BigNat.valUpTo_set_succ, show 64 * (len.toNat + 1) = 64 * len.toNat + 64 by omega, Nat.pow_add]
+      rw [hil] at hinv
+      rw [← hinv]
+      generalize (2 : Nat) ^ (64 * len.toNat) = X
+      grind
+    · rw [BigNat.digit_set, ite_eq_right (by omega), BigNat.digit_set, ite_eq_right (by omega)]
+
+public theorem valUpTo_add_of_zero (a : BigNat) (k : Nat) (h : ∀ j, k ≤ j → a.digit j = 0) (d : Nat) :
+    a.valUpTo (k + d) = a.valUpTo k := by
+  induction d with
+  | zero => rfl
+  | succ d ih =>
+    rw [← Nat.add_assoc, BigNat.valUpTo, ih, h _ (by omega)]
     simp
 
-set_option experimental.vcgen true
+public theorem val_eq_valUpTo_of_zero (a : BigNat) (k : Nat) (h : ∀ j, k ≤ j → a.digit j = 0) :
+    a.val = a.valUpTo k := by
+  by_cases hk : a.n ≤ k
+  · exact (BigNat.valUpTo_of_n_le a k hk).symm
+  · rw [BigNat.val, show a.n = k + (a.n - k) by omega, valUpTo_add_of_zero a k h]
 
-open Std.WP in
-public theorem chunksLoop_spec (a : BigNat) (acc : Array UInt32) (ha : a.IsNorm) :
-    (chunksLoop a acc).toList = acc.toList ++ chunkList a.val := by
-  unfold chunksLoop
-  apply Id.of_triple (P := fun s : Array UInt32 => s.toList = acc.toList ++ chunkList a.val)
-  vcgen invariants
-  | inv1 => WhileInvariant.mk fun exit (s : BigNat × Array UInt32) =>
-      s.1.IsNorm ∧ s.2.toList ++ chunkList s.1.val = acc.toList ++ chunkList a.val ∧
-        (exit = true → s.1.val = 0)
-  | inv2 => .ofMeasure fun (s : BigNat × Array UInt32) => s.1.val
-  with finish [chunkList_step, usize_bne_zero_iff, chunkList]
+public theorem decRange_38 (b : ByteArray) (i : Nat) (hd : AllDigits b i 38) :
+    (read19 b i * ten19 + read19 b (i + 19)).toNat +
+        (UInt64.mulHi (read19 b i) ten19 +
+          (if read19 b i * ten19 + read19 b (i + 19) < read19 b (i + 19) then 1 else 0)).toNat * 2 ^ 64 =
+      decRange b i 38 := by
+  have r1 := read19_spec b i (fun j hj => hd j (by omega))
+  have r2 := read19_spec b (i + 19) (AllDigits.sub hd 19 19 (by omega))
+  have l1 := decRange_lt b i 19
+  rw [toNat_c0_c1 _ _ (by rw [r1]; exact l1), r1, r2,
+    show 38 = 19 + 19 from rfl, decRange_add b i 19 19 (AllDigits.sub hd 19 19 (by omega))]
+
+public theorem parseSteps_spec (b : ByteArray) (m : Nat) :
+    ∀ (i : Nat) (a : BigNat) (len : USize) (h), AllDigits b i (38 * m) →
+      (∀ j, len.toNat ≤ j → a.digit j = 0) →
+      (parseSteps b m i a len h).val = a.val * 10 ^ (38 * m) + decRange b i (38 * m) := by
+  induction m with
+  | zero => intro i a len h _ _; simp [parseSteps, decRange]
+  | succ m ih =>
+    intro i a len h hd hz
+    have h2 : (len + 2).toNat = len.toNat + 2 :=
+      toNat_add_of_lt_size (by rw [two_usize_toNat]; have := a.n_lt_size; omega) |>.trans
+        (by rw [two_usize_toNat])
+    have hd38 := decRange_38 b i (fun j hj => hd j (by omega))
+    obtain ⟨r1, r2⟩ := mulAdd38Loop_spec a (decRange b i 38) a len (by omega) 0 (by simp) _ _
+      (fun _ _ _ => rfl) (by simp only [USize.toNat_zero, Nat.mul_zero, Nat.pow_zero, Nat.mul_one,
+        BigNat.valUpTo, Nat.zero_mul, Nat.zero_add]; exact hd38)
+    simp only [parseSteps]
+    rw [ih (i + 38) _ (len + 2) _ (AllDigits.sub hd 38 (38 * m) (by omega)) (fun j hj => by
+      rw [h2] at hj; rw [r2 j hj]; exact hz j (by omega))]
+    rw [val_eq_valUpTo_of_zero _ (len + 2).toNat (fun j hj => by
+      rw [h2] at hj; rw [r2 j hj]; exact hz j (by omega)), h2, r1,
+      ← val_eq_valUpTo_of_zero a len.toNat hz,
+      show 38 * (m + 1) = 38 + 38 * m by omega,
+      decRange_add b i 38 (38 * m) (AllDigits.sub hd 38 (38 * m) (by omega)), Nat.pow_add]
+    generalize (10 : Nat) ^ 38 = T
+    generalize (10 : Nat) ^ (38 * m) = M
+    grind
+
+public theorem readHead_spec (b : ByteArray) (lo f : Nat) (hf : f < 38) (hd : AllDigits b lo f) :
+    (readDigits b lo (f - 19) 0 * ten19 + readDigits b (lo + (f - 19)) (f - (f - 19)) 0).toNat +
+        ((readDigits b lo (f - 19) 0).mulHi ten19 +
+          (if readDigits b lo (f - 19) 0 * ten19 + readDigits b (lo + (f - 19)) (f - (f - 19)) 0 <
+            readDigits b (lo + (f - 19)) (f - (f - 19)) 0 then 1 else 0)).toNat * 2 ^ 64 =
+      decRange b lo f := by
+  have hhi := readDigits_spec b (f - 19) lo 0 (fun j hj => hd j (by omega)) (by
+    have := decRange_lt b lo (f - 19)
+    have : (10 : Nat) ^ (f - 19) ≤ 10 ^ 18 := Nat.pow_le_pow_right (by decide) (by omega)
+    have : (10 : Nat) ^ 18 < 2 ^ 64 := by decide +kernel
+    simp; omega)
+  have hlw := readDigits_spec b (f - (f - 19)) (lo + (f - 19)) 0
+    (AllDigits.sub hd (f - 19) (f - (f - 19)) (by omega)) (by
+    have := decRange_lt b (lo + (f - 19)) (f - (f - 19))
+    have : (10 : Nat) ^ (f - (f - 19)) ≤ 10 ^ 19 := Nat.pow_le_pow_right (by decide) (by omega)
+    have : (10 : Nat) ^ 19 < 2 ^ 64 := by decide +kernel
+    simp; omega)
+  simp only [UInt64.toNat_zero, Nat.zero_mul, Nat.zero_add] at hhi hlw
+  have hhi19 : (readDigits b lo (f - 19) 0).toNat < 10 ^ 19 := by
+    rw [hhi]
+    exact Nat.lt_of_lt_of_le (decRange_lt b lo (f - 19)) (Nat.pow_le_pow_right (by decide) (by omega))
+  rw [toNat_c0_c1 _ _ hhi19, hhi, hlw]
+  have e := decRange_add b lo (f - 19) (f - (f - 19)) (AllDigits.sub hd (f - 19) (f - (f - 19)) (by omega))
+  rw [show f - 19 + (f - (f - 19)) = f by omega] at e
+  rw [e]
+  by_cases h19 : 19 ≤ f
+  · rw [show f - (f - 19) = 19 by omega]
+  · rw [show f - 19 = 0 by omega]; simp [decRange]
+
+public theorem ofDigitsFast_main (b : ByteArray) (lo len : Nat) (hd : AllDigits b lo len)
+    (z : BigNat) (hzd : ∀ j, 2 ≤ j → z.digit j = 0)
+    (hz2 : z.valUpTo 2 = decRange b lo (len % 38)) (h) :
+    (parseSteps b (len / 38) (lo + len % 38) z 2 h).val = decRange b lo len := by
+  have hlf : len = len % 38 + 38 * (len / 38) := by omega
+  rw [parseSteps_spec b (len / 38) _ z 2 h (AllDigits.sub hd (len % 38) (38 * (len / 38)) (by omega))
+    (by rw [two_usize_toNat]; exact hzd), val_eq_valUpTo_of_zero z 2 hzd, hz2]
+  conv => rhs; rw [hlf]
+  rw [decRange_add b lo (len % 38) (38 * (len / 38))
+    (AllDigits.sub hd (len % 38) (38 * (len / 38)) (by omega))]
+
+public theorem ofDigitsFast_spec (b : ByteArray) (lo len : Nat) (hlen : lo + len ≤ b.size)
+    (hd : AllDigits b lo len) (hok : (ofDigitsFast b lo len).ok) :
+    (ofDigitsFast b lo len).get.val = decRange b lo len ∧ (ofDigitsFast b lo len).get.IsNorm := by
+  revert hok
+  unfold ofDigitsFast
+  dsimp only
+  split
+  · next h =>
+    intro _
+    simp only [Res.pure_get]
+    refine ⟨?_, BigNat.isNorm_normalize _⟩
+    rw [BigNat.val_normalize]
+    have hc := readHead_spec b lo (len % 38) (Nat.mod_lt _ (by decide))
+      (fun j hj => hd j (by have := Nat.mod_le len 38; omega))
+    apply ofDigitsFast_main b lo len hd
+    · intro j hj
+      rw [BigNat.digit_set, ite_eq_right (by simp; omega), BigNat.digit_set,
+        ite_eq_right (by simp; omega), BigNat.digit_zeros]
+    · rw [← hc]
+      simp only [BigNat.valUpTo, BigNat.digit_set, BigNat.digit_zeros]
+      simp
+  · intro hok
+    exact ofDigits_spec b lo len hlen hok
+
+public theorem ofDigitsFast_ok (b : ByteArray) (lo len : Nat)
+    (hfit : (len + 2) * 8 ≤ maxBytes) : (ofDigitsFast b lo len).ok := by
+  unfold ofDigitsFast
+  dsimp only
+  rw [dite_eq_left (by omega)]
+  trivial
+
+
+/-! ## Correctness of printing -/
 
 /-- The last `k` decimal digits of `r`, zero-padded. -/
 @[expose] public def padDigits : Nat → Nat → List Char
@@ -360,175 +566,6 @@ public theorem padDigits_eq (k : Nat) (hk : 0 < k) (r : Nat) (hr : r < 10 ^ k) :
         show r % 10 = r by omega]
       simp
 
-public theorem toList_toString_uint32 (c : UInt32) : (toString c).toList = Nat.toDigits 10 c.toNat := by
-  show (toString c.toNat).toList = _
-  rw [Nat.toString_eq_repr, Nat.toList_repr]
-
-public theorem toList_pushn (s : String) (c : Char) (n : Nat) :
-    (s.pushn c n).toList = s.toList ++ List.replicate n c := by
-  rw [String.pushn_eq_iterate_push]
-  induction n with
-  | zero => simp [Nat.iterate]
-  | succ n ih =>
-    rw [Nat.iterate, String.toList_push, ih, List.replicate_succ', List.append_assoc]
-
-/-- The digits of the chunks, most significant chunk first, padding all but the top one. -/
-@[expose] public def renderChunks : List UInt32 → List Char
-  | [] => []
-  | [c] => Nat.toDigits 10 c.toNat
-  | c :: rest => renderChunks rest ++ padDigits 9 c.toNat
-
-public theorem renderChunks_chunkList (n : Nat) (hn : 0 < n) :
-    renderChunks (chunkList n) = Nat.toDigits 10 n := by
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-    rw [chunkList.eq_def, dite_eq_right (by omega)]
-    have hr : ((n % 1000000000).toUInt32).toNat = n % 1000000000 := by
-      exact toNat_natToUInt32 _ (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide))
-    by_cases hq : n / 1000000000 = 0
-    · rw [hq, chunkList.eq_def, dite_eq_left rfl, renderChunks, hr, Nat.mod_eq_of_lt (by omega)]
-    · have hq' : 0 < n / 1000000000 := Nat.pos_of_ne_zero hq
-      have hne : chunkList (n / 1000000000) ≠ [] := by
-        rw [chunkList.eq_def, dite_eq_right hq]; simp
-      obtain ⟨c, rest, hcr⟩ : ∃ c rest, chunkList (n / 1000000000) = c :: rest :=
-        match h : chunkList (n / 1000000000), hne with
-        | c :: rest, _ => ⟨c, rest, rfl⟩
-      rw [hcr, renderChunks.eq_3 _ _ (by simp), ← hcr, ih _ (Nat.div_lt_self (by omega) (by decide)) hq', hr]
-      conv => rhs; rw [← Nat.div_add_mod n 1000000000]
-      rw [Nat.mul_comm, show (1000000000 : Nat) = 10 ^ 9 from rfl,
-        toDigits_mul_add _ hq' 9 _ (Nat.mod_lt _ (by decide))]
-
-public theorem foldr_render (L : List UInt32) (hL : L ≠ []) :
-    List.foldr (fun c s => s ++ padDigits 9 c.toNat) (Nat.toDigits 10 (L.getLast hL).toNat)
-      L.dropLast = renderChunks L := by
-  induction L with
-  | nil => contradiction
-  | cons c rest ih =>
-    rcases rest with _ | ⟨d, rest⟩
-    · simp [renderChunks]
-    · rw [List.dropLast_cons_cons, List.foldr_cons, List.getLast_cons (by simp),
-        ih (by simp)]
-      exact (renderChunks.eq_3 c (d :: rest) (by simp)).symm
-
-public theorem padDigits_chunk (c : UInt32) (hc : c.toNat < 10 ^ 9) :
-    ("".pushn '0' (9 - (toString c).length) ++ toString c).toList = padDigits 9 c.toNat := by
-  rw [String.toList_append, toList_pushn, ← String.length_toList, toList_toString_uint32,
-    padDigits_eq 9 (by decide) _ hc]
-  simp
-
-public theorem chunkList_lt (n : Nat) : ∀ c ∈ chunkList n, c.toNat < 10 ^ 9 := by
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-    intro c hc
-    rw [chunkList.eq_def] at hc
-    split at hc
-    · simp at hc
-    · rcases List.mem_cons.mp hc with h | h
-      · subst h
-        rw [toNat_natToUInt32 _ (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide))]
-        exact Nat.mod_lt _ (by decide)
-      · exact ih _ (Nat.div_lt_self (by omega) (by decide)) c h
-
-public theorem foldr_string (L : List UInt32) (hL : ∀ c ∈ L, c.toNat < 10 ^ 9) (top : UInt32) :
-    (List.foldr (fun c s => s ++ "".pushn '0' (9 - (toString c).length) ++ toString c)
-      (toString top) L).toList =
-    List.foldr (fun c s => s ++ padDigits 9 c.toNat) (Nat.toDigits 10 top.toNat) L := by
-  induction L with
-  | nil => exact toList_toString_uint32 top
-  | cons c rest ih =>
-    rw [List.foldr_cons, List.foldr_cons, String.append_assoc, String.toList_append,
-      padDigits_chunk c (hL c (by simp)), ih (fun d hd => hL d (by simp [hd]))]
-
-/-- `renderDecimal` renders the chunks of `v` as the decimal representation of `v`. -/
-public theorem renderDecimal_spec (arr : Array UInt32) (v : Nat) (hc : arr.toList = chunkList v) :
-    (renderDecimal arr).toList = Nat.toDigits 10 v := by
-  unfold renderDecimal
-  split
-  · next h =>
-    have : chunkList v = [] := by rw [← hc]; simpa using h
-    have h0 : v = 0 := by
-      rw [chunkList.eq_def] at this; split at this
-      · assumption
-      · simp at this
-    rw [h0, Nat.toDigits_zero]; rfl
-  · next h =>
-    have hne : arr.toList ≠ [] := by simpa using h
-    have hpos : 0 < v := by
-      rcases Nat.eq_zero_or_pos v with h0 | h0
-      · rw [h0, chunkList.eq_def, dite_eq_left rfl] at hc; exact absurd hc hne
-      · exact h0
-    dsimp only
-    rw [← Array.foldr_toList, Array.toList_pop, back!_eq_getLast arr hne]
-    rw [← renderChunks_chunkList _ hpos, ← hc, ← foldr_render _ hne]
-    exact foldr_string _ (fun c h => chunkList_lt v c (hc ▸ List.dropLast_subset _ h)) _
-
-/-- The base-`10^9` digits of `n`, least significant first, padded with zeros to `len` digits. -/
-@[expose] public def chunkListPad (n len : Nat) : List UInt32 :=
-  chunkList n ++ List.replicate (len - (chunkList n).length) 0
-
-public theorem chunkListPad_zero (n : Nat) : chunkListPad n 0 = chunkList n := by
-  simp [chunkListPad]
-
-public theorem chunkList_pos (n : Nat) (hn : n ≠ 0) :
-    chunkList n = (n % 1000000000).toUInt32 :: chunkList (n / 1000000000) := by
-  rw [chunkList.eq_def, dite_eq_right hn]
-
-public theorem chunkListPad_succ (n m : Nat) :
-    chunkListPad n (m + 1) = (n % 1000000000).toUInt32 :: chunkListPad (n / 1000000000) m := by
-  by_cases hn : n = 0
-  · subst hn
-    simp [chunkListPad, chunkList.eq_def, List.replicate_succ]
-  · simp only [chunkListPad, chunkList_pos n hn, List.length_cons, List.cons_append]
-    rw [Nat.add_sub_add_right]
-
-public theorem length_chunkList_le (m r : Nat) (hr : r < 10 ^ (9 * m)) :
-    (chunkList r).length ≤ m := by
-  induction m generalizing r with
-  | zero => simp at hr; subst hr; simp [chunkList.eq_def]
-  | succ m ih =>
-    by_cases hn : r = 0
-    · subst hn; simp [chunkList.eq_def]
-    · rw [chunkList_pos r hn, List.length_cons]
-      have := ih (r / 1000000000) (by
-        rw [Nat.div_lt_iff_lt_mul (by decide)]
-        rw [show 9 * (m + 1) = 9 * m + 9 by omega, Nat.pow_add] at hr
-        exact hr)
-      omega
-
-public theorem length_chunkListPad (m r : Nat) (hr : r < 10 ^ (9 * m)) :
-    (chunkListPad r m).length = m := by
-  have := length_chunkList_le m r hr
-  simp only [chunkListPad, List.length_append, List.length_replicate]
-  omega
-
-public theorem chunkList_split (q : Nat) (hq : 0 < q) (m r : Nat) (hr : r < 10 ^ (9 * m)) :
-    chunkList (q * 10 ^ (9 * m) + r) = chunkListPad r m ++ chunkList q := by
-  induction m generalizing r with
-  | zero => simp at hr; subst hr; simp [chunkListPad, chunkList.eq_def (n := 0)]
-  | succ m ih =>
-    have he : 10 ^ (9 * (m + 1)) = 10 ^ (9 * m) * 1000000000 := by
-      rw [show 9 * (m + 1) = 9 * m + 9 by omega, Nat.pow_add]
-    have hp : 0 < 10 ^ (9 * m) := Nat.pow_pos (by decide)
-    have hpos : q * 10 ^ (9 * (m + 1)) + r ≠ 0 := by
-      have : 0 < q * 10 ^ (9 * (m + 1)) := Nat.mul_pos hq (Nat.pow_pos (by decide))
-      omega
-    have hmod : (q * 10 ^ (9 * (m + 1)) + r) % 1000000000 = r % 1000000000 := by
-      rw [he, ← Nat.mul_assoc, Nat.add_comm, Nat.add_mul_mod_self_right]
-    have hdiv : (q * 10 ^ (9 * (m + 1)) + r) / 1000000000 = q * 10 ^ (9 * m) + r / 1000000000 := by
-      rw [he, ← Nat.mul_assoc, Nat.add_comm, Nat.add_mul_div_right _ _ (by decide), Nat.add_comm]
-    rw [chunkList_pos _ hpos, hmod, hdiv, chunkListPad_succ,
-      ih (r / 1000000000) (by rw [Nat.div_lt_iff_lt_mul (by decide), ← he]; exact hr)]
-    rfl
-
-public theorem chunkListPad_split (q : Nat) (hq : 0 < q) (m r len : Nat) (hr : r < 10 ^ (9 * m)) :
-    chunkListPad (q * 10 ^ (9 * m) + r) len = chunkListPad r m ++ chunkListPad q (len - m) := by
-  have e : chunkListPad (q * 10 ^ (9 * m) + r) len = chunkList (q * 10 ^ (9 * m) + r) ++
-      List.replicate (len - (chunkList (q * 10 ^ (9 * m) + r)).length) 0 := rfl
-  have e2 : chunkListPad q (len - m) =
-      chunkList q ++ List.replicate (len - m - (chunkList q).length) 0 := rfl
-  rw [e, e2, chunkList_split q hq m r hr, List.length_append, length_chunkListPad m r hr,
-    List.append_assoc, Nat.sub_sub]
-
 public theorem usize_eq_zero_iff (a : BigNat) (ha : a.IsNorm) : a.usize = 0 ↔ a.val = 0 := by
   constructor
   · intro h0
@@ -538,23 +575,409 @@ public theorem usize_eq_zero_iff (a : BigNat) (ha : a.IsNorm) : a.usize = 0 ↔ 
     have := a.n_le_of_val_lt ha 0 (by rw [hv]; decide)
     exact USize.toNat_inj.mp (by rw [a.usize_toNat]; simp; omega)
 
-public theorem chunksPadded_spec (a : BigNat) (ha : a.IsNorm) (len : Nat) (acc : Array UInt32) :
-    (chunksPadded a len acc).toList = acc.toList ++ chunkListPad a.val len := by
-  have hc := chunksLoop_spec a acc ha
-  have hs : (chunksLoop a acc).size = acc.size + (chunkList a.val).length := by
-    rw [← Array.length_toList, hc, List.length_append, Array.length_toList]
-  unfold chunksPadded
-  simp only [Array.toList_append, hc, hs, Array.toList_replicate, chunkListPad, List.append_assoc]
-  congr 3
+/-! ## Division by `10^19` -/
+
+
+/-- The check in `div19`: `q * 10^19 + rem = r * 2^64 + x` with `rem < 10^19`. -/
+public theorem div19_check (r x q : UInt64)
+    (h : (UInt64.mulHi q ten19 + (if x < x - q * ten19 then 1 else 0) == r &&
+      decide (x - q * ten19 < ten19)) = true) :
+    q.toNat = (r.toNat * 2 ^ 64 + x.toNat) / 10 ^ 19 := by
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  obtain ⟨h1, h2⟩ := h
+  have hp := UInt64.toNat_mulHi_mul_add q ten19
+  have hq := q.toNat_lt
+  have hx := x.toNat_lt
+  have hm : (UInt64.mulHi q ten19).toNat < 10 ^ 19 := by
+    rw [UInt64.toNat_mulHi, ten19_toNat, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos 64), Nat.mul_comm]
+    exact Nat.mul_lt_mul_of_pos_left hq (by omega)
+  have hmul : (q * ten19).toNat = q.toNat * 10 ^ 19 % 2 ^ 64 := by
+    rw [UInt64.toNat_mul, ten19_toNat]
+  rw [ten19_toNat] at hp
+  have hrem : (x - q * ten19).toNat = (x.toNat + (2 ^ 64 - (q * ten19).toNat)) % 2 ^ 64 := by
+    rw [UInt64.toNat_sub]; omega
+  have hr2 : (x - q * ten19).toNat < 10 ^ 19 := by
+    rw [UInt64.lt_iff_toNat_lt, ten19_toNat] at h2; exact h2
+  rw [← h1, UInt64.toNat_add, toNat_ite_01']
+  have hml := (q * ten19).toNat_lt
+  by_cases hc : x < x - q * ten19
+  · rw [ite_eq_left hc]
+    rw [UInt64.lt_iff_toNat_lt] at hc
+    have hb : (x - q * ten19).toNat = x.toNat + 2 ^ 64 - (q * ten19).toNat := by omega
+    rw [Nat.mod_eq_of_lt (by omega)]
+    apply Eq.symm
+    apply Nat.div_eq_of_lt_le <;> omega
+  · rw [ite_eq_right hc]
+    rw [UInt64.lt_iff_toNat_lt] at hc
+    have hb : (x - q * ten19).toNat = x.toNat - (q * ten19).toNat := by omega
+    rw [Nat.mod_eq_of_lt (by omega)]
+    apply Eq.symm
+    apply Nat.div_eq_of_lt_le <;> omega
+
+public theorem div19_spec (r x : UInt64) (hr : r.toNat < 10 ^ 19) :
+    (div19 r x).toNat = (r.toNat * 2 ^ 64 + x.toNat) / 10 ^ 19 := by
+  unfold div19
+  dsimp only
+  generalize div19Est r x = q
+  by_cases h : (UInt64.mulHi q ten19 + (if x < x - q * ten19 then 1 else 0) == r &&
+      decide (x - q * ten19 < ten19)) = true
+  · rw [ite_eq_left h]; exact div19_check r x q h
+  · rw [ite_eq_right h, UInt64.toNat_divWide (by rw [ten19_toNat]; exact hr), ten19_toNat]
+
+/-- The remainder that `div19Loop` carries. -/
+public theorem div19_rem (r x : UInt64) (hr : r.toNat < 10 ^ 19) :
+    (x - div19 r x * ten19).toNat = (r.toNat * 2 ^ 64 + x.toNat) % 10 ^ 19 := by
+  have hq := div19_spec r x hr
+  have hdm := Nat.div_add_mod (r.toNat * 2 ^ 64 + x.toNat) (10 ^ 19)
+  have hml := Nat.mod_lt (r.toNat * 2 ^ 64 + x.toNat) (show 0 < 10 ^ 19 by decide)
+  have hx := x.toNat_lt
+  generalize hQ : (r.toNat * 2 ^ 64 + x.toNat) / 10 ^ 19 = Q at hq hdm
+  generalize hR : (r.toNat * 2 ^ 64 + x.toNat) % 10 ^ 19 = R at hml hdm ⊢
+  rw [UInt64.toNat_sub, UInt64.toNat_mul, hq, ten19_toNat]
+  have hP : Q * 10 ^ 19 + R = r.toNat * 2 ^ 64 + x.toNat := by rw [Nat.mul_comm]; exact hdm
+  obtain ⟨P, hPd⟩ : ∃ P, Q * 10 ^ 19 = P := ⟨_, rfl⟩
+  rw [hPd] at hP ⊢
+  have e64 : (2 : Nat) ^ 64 = 18446744073709551616 := rfl
+  have e19 : (10 : Nat) ^ 19 = 10000000000000000000 := rfl
+  rw [e64] at hP hx ⊢; rw [e19] at hml
   omega
 
-/-- Each entry `pows[j]` is the normalized number `10^(9 * 2^j)`. -/
-@[expose] public def PowsInv (pows : Array BigNat) : Prop :=
-  ∀ j (h : j < pows.size), pows[j].val = 10 ^ (9 * 2 ^ j) ∧ pows[j].IsNorm
+/--
+`div19Loop` divides `a[0, j)`, below the remainder `r`, by `10^19`: the quotient digits replace
+`a[0, j)`, digits from `j` to `j0` (the quotient digits so far) and others except `sc` stay.
+-/
+public theorem div19Loop_spec (a : BigNat) (sc : USize) (hsc) (j : USize) (hj) (r : UInt64)
+    (hr : r.toNat < 10 ^ 19) (j0 : Nat) (hj0 : j.toNat ≤ j0) (hj0' : j0 ≤ sc.toNat) :
+    (div19Loop a sc hsc j hj r).valUpTo j0 + a.valUpTo j.toNat =
+        (a.valUpTo j.toNat + 2 ^ (64 * j.toNat) * r.toNat) / 10 ^ 19 + a.valUpTo j0 ∧
+      (div19Loop a sc hsc j hj r).digit sc.toNat =
+        (a.valUpTo j.toNat + 2 ^ (64 * j.toNat) * r.toNat) % 10 ^ 19 ∧
+      ∀ p, j0 ≤ p → p ≠ sc.toNat → (div19Loop a sc hsc j hj r).digit p = a.digit p := by
+  fun_induction div19Loop a sc hsc j hj r with
+  | case1 a hsc j hj r h hp x q ih =>
+    have hx : x.toNat = a.digit (j.toNat - 1) := by simp only [x, BigNat.get_toNat, hp]
+    have hq : q.toNat = (r.toNat * 2 ^ 64 + x.toNat) / 10 ^ 19 := div19_spec r x hr
+    have hrm := div19_rem r x hr
+    have hrl : (x - q * ten19).toNat < 10 ^ 19 := by rw [hrm]; exact Nat.mod_lt _ (by decide)
+    obtain ⟨i1, i2, i3⟩ := ih hrl (by rw [hp]; omega)
+    rw [hp] at i1 i2
+    -- the set digit
+    have hset := BigNat.valUpTo_set' a (j - 1) (by omega) q j0 (j.toNat - 1) hp (by omega)
+    have hlow : (a.set (j - 1) (by omega) q).valUpTo (j.toNat - 1) = a.valUpTo (j.toNat - 1) :=
+      BigNat.valUpTo_set_of_le _ _ _ _ _ (by omega)
+    rw [hlow] at i1 i2
+    have hvj : a.valUpTo j.toNat = a.valUpTo (j.toNat - 1) + a.digit (j.toNat - 1) * 2 ^ (64 * (j.toNat - 1)) := by
+      conv => lhs; rw [show j.toNat = (j.toNat - 1) + 1 by omega]
+      rfl
+    have hX : 2 ^ (64 * j.toNat) = 2 ^ (64 * (j.toNat - 1)) * 2 ^ 64 := by
+      rw [← Nat.pow_add]; congr 1; omega
+    have hLt := a.valUpTo_lt (j.toNat - 1)
+    rw [← hx] at hvj hset
+    rw [hrm] at i1 i2
+    -- `N = L + X * (r * 2^64 + x)` and `r * 2^64 + x = q * D + r'`
+    have hdm := Nat.div_add_mod (r.toNat * 2 ^ 64 + x.toNat) (10 ^ 19)
+    have hml := Nat.mod_lt (r.toNat * 2 ^ 64 + x.toNat) (show 0 < 10 ^ 19 by decide)
+    rw [← hq] at hdm
+    generalize (r.toNat * 2 ^ 64 + x.toNat) % 10 ^ 19 = R at hdm hml i1 i2
+    generalize a.valUpTo (j.toNat - 1) = L at *
+    generalize (2 : Nat) ^ (64 * (j.toNat - 1)) = X at *
+    rw [hvj, hX]
+    have key : L + x.toNat * X + X * 2 ^ 64 * r.toNat = (L + X * R) + 10 ^ 19 * (q.toNat * X) := by
+      have := congrArg (X * ·) hdm
+      grind
+    rw [key, Nat.add_mul_div_left _ _ (by decide), Nat.add_mul_mod_self_left]
+    refine ⟨by omega, i2, fun p hpj hne => ?_⟩
+    rw [i3 p hpj hne, BigNat.digit_set, ite_eq_right (by rw [hp]; omega)]
+  | case2 a hsc j hj r h =>
+    have h0 : j.toNat = 0 := by omega
+    rw [h0]
+    simp only [BigNat.valUpTo, Nat.mul_zero, Nat.pow_zero, Nat.one_mul, Nat.zero_add]
+    refine ⟨?_, ?_, ?_⟩
+    · rw [BigNat.valUpTo_set_of_le _ _ _ _ _ hj0', Nat.div_eq_of_lt hr]; omega
+    · rw [BigNat.digit_set, ite_eq_left rfl, Nat.mod_eq_of_lt hr]
+    · intro p _ hp; rw [BigNat.digit_set, ite_eq_right hp]
+
+/-! ## Digits in the buffer -/
+
+/-- The decimal digit byte of `v` at place `m`. -/
+@[expose] public def placeByte (v m : Nat) : UInt8 := (48 + v / 10 ^ m % 10).toUInt8
+
+/-- The bytes `s[lo, hi)` are the last `hi - lo` decimal digits of `v`. -/
+@[expose] public def DigitsAt {L : Nat} (s : DecBuf L) (lo hi v : Nat) : Prop :=
+  ∀ i, lo ≤ i → i < hi → s.bytes[i]! = placeByte v (hi - 1 - i)
+
+public theorem getElem!_write {L : Nat} (s : DecBuf L) (i : USize) (h) (d : UInt64) (j : Nat) :
+    (s.write i h d).bytes[j]! = if j = i.toNat then digitByte d else s.bytes[j]! := by
+  by_cases hj : j < L
+  · have hj1 : j < (s.write i h d).bytes.size := by rw [(s.write i h d).size_eq]; exact hj
+    have hj2 : j < s.bytes.size := by rw [s.size_eq]; exact hj
+    rw [getElem!_pos (s.write i h d).bytes j hj1, getElem!_pos s.bytes j hj2]
+    have e := getElem_uset' s.bytes i (digitByte d) (by rw [s.size_eq]; exact h) j
+      (by rw [size_uset', s.size_eq]; exact hj)
+    refine (e.trans ?_ : _)
+    by_cases e' : j = i.toNat
+    · rw [ite_eq_left e'.symm, ite_eq_left e']
+    · rw [ite_eq_right (Ne.symm e'), ite_eq_right e']
+  · have hj1 : ¬ j < (s.write i h d).bytes.size := by rw [(s.write i h d).size_eq]; exact hj
+    have hj2 : ¬ j < s.bytes.size := by rw [s.size_eq]; exact hj
+    rw [getElem!_neg (s.write i h d).bytes j hj1, getElem!_neg s.bytes j hj2, ite_eq_right (by omega)]
+
+public theorem digitByte_eq (d : UInt64) : digitByte d = placeByte d.toNat 0 := by
+  apply UInt8.toNat_inj.mp
+  rw [digitByte_toNat, placeByte, Nat.pow_zero, Nat.div_one, UInt8.toNat_ofNat']
+  have := Nat.mod_lt d.toNat (show 0 < 10 by decide)
+  omega
+
+public theorem placeByte_div10 (d m : Nat) : placeByte (d / 10) m = placeByte d (m + 1) := by
+  simp only [placeByte, Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.mul_comm]
+
+/-- `writeDigits` writes the last `k` digits of `d` at `[pos - k, pos)` and nothing else. -/
+public theorem getElem!_writeDigits {L : Nat} (s : DecBuf L) (pos : USize) (hpos) (k : Nat) (hk)
+    (d : UInt64) (j : Nat) :
+    (writeDigits s pos hpos k hk d).bytes[j]! =
+      if pos.toNat - k ≤ j ∧ j < pos.toNat then placeByte d.toNat (pos.toNat - 1 - j)
+      else s.bytes[j]! := by
+  induction k generalizing s pos d with
+  | zero => simp only [writeDigits]; rw [ite_eq_right (by omega)]
+  | succ k ih =>
+    simp only [writeDigits]
+    have h1 : (pos - 1).toNat = pos.toNat - 1 := toNat_pred (by omega)
+    rw [ih, getElem!_write, h1, digitByte_eq, UInt64.toNat_div]
+    simp only [show (10 : UInt64).toNat = 10 from rfl, placeByte_div10]
+    by_cases e1 : pos.toNat - 1 - k ≤ j ∧ j < pos.toNat - 1
+    · rw [ite_eq_left e1, ite_eq_left (by omega)]; congr 1; omega
+    · rw [ite_eq_right e1]
+      by_cases e2 : j = pos.toNat - 1
+      · rw [ite_eq_left e2, ite_eq_left (by omega)]; congr 1; omega
+      · rw [ite_eq_right e2, ite_eq_right (by omega)]
+
+public theorem DigitsAt.mono_zero {L : Nat} {s : DecBuf L} {lo hi : Nat} (h : DigitsAt s lo hi 0)
+    (lo' : Nat) (hl : lo ≤ lo') : DigitsAt s lo' hi 0 := by
+  intro i h1 h2
+  simp [h i (by omega) h2, placeByte]
+
+public theorem placeByte_zero (m : Nat) : placeByte 0 m = 48 := by simp [placeByte]
+
+/-- Splicing the digits of a high part and a low part of `K` digits. -/
+public theorem DigitsAt.concat {L : Nat} {s : DecBuf L} {lo mid hi u w : Nat}
+    (hu : DigitsAt s lo mid u) (hw : DigitsAt s mid hi w) (hmid : mid ≤ hi) (hwl : w < 10 ^ (hi - mid)) :
+    DigitsAt s lo hi (u * 10 ^ (hi - mid) + w) := by
+  intro i h1 h2
+  by_cases hi' : mid ≤ i
+  · rw [hw i hi' h2, placeByte, placeByte]
+    congr 2
+    -- place `m = hi - 1 - i < hi - mid`
+    have hm : hi - mid = (hi - 1 - i) + (hi - mid - (hi - 1 - i)) := by omega
+    rw [hm, Nat.pow_add, Nat.mul_comm (10 ^ (hi - 1 - i)), ← Nat.mul_assoc, Nat.add_comm,
+      Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide : 0 < 10)), Nat.add_mod]
+    have hk : 0 < hi - mid - (hi - 1 - i) := by omega
+    have : u * 10 ^ (hi - mid - (hi - 1 - i)) % 10 = 0 := by
+      rw [show hi - mid - (hi - 1 - i) = (hi - mid - (hi - 1 - i) - 1) + 1 by omega, Nat.pow_succ,
+        ← Nat.mul_assoc, Nat.mul_mod_left]
+    rw [this, Nat.add_zero, Nat.mod_mod]
+  · rw [hu i h1 (by omega), placeByte, placeByte]
+    congr 2
+    have hm : hi - 1 - i = (hi - mid) + (mid - 1 - i) := by omega
+    rw [hm, Nat.pow_add, ← Nat.div_div_eq_div_mul, Nat.add_comm,
+      Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide : 0 < 10)), Nat.div_eq_of_lt hwl, Nat.zero_add]
+
+public theorem writeDigits_digitsAt {L : Nat} (s : DecBuf L) (pos : USize) (hpos) (k : Nat) (hk)
+    (d : UInt64) : DigitsAt (writeDigits s pos hpos k hk d) (pos.toNat - k) pos.toNat d.toNat := by
+  intro i h1 h2
+  rw [getElem!_writeDigits, ite_eq_left ⟨h1, h2⟩]
+
+public theorem writeDigits_frame {L : Nat} (s : DecBuf L) (pos : USize) (hpos) (k : Nat) (hk)
+    (d : UInt64) (j : Nat) (hj : j < pos.toNat - k ∨ pos.toNat ≤ j) :
+    (writeDigits s pos hpos k hk d).bytes[j]! = s.bytes[j]! := by
+  rw [getElem!_writeDigits, ite_eq_right (by omega)]
+
+public theorem DigitsAt.congr {L L' : Nat} {s : DecBuf L} {s' : DecBuf L'} {lo hi v : Nat}
+    (h : DigitsAt s lo hi v) (he : ∀ j, lo ≤ j → j < hi → s'.bytes[j]! = s.bytes[j]!) :
+    DigitsAt s' lo hi v := fun i h1 h2 => (he i h1 h2).trans (h i h1 h2)
+
+public theorem get_toNat' (a : BigNat) (i : USize) (h) (k : Nat) (hk : i.toNat = k) :
+    (a.get i h).toNat = a.digit k := by
+  subst hk; exact BigNat.get_toNat a i h
+
+public theorem two_pow_le_valUpTo (a : BigNat) (k : Nat) (hk : 0 < k) (h : a.digit (k - 1) ≠ 0) :
+    2 ^ (64 * (k - 1)) ≤ a.valUpTo k := by
+  have e : a.valUpTo k = a.valUpTo (k - 1) + a.digit (k - 1) * 2 ^ (64 * (k - 1)) := by
+    conv => lhs; rw [show k = (k - 1) + 1 by omega]
+    rfl
+  rw [e]
+  have : 1 ≤ a.digit (k - 1) := by omega
+  have := Nat.mul_le_mul_right (2 ^ (64 * (k - 1))) this
+  omega
+
+public theorem valUpTo_pred_of_zero (a : BigNat) (k : Nat) (hk : 0 < k) (h : a.digit (k - 1) = 0) :
+    a.valUpTo (k - 1) = a.valUpTo k := by
+  conv => rhs; rw [show k = (k - 1) + 1 by omega]
+  simp [BigNat.valUpTo, h]
+
+/--
+`toDecimalBase` writes the value of `a[0, len)` into `s[lo, pos)`, which holds zeros, where
+`pos - lo` is a multiple of 19 and the value fits, and changes nothing else.
+-/
+public theorem toDecimalBase_spec {L : Nat} (a : BigNat) (sc : USize) (hsc) (len : USize) (hlen)
+    (s : DecBuf L) (pos : USize) (hpos) (lo : Nat) (hlo : lo ≤ pos.toNat)
+    (h19 : (pos.toNat - lo) % 19 = 0) (htop : len.toNat = 0 ∨ a.digit (len.toNat - 1) ≠ 0)
+    (hz : DigitsAt s lo pos.toNat 0) (hv : a.valUpTo len.toNat < 10 ^ (pos.toNat - lo)) :
+    DigitsAt (toDecimalBase a sc hsc len hlen s pos hpos) lo pos.toNat (a.valUpTo len.toNat) ∧
+      ∀ j, (j < lo ∨ pos.toNat ≤ j) →
+        (toDecimalBase a sc hsc len hlen s pos hpos).bytes[j]! = s.bytes[j]! := by
+  fun_induction toDecimalBase a sc hsc len hlen s pos hpos generalizing lo with
+  | case1 a hsc len hlen s pos hpos h hp a' hn len' hl h19' ih =>
+    -- the value and its quotient
+    have hpos0 : 0 < a.valUpTo len.toNat := by
+      rcases htop with h0 | h0
+      · omega
+      · have := two_pow_le_valUpTo a len.toNat h.1 h0
+        have := Nat.one_le_two_pow (n := 64 * (len.toNat - 1)); omega
+    have hlo19 : lo + 19 ≤ pos.toNat := by
+      have : 0 < pos.toNat - lo := by
+        rcases Nat.eq_zero_or_pos (pos.toNat - lo) with e | e
+        · rw [e] at hv; simp at hv; omega
+        · exact e
+      omega
+    obtain ⟨d1, d2, d3⟩ := div19Loop_spec a sc hsc len hlen 0 (by decide) len.toNat (Nat.le_refl _) hlen
+    simp only [UInt64.toNat_zero, Nat.mul_zero, Nat.add_zero] at d1 d2
+    have hq : a'.valUpTo len.toNat = a.valUpTo len.toNat / 10 ^ 19 := by
+      simp only [a']; omega
+    have hlen' : a'.valUpTo len'.toNat = a'.valUpTo len.toNat := by
+      simp only [len']
+      split
+      · next e =>
+        rw [hp]; apply valUpTo_pred_of_zero _ _ h.1
+        have := get_toNat' a' (len - 1) (by omega) _ hp
+        rw [← this]; simp only [beq_iff_eq] at e; rw [e]; rfl
+      · rfl
+    have htop' : len'.toNat = 0 ∨ a'.digit (len'.toNat - 1) ≠ 0 := by
+      simp only [len']
+      split
+      · next e =>
+        rw [hp]
+        have ht : a'.digit (len.toNat - 1) = 0 := by
+          have := get_toNat' a' (len - 1) (by omega) _ hp
+          rw [← this]; simp only [beq_iff_eq] at e; rw [e]; rfl
+        by_cases h1 : len.toNat - 1 = 0
+        · exact Or.inl h1
+        · refine Or.inr fun h2 => ?_
+          -- then the quotient would have fewer digits than it does
+          have e1 := valUpTo_pred_of_zero a' (len.toNat - 1) (by omega) h2
+          have e2 := valUpTo_pred_of_zero a' len.toNat h.1 ht
+          have hlt := a'.valUpTo_lt (len.toNat - 1 - 1)
+          rcases htop with h0 | h0
+          · omega
+          have hge := two_pow_le_valUpTo a len.toNat h.1 h0
+          have hd : a.valUpTo len.toNat / 2 ^ 64 ≤ a.valUpTo len.toNat / 10 ^ 19 :=
+            Nat.div_le_div_left (by decide) (by decide)
+          have hp2 : 2 ^ (64 * (len.toNat - 1)) / 2 ^ 64 = 2 ^ (64 * (len.toNat - 1 - 1)) := by
+            rw [show 64 * (len.toNat - 1) = 64 * (len.toNat - 1 - 1) + 64 by omega, Nat.pow_add,
+              Nat.mul_div_cancel _ (Nat.two_pow_pos 64)]
+          have := Nat.div_le_div_right (c := 2 ^ 64) hge
+          rw [hp2] at this
+          rw [e1, e2, hq] at hlt
+          omega
+      · next e =>
+        refine Or.inr fun h2 => ?_
+        have := get_toNat' a' (len - 1) (by omega) _ hp
+        simp only [beq_iff_eq] at e
+        apply e; apply UInt64.toNat_inj.mp; rw [this, h2]; rfl
+    have hrem : (a'.get sc (by omega)).toNat = a.valUpTo len.toNat % 10 ^ 19 := by
+      rw [BigNat.get_toNat]; exact d2
+    -- the recursive call on the region below the new chunk
+    have hlo' : lo ≤ (pos - (19 : Nat).toUSize).toNat := by rw [h19']; omega
+    obtain ⟨r1, r2⟩ := ih lo hlo' (by rw [h19']; omega) htop'
+      (by
+        intro i h1 h2
+        rw [h19'] at h2
+        rw [writeDigits_frame _ _ _ _ _ _ _ (by omega), hz i h1 (by omega), placeByte_zero,
+          placeByte_zero])
+      (by
+        rw [hlen', hq, h19']
+        rw [show pos.toNat - lo = 19 + (pos.toNat - 19 - lo) by omega, Nat.pow_add] at hv
+        exact Nat.div_lt_of_lt_mul hv)
+    rw [hlen', hq, h19'] at r1
+    rw [h19'] at r2
+    refine ⟨?_, fun j hj => ?_⟩
+    · have hc := DigitsAt.concat r1
+        ((writeDigits_digitsAt s pos hpos 19 h.2 (a'.get sc (by omega))).congr
+          (fun j h1 _ => r2 j (Or.inr (by omega))))
+        (by omega) (by rw [hrem, show pos.toNat - (pos.toNat - 19) = 19 by omega]; exact Nat.mod_lt _ (by decide))
+      rw [hrem, show pos.toNat - (pos.toNat - 19) = 19 by omega, Nat.div_add_mod'] at hc
+      exact hc
+    · rw [r2 j (by omega), writeDigits_frame _ _ _ _ _ _ _ (by omega)]
+  | case2 a hsc len hlen s pos hpos h =>
+    refine ⟨?_, fun j _ => rfl⟩
+    by_cases h0 : len.toNat = 0
+    · rw [h0]; exact hz
+    · exfalso
+      rcases htop with h1 | h1
+      · exact h0 h1
+      have hge := two_pow_le_valUpTo a len.toNat (by omega) h1
+      have := Nat.one_le_two_pow (n := 64 * (len.toNat - 1))
+      have hpl : 0 < pos.toNat - lo := by
+        rcases Nat.eq_zero_or_pos (pos.toNat - lo) with e | e
+        · rw [e] at hv; simp at hv; omega
+        · exact e
+      omega
+
+public theorem toDecimalBase_spec' {L : Nat} (c : BigNat) (n : USize) (hsc) (hlen) (v : Nat)
+    (hcv : c.valUpTo n.toNat = v) (htop : n.toNat = 0 ∨ c.digit (n.toNat - 1) ≠ 0)
+    (s : DecBuf L) (pos : USize) (hpos) (lo : Nat) (hlo : lo ≤ pos.toNat)
+    (h19 : (pos.toNat - lo) % 19 = 0) (hz : DigitsAt s lo pos.toNat 0) (hv : v < 10 ^ (pos.toNat - lo)) :
+    DigitsAt (toDecimalBase c n hsc n hlen s pos hpos) lo pos.toNat v ∧
+      ∀ j, (j < lo ∨ pos.toNat ≤ j) → (toDecimalBase c n hsc n hlen s pos hpos).bytes[j]! = s.bytes[j]! := by
+  subst hcv
+  exact toDecimalBase_spec c n hsc n hlen s pos hpos lo hlo h19 htop hz hv
+
+/-! ## The leaves and the recursion -/
+
+public theorem toDecimalLeaf_spec {L : Nat} (a : BigNat) (ha : a.IsNorm) (s : DecBuf L) (pos : USize)
+    (hpos) (lo : Nat) (hlo : lo ≤ pos.toNat) (h19 : (pos.toNat - lo) % 19 = 0)
+    (hz : DigitsAt s lo pos.toNat 0) (hv : a.val < 10 ^ (pos.toNat - lo))
+    (hok : (toDecimalLeaf a s pos hpos).ok) :
+    DigitsAt (toDecimalLeaf a s pos hpos).get lo pos.toNat a.val ∧
+      ∀ j, (j < lo ∨ pos.toNat ≤ j) → (toDecimalLeaf a s pos hpos).get.bytes[j]! = s.bytes[j]! := by
+  revert hok
+  unfold toDecimalLeaf
+  split
+  · next hf =>
+    simp only [Res.bind_get, Res.bind_ok, Res.pure_get, Res.pure_ok, true_and, BigNat.n_zeros,
+      a.usize_succ_toNat, Nat.lt_add_one, ↓reduceDIte]
+    intro _
+    obtain ⟨c1, -, c3⟩ := copyLoop_spec a a.usize 0 0 a.usize_toNat
+      (BigNat.zeros (a.usize + 1) (by rw [a.usize_succ_toNat]; exact hf))
+      (by simp [a.usize_toNat, a.usize_succ_toNat]) (by simp)
+      (fun p _ => BigNat.digit_zeros _ _ p) (by simp [BigNat.valUpTo])
+    simp only [show (0 : USize).toNat = 0 from rfl, Nat.zero_add, Nat.mul_zero, Nat.pow_zero,
+      Nat.mul_one, a.usize_toNat] at c1
+    refine toDecimalBase_spec' _ a.usize _ _ a.val (by simp only [a.usize_toNat]; exact c1) ?_ s pos hpos
+      lo hlo h19 hz hv
+    simp only [a.usize_toNat]
+    rcases Nat.eq_zero_or_pos a.n with h0 | h0
+    · exact Or.inl h0
+    · refine Or.inr fun hd => ?_
+      have e := valUpTo_pred_of_zero _ a.n h0 hd
+      have hl := e ▸ BigNat.valUpTo_lt _ (a.n - 1)
+      have hge := BigNat.pow_le_val a ha h0
+      omega
+  · simp
+
+public theorem toDecimalLeaf_ok {L : Nat} (a : BigNat) (s : DecBuf L) (pos : USize) (hpos)
+    (hfit : (a.n + 1) * 8 ≤ maxBytes) : (toDecimalLeaf a s pos hpos).ok := by
+  unfold toDecimalLeaf
+  rw [dite_eq_left hfit]
+  simp only [Res.bind_ok, Res.pure_ok, true_and]
+  split <;> trivial
+
+/-- `pows[j]` is `10^(19 * 2^j)`. -/
+@[expose] public def PowsInv19 (pows : Array BigNat) : Prop :=
+  ∀ j (h : j < pows.size), pows[j].val = 10 ^ (19 * 2 ^ j) ∧ pows[j].IsNorm
 
 public theorem decimalPows_spec (n fuel : Nat) (acc : Array BigNat) (hne : 0 < acc.size)
-    (hacc : PowsInv acc) (hok : (decimalPows n fuel acc).ok) :
-    PowsInv (decimalPows n fuel acc).get := by
+    (hacc : PowsInv19 acc) (hok : (decimalPows n fuel acc).ok) :
+    PowsInv19 (decimalPows n fuel acc).get := by
   induction fuel generalizing acc with
   | zero => exact hacc
   | succ fuel ih =>
@@ -584,7 +1007,7 @@ public theorem decimalPows_spec (n fuel : Nat) (acc : Array BigNat) (hne : 0 < a
     · exact fun _ => hacc
 
 public theorem decimalPows_ok (n fuel : Nat) (acc : Array BigNat) (hne : 0 < acc.size)
-    (hacc : PowsInv acc) : (decimalPows n fuel acc).ok := by
+    (hacc : PowsInv19 acc) : (decimalPows n fuel acc).ok := by
   induction fuel generalizing acc with
   | zero => trivial
   | succ fuel ih =>
@@ -613,89 +1036,316 @@ public theorem decimalPows_ok (n fuel : Nat) (acc : Array BigNat) (hne : 0 < acc
         omega
     · trivial
 
-public theorem chunksRec_spec (pows : Array BigNat) (hp : PowsInv pows) (i : Nat) :
-    ∀ (a : BigNat) (len : Nat) (acc : Array UInt32), a.IsNorm →
-    (chunksRec pows i a len acc).ok →
-    (chunksRec pows i a len acc).get.toList = acc.toList ++ chunkListPad a.val len := by
-  induction i with
-  | zero => intro a len acc ha _; exact chunksPadded_spec a ha len acc
-  | succ i ih =>
-    intro a len acc ha
-    simp only [chunksRec]
+public theorem pows19_init : PowsInv19 #[ofUInt64 ten19] := by
+  intro j hj
+  have : j = 0 := by simp at hj; omega
+  subst this
+  have := val_ofUInt64 ten19
+  exact ⟨this.1, this.2⟩
+
+public theorem toDecimalRec_spec {L : Nat} (pows : Array BigNat) (hp : PowsInv19 pows) (k : Nat) :
+    ∀ (a : BigNat) (s : DecBuf L) (pos : USize) (hpos) (lo : Nat), a.IsNorm → lo ≤ pos.toNat →
+      (pos.toNat - lo) % 19 = 0 → DigitsAt s lo pos.toNat 0 → a.val < 10 ^ (pos.toNat - lo) →
+      (toDecimalRec pows k a s pos hpos).ok →
+      DigitsAt (toDecimalRec pows k a s pos hpos).get lo pos.toNat a.val ∧
+        ∀ j, (j < lo ∨ pos.toNat ≤ j) →
+          (toDecimalRec pows k a s pos hpos).get.bytes[j]! = s.bytes[j]! := by
+  induction k with
+  | zero =>
+    intro a s pos hpos lo ha hlo h19 hz hv hok
+    exact toDecimalLeaf_spec a ha s pos hpos lo hlo h19 hz hv hok
+  | succ k ih =>
+    intro a s pos hpos lo ha hlo h19 hz hv
+    simp only [toDecimalRec]
     split
     · next h =>
-      simp only [Res.bind_get, Res.bind_ok]
-      intro ⟨hok1, hok2⟩
-      obtain ⟨pv, pn⟩ := hp i h.1
-      obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[i] ha pn hok1
-      have hdm : a.val = (divMod a pows[i]).get.1.val * 10 ^ (9 * 2 ^ i) +
-          (divMod a pows[i]).get.2.val := by
-        rw [qv, rv, pv]; exact (Nat.div_add_mod' _ _).symm
-      have hr : (divMod a pows[i]).get.2.val < 10 ^ (9 * 2 ^ i) := by
-        rw [rv, pv]; exact Nat.mod_lt _ (Nat.pow_pos (by decide))
-      generalize (divMod a pows[i]).get = p at hdm hr qn rn hok2 ⊢
-      revert hok2
+      obtain ⟨pv, pn⟩ := hp k h.1
       split
-      · next hq =>
-        intro hok2
-        have : p.1.val = 0 := (usize_eq_zero_iff _ qn).mp (beq_iff_eq.mp hq)
-        rw [ih _ _ _ rn hok2, hdm, this]; simp
-      · next hq =>
-        simp only [Res.bind_get, Res.bind_ok]
-        intro ⟨hok2, hok3⟩
-        have : p.1.val ≠ 0 := fun h' => hq (beq_iff_eq.mpr ((usize_eq_zero_iff _ qn).mpr h'))
-        rw [ih _ _ _ qn hok3, ih _ _ _ rn hok2, hdm, chunkListPad_split _ (by omega) _ _ _ hr,
-          List.append_assoc]
-    · exact fun _ => chunksPadded_spec a ha len acc
+      · intro hok; exact ih a s pos hpos lo ha hlo h19 hz hv hok
+      · split
+        · next hk =>
+          simp only [Res.bind_get, Res.bind_ok]
+          intro ⟨hok1, hok2⟩
+          obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[k] ha pn hok1
+          rw [pv] at qv rv
+          have hdm : a.val = (divMod a pows[k]).get.1.val * 10 ^ (19 * 2 ^ k) +
+              (divMod a pows[k]).get.2.val := by
+            rw [qv, rv]; exact (Nat.div_add_mod' _ _).symm
+          have hr : (divMod a pows[k]).get.2.val < 10 ^ (19 * 2 ^ k) := by
+            rw [rv]; exact Nat.mod_lt _ (Nat.pow_pos (by decide))
+          generalize (divMod a pows[k]).get = p at hdm hr qn rn qv rv hok2 ⊢
+          revert hok2
+          split
+          · next hq =>
+            intro hok2
+            have h0 : p.1.val = 0 := (usize_eq_zero_iff _ qn).mp (beq_iff_eq.mp hq)
+            have hpa : p.2.val = a.val := by rw [hdm, h0]; simp
+            obtain ⟨r1, r2⟩ := ih p.2 s pos hpos lo rn hlo h19 hz (by rw [hpa]; exact hv)
+              (by simp at hok2; exact hok2)
+            rw [hpa] at r1
+            exact ⟨r1, r2⟩
+          · next hq =>
+            try simp only [Res.bind_get, Res.bind_ok]
+            intro ⟨hok2, hok3⟩
+            have h0 : p.1.val ≠ 0 := fun h' => hq (beq_iff_eq.mpr ((usize_eq_zero_iff _ qn).mpr h'))
+            have h' := toNat_sub_toUSize pos (19 * 2 ^ k) hk
+            obtain ⟨D, hD⟩ : ∃ D, 19 * 2 ^ k = D := ⟨_, rfl⟩
+            have h'' : (pos - (19 * 2 ^ k).toUSize).toNat = pos.toNat - D := by rw [h', hD]
+            rw [hD] at hdm hr qv
+            have hD19 : D % 19 = 0 := by rw [← hD]; exact Nat.mul_mod_right 19 _
+            have hDle : D ≤ pos.toNat := hD ▸ hk
+            have hge : 10 ^ D ≤ a.val := by
+              rw [hdm]
+              have : 1 ≤ p.1.val := Nat.pos_of_ne_zero h0
+              exact Nat.le_add_right_of_le (Nat.le_mul_of_pos_left _ this)
+            have hlt : D < pos.toNat - lo := by
+              refine Nat.lt_of_not_le fun hc => ?_
+              have := Nat.pow_le_pow_right (show 0 < 10 by decide) hc
+              omega
+            have hPD : pos.toNat - (pos.toNat - D) = D := by omega
+            obtain ⟨r1, r2⟩ := ih p.2 s pos hpos (pos.toNat - D) rn (by omega)
+              (by rw [hPD]; exact hD19) (hz.mono_zero _ (by omega)) (by rw [hPD]; exact hr) hok2
+            have hqlt : p.1.val < 10 ^ ((pos - (19 * 2 ^ k).toUSize).toNat - lo) := by
+              rw [h'', qv]
+              apply Nat.div_lt_of_lt_mul
+              rw [← Nat.pow_add, show D + (pos.toNat - D - lo) = pos.toNat - lo by omega]
+              exact hv
+            have hz1 : DigitsAt (toDecimalRec pows k p.snd s pos hpos).get lo
+                (pos - (19 * 2 ^ k).toUSize).toNat 0 := by
+              rw [h'']
+              intro i h1 h2
+              rw [r2 i (Or.inl h2), hz i h1 (by omega)]
+              simp [placeByte]
+            have hl1 : lo ≤ (pos - (19 * 2 ^ k).toUSize).toNat := by rw [h'']; omega
+            have hm1 : ((pos - (19 * 2 ^ k).toUSize).toNat - lo) % 19 = 0 := by rw [h'']; omega
+            have ih' := fun h1 h2 h3 h4 => ih p.1 _ _ _ lo qn h1 h2 h3 h4 hok3
+            obtain ⟨t1, t2⟩ := ih' hl1 hm1 hz1 hqlt
+            rw [h''] at t1 t2
+            refine ⟨?_, fun j hj => ?_⟩
+            · have hc := DigitsAt.concat t1 (r1.congr fun j h1 _ => t2 j (Or.inr h1)) (by omega)
+                (by rw [hPD]; exact hr)
+              rw [hPD, ← hdm] at hc
+              exact hc
+            · rw [t2 j (by omega), r2 j (by omega)]
+        · intro hok; exact toDecimalLeaf_spec a ha s pos hpos lo hlo h19 hz hv hok
+    · intro hok; exact toDecimalLeaf_spec a ha s pos hpos lo hlo h19 hz hv hok
 
-public theorem chunksRec_ok (pows : Array BigNat) (hp : PowsInv pows) (i : Nat) :
-    ∀ (a : BigNat) (len : Nat) (acc : Array UInt32), a.IsNorm →
-    (2 * a.n + 8) * 8 ≤ maxBytes → (chunksRec pows i a len acc).ok := by
-  induction i with
-  | zero => intro a len acc _ _; trivial
-  | succ i ih =>
-    intro a len acc ha hfit
-    simp only [chunksRec]
+public theorem toDecimalRec_ok {L : Nat} (pows : Array BigNat) (hp : PowsInv19 pows) (k : Nat) :
+    ∀ (a : BigNat) (s : DecBuf L) (pos : USize) (hpos), a.IsNorm → (2 * a.n + 8) * 8 ≤ maxBytes →
+      (toDecimalRec pows k a s pos hpos).ok := by
+  induction k with
+  | zero => intro a s pos hpos _ hfit; exact toDecimalLeaf_ok a s pos hpos (by omega)
+  | succ k ih =>
+    intro a s pos hpos ha hfit
+    simp only [toDecimalRec]
     split
     · next h =>
-      simp only [Res.bind_ok]
-      obtain ⟨-, pn⟩ := hp i h.1
-      have hok1 := divMod_ok a pows[i] ha pn hfit
-      obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[i] ha pn hok1
-      have sq := BigNat.n_le_of_val_le a _ qn (by rw [qv]; exact Nat.div_le_self _ _)
-      have sr := BigNat.n_le_of_val_le a _ rn (by rw [rv]; exact Nat.mod_le _ _)
-      refine ⟨hok1, ?_⟩
-      generalize (divMod a pows[i]).get = p at sq sr qn rn ⊢
+      obtain ⟨-, pn⟩ := hp k h.1
       split
-      · exact ih _ _ _ rn (by omega)
-      · simp only [Res.bind_ok]
-        exact ⟨ih _ _ _ rn (by omega), ih _ _ _ qn (by omega)⟩
-    · trivial
+      · exact ih a s pos hpos ha hfit
+      · split
+        · simp only [Res.bind_ok]
+          have hok1 := divMod_ok a pows[k] ha pn hfit
+          obtain ⟨qv, rv, qn, rn⟩ := divMod_spec a pows[k] ha pn hok1
+          have sq := BigNat.n_le_of_val_le a _ qn (by rw [qv]; exact Nat.div_le_self _ _)
+          have sr := BigNat.n_le_of_val_le a _ rn (by rw [rv]; exact Nat.mod_le _ _)
+          refine ⟨hok1, ?_⟩
+          generalize (divMod a pows[k]).get = p at sq sr qn rn ⊢
+          refine ⟨ih _ _ _ _ rn (by omega), ?_⟩
+          split
+          · trivial
+          · exact ih _ _ _ _ qn (by omega)
+        · exact toDecimalLeaf_ok a s pos hpos (by omega)
+    · exact toDecimalLeaf_ok a s pos hpos (by omega)
 
-/--
-`toDecimal` produces the decimal representation, as `toString` does on `Nat`, unless it runs out of
-memory.
--/
+/-! ## The final string -/
+
+public theorem toList_ofByteArray_ascii (b : ByteArray) (h)
+    (hasc : ∀ x ∈ b.data.toList, x.toNat < 128) :
+    (String.ofByteArray b h).toList = b.data.toList.map Char.ofUInt8 := by
+  have : String.ofByteArray b h = String.ofList (b.data.toList.map Char.ofUInt8) := by
+    rw [← String.toByteArray_inj, String.toByteArray_ofList]
+    show b = _
+    simp only [List.utf8Encode, flatMap_ofUInt8 _ hasc]
+  rw [this, String.toList_ofList]
+
+public theorem placeByte_toNat (v m : Nat) : (placeByte v m).toNat = 48 + v / 10 ^ m % 10 := by
+  have := Nat.mod_lt (v / 10 ^ m) (show 0 < 10 by decide)
+  simp only [placeByte, Nat.toUInt8, UInt8.toNat_ofNat']
+  omega
+
+public theorem ofUInt8_eq (x : UInt8) (c : Char) (h : c.val.toNat = x.toNat) : Char.ofUInt8 x = c :=
+  Char.ext (UInt32.toNat_inj.mp (by simp [Char.ofUInt8, h]))
+
+public theorem ofUInt8_placeByte (v m : Nat) :
+    Char.ofUInt8 (placeByte v m) = (v / 10 ^ m % 10).digitChar := by
+  have h : v / 10 ^ m % 10 < 10 := Nat.mod_lt _ (by decide)
+  simp only [placeByte]
+  generalize v / 10 ^ m % 10 = d at h ⊢
+  exact match d, h with
+  | 0, _ => by rw [show Nat.digitChar 0 = '0' by simp]; exact ofUInt8_eq _ _ rfl
+  | 1, _ => by rw [show Nat.digitChar 1 = '1' by simp]; exact ofUInt8_eq _ _ rfl
+  | 2, _ => by rw [show Nat.digitChar 2 = '2' by simp]; exact ofUInt8_eq _ _ rfl
+  | 3, _ => by rw [show Nat.digitChar 3 = '3' by simp]; exact ofUInt8_eq _ _ rfl
+  | 4, _ => by rw [show Nat.digitChar 4 = '4' by simp]; exact ofUInt8_eq _ _ rfl
+  | 5, _ => by rw [show Nat.digitChar 5 = '5' by simp]; exact ofUInt8_eq _ _ rfl
+  | 6, _ => by rw [show Nat.digitChar 6 = '6' by simp]; exact ofUInt8_eq _ _ rfl
+  | 7, _ => by rw [show Nat.digitChar 7 = '7' by simp]; exact ofUInt8_eq _ _ rfl
+  | 8, _ => by rw [show Nat.digitChar 8 = '8' by simp]; exact ofUInt8_eq _ _ rfl
+  | 9, _ => by rw [show Nat.digitChar 9 = '9' by simp]; exact ofUInt8_eq _ _ rfl
+
+public theorem length_padDigits (k r : Nat) : (padDigits k r).length = k := by
+  induction k generalizing r <;> simp [padDigits, *]
+
+public theorem getElem_padDigits (k r i : Nat) (hi : i < (padDigits k r).length) :
+    (padDigits k r)[i] = (r / 10 ^ (k - 1 - i) % 10).digitChar := by
+  induction k generalizing r i with
+  | zero => simp [length_padDigits] at hi
+  | succ k ih =>
+    simp only [padDigits, List.getElem_append]
+    split
+    · next h =>
+      rw [length_padDigits] at h
+      rw [ih, Nat.div_div_eq_div_mul, ← Nat.pow_succ', show k + 1 - 1 - i = k - 1 - i + 1 by omega]
+    · next h =>
+      simp only [padDigits, List.length_append, length_padDigits, List.length_singleton] at hi h
+      have : i = k := by omega
+      subst this
+      simp
+
+public theorem firstNonzero_eq {L : Nat} (s : DecBuf L) (m : Nat) (hm : m < L)
+    (hz : ∀ i, i < m → s.bytes[i]! = 48) (hnz : m + 1 < L → s.bytes[m]! ≠ 48) :
+    ∀ i, i ≤ m → s.firstNonzero i = m := by
+  intro i hi
+  obtain ⟨d, hd⟩ : ∃ d, d = m - i := ⟨_, rfl⟩
+  induction d generalizing i with
+  | zero =>
+    have : i = m := by omega
+    subst this
+    unfold DecBuf.firstNonzero
+    split
+    · next h =>
+      have hb := hnz h
+      rw [getElem!_pos s.bytes i (by rw [s.size_eq]; omega)] at hb
+      simp [hb]
+    · rfl
+  | succ d ih =>
+    unfold DecBuf.firstNonzero
+    have hb := hz i (by omega)
+    rw [getElem!_pos s.bytes i (by rw [s.size_eq]; omega)] at hb
+    rw [dite_eq_left (by omega)]
+    simp only [hb, beq_self_eq_true, ↓reduceIte]
+    exact ih (i + 1) (by omega) (by omega)
+
+public theorem DigitsAt.of_eq {L : Nat} {s : DecBuf L} {lo hi hi' v : Nat} (e : hi = hi')
+    (h : DigitsAt s lo hi v) : DigitsAt s lo hi' v := e ▸ h
+
+public theorem DecBuf.toString_digits {L : Nat} (s : DecBuf L) (v : Nat) (hv0 : 0 < v)
+    (hvL : v < 10 ^ L) (hd : DigitsAt s 0 L v) :
+    (s.toString (s.firstNonzero 0)).toList = Nat.toDigits 10 v := by
+  have hL : 0 < L := by
+    rcases Nat.eq_zero_or_pos L with h | h
+    · subst h; simp at hvL; omega
+    · exact h
+  obtain ⟨d, hdd⟩ : ∃ d, (Nat.toDigits 10 v).length = d := ⟨_, rfl⟩
+  have hd1 : 0 < d := hdd ▸ Nat.length_toDigits_pos
+  have hvd : v < 10 ^ d := (Nat.length_toDigits_le_iff (by decide) hd1).mp (by omega)
+  have hdL : d ≤ L := hdd ▸ (Nat.length_toDigits_le_iff (by decide) hL).mpr hvL
+  have hvd' : 10 ^ (d - 1) ≤ v := by
+    rcases Nat.eq_or_lt_of_le hd1 with h | h
+    · rw [← h]; simp; omega
+    · refine Nat.le_of_not_lt fun hc => ?_
+      have := (Nat.length_toDigits_le_iff (by decide) (by omega)).mpr hc
+      omega
+  have hfz : s.firstNonzero 0 = L - d := by
+    apply firstNonzero_eq s (L - d) (by omega)
+    · intro i hi
+      rw [hd i (Nat.zero_le _) (by omega), placeByte]
+      have : v / 10 ^ (L - 1 - i) = 0 :=
+        Nat.div_eq_of_lt (Nat.lt_of_lt_of_le hvd (Nat.pow_le_pow_right (by decide) (by omega)))
+      rw [this]; rfl
+    · intro _ h
+      rw [hd _ (Nat.zero_le _) (by omega), show L - 1 - (L - d) = d - 1 by omega] at h
+      have hq : v / 10 ^ (d - 1) < 10 := Nat.div_lt_of_lt_mul (by
+        rw [← Nat.pow_succ, Nat.succ_eq_add_one, show d - 1 + 1 = d by omega]; exact hvd)
+      have hq1 : 1 ≤ v / 10 ^ (d - 1) :=
+        (Nat.le_div_iff_mul_le (Nat.pow_pos (by decide))).mpr (by omega)
+      have := congrArg UInt8.toNat h
+      rw [placeByte_toNat] at this
+      have : v / 10 ^ (d - 1) % 10 = v / 10 ^ (d - 1) := Nat.mod_eq_of_lt hq
+      simp at *
+      omega
+    · exact Nat.zero_le _
+  have hp : padDigits d v = Nat.toDigits 10 v := by
+    rw [padDigits_eq d hd1 v hvd, hdd]; simp
+  rw [hfz, ← hp]
+  unfold DecBuf.toString
+  rw [toList_ofByteArray_ascii]
+  · apply List.ext_getElem
+    · simp [ByteArray.data_extract, s.size_eq, length_padDigits]; omega
+    · intro i h1 h2
+      have hid : i < d := by rw [length_padDigits] at h2; exact h2
+      simp only [List.getElem_map, ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
+        List.getElem_take, List.getElem_drop, Array.getElem_toList]
+      rw [getElem_padDigits]
+      have := hd (L - d + i) (Nat.zero_le _) (by simp [ByteArray.data_extract, s.size_eq] at h1; omega)
+      rw [getElem!_pos s.bytes _ (by simp [ByteArray.data_extract, s.size_eq] at h1; rw [s.size_eq]; omega)] at this
+      rw [← ByteArray.getElem_eq_getElem_data, this, ofUInt8_placeByte,
+        show L - 1 - (L - d + i) = d - 1 - i by omega]
+  · intro x hx
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    have hi' : i < d := by simp [ByteArray.data_extract, s.size_eq] at hi; omega
+    have := s.ascii (L - d + i) (by rw [s.size_eq]; omega)
+    simp only [Array.getElem_toList, ← ByteArray.getElem_eq_getElem_data, ByteArray.getElem_extract]
+    exact this
+
+public theorem val_lt_ten_pow (a : BigNat) : a.val < 10 ^ (19 * (a.n + a.n / 63 + 1)) := by
+  have h1 := a.val_lt
+  have h2 : 2 ^ (64 * a.n) ≤ 2 ^ (63 * (a.n + a.n / 63 + 1)) := Nat.pow_le_pow_right (by decide) (by omega)
+  have h3 : 2 ^ (63 * (a.n + a.n / 63 + 1)) ≤ 10 ^ (19 * (a.n + a.n / 63 + 1)) := by
+    rw [Nat.pow_mul, Nat.pow_mul]
+    exact Nat.pow_le_pow_left (by decide) _
+  omega
+
+public theorem zeros_digitsAt (L : Nat) : DigitsAt (DecBuf.zeros L) 0 L 0 := by
+  intro i _ h2
+  rw [placeByte_zero, getElem!_pos (DecBuf.zeros L).bytes i (by rw [(DecBuf.zeros L).size_eq]; exact h2)]
+  exact getElem_replicate' ..
+
+/-- `toDecimal` computes the decimal digits of `a` unless it runs out of memory. -/
 public theorem toDecimal_spec (a : BigNat) (ha : a.IsNorm) (hok : (toDecimal a).ok) :
     (toDecimal a).get.toList = Nat.toDigits 10 a.val := by
   revert hok
   unfold toDecimal
   split
-  · intro _
-    apply renderDecimal_spec
-    rw [chunksLoop_spec a #[] ha]
+  · next h0 =>
+    intro _
+    have : a.val = 0 := (usize_eq_zero_iff a ha).mp (beq_iff_eq.mp h0)
+    rw [this, Nat.toDigits_zero]
     rfl
-  · simp only [Res.bind_get, Res.bind_ok, Res.pure_get]
-    intro ⟨hok1, hok2, _⟩
-    apply renderDecimal_spec
-    have hp := decimalPows_spec a.n 64 #[ofUInt64 1000000000] (by simp) (by
-      intro j hj
-      have : j = 0 := by simp at hj; omega
-      subst this
-      have := val_ofUInt64 1000000000
-      exact ⟨this.1, this.2⟩) hok1
-    rw [chunksRec_spec _ hp _ a 0 #[] ha hok2, chunkListPad_zero]
-    rfl
+  · next h0 =>
+    have hv0 : 0 < a.val := by
+      have : a.val ≠ 0 := fun h => h0 (beq_iff_eq.mpr ((usize_eq_zero_iff a ha).mpr h))
+      omega
+    have hL : 19 * (a.n + a.n / 63 + 1) < USize.size := by
+      have := a.n_le; have := maxBytes_lt; have := eight_le_maxBytes
+      omega
+    have e := natToUSize_toNat_of_lt _ hL
+    dsimp only
+    split
+    · simp only [Res.bind_get, Res.bind_ok, Res.pure_get, Res.pure_ok, and_true]
+      intro hok1
+      apply DecBuf.toString_digits _ _ hv0 (val_lt_ten_pow a)
+      have := (toDecimalLeaf_spec a ha _ _ _ 0 (Nat.zero_le _) (by rw [e]; omega)
+        ((zeros_digitsAt _).of_eq e.symm) (by rw [e]; exact val_lt_ten_pow a) hok1).1
+      exact this.of_eq e
+    · simp only [Res.bind_get, Res.bind_ok, Res.pure_get, Res.pure_ok, and_true]
+      intro ⟨hok1, hok2⟩
+      apply DecBuf.toString_digits _ _ hv0 (val_lt_ten_pow a)
+      have hp := decimalPows_spec a.n 64 _ (by simp) pows19_init hok1
+      have := (toDecimalRec_spec _ hp _ a _ _ _ 0 ha (Nat.zero_le _) (by rw [e]; omega)
+        ((zeros_digitsAt _).of_eq e.symm) (by rw [e]; exact val_lt_ten_pow a) hok2).1
+      exact this.of_eq e
 
 /-- `toDecimal` does not run out of memory if twice `a` fits into `maxBytes`. -/
 public theorem toDecimal_ok (a : BigNat) (ha : a.IsNorm) (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) :
@@ -703,17 +1353,19 @@ public theorem toDecimal_ok (a : BigNat) (ha : a.IsNorm) (hfit : (2 * a.n + 8) *
   unfold toDecimal
   split
   · trivial
-  · simp only [Res.bind_ok, Res.pure_ok, and_true]
-    have hinit : PowsInv #[ofUInt64 1000000000] := by
-      intro j hj
-      have : j = 0 := by simp at hj; omega
-      subst this
-      have := val_ofUInt64 1000000000
-      exact ⟨this.1, this.2⟩
-    have hok1 := decimalPows_ok a.n 64 #[ofUInt64 1000000000] (by simp) hinit
-    have hp := decimalPows_spec a.n 64 #[ofUInt64 1000000000] (by simp) hinit hok1
-    exact ⟨hok1, chunksRec_ok _ hp _ a 0 #[] ha hfit⟩
+  · dsimp only
+    split
+    · simp only [Res.bind_ok, Res.pure_ok, and_true]
+      exact toDecimalLeaf_ok _ _ _ _ (by omega)
+    · simp only [Res.bind_ok, Res.pure_ok, and_true]
+      have hok1 := decimalPows_ok a.n 64 _ (by simp) pows19_init
+      have hp := decimalPows_spec a.n 64 _ (by simp) pows19_init hok1
+      exact ⟨hok1, toDecimalRec_ok _ hp _ a _ _ _ ha hfit⟩
 
+
+/-- Each entry `pows[j]` is the normalized number `10^(9 * 2^j)`. -/
+@[expose] public def PowsInv (pows : Array BigNat) : Prop :=
+  ∀ j (h : j < pows.size), pows[j].val = 10 ^ (9 * 2 ^ j) ∧ pows[j].IsNorm
 
 /-! ## Correctness of divide-and-conquer parsing -/
 
@@ -792,7 +1444,7 @@ public theorem ofDigitsRec_spec (pows : Array BigNat) (hp : PowsInv pows) (b : B
     (ofDigitsRec pows b i lo len).get.val = decRange b lo len ∧
       (ofDigitsRec pows b i lo len).get.IsNorm := by
   induction i with
-  | zero => intro lo len hlen _ hok; exact ofDigits_spec b lo len hlen hok
+  | zero => intro lo len hlen hd hok; exact ofDigitsFast_spec b lo len hlen hd hok
   | succ i ih =>
     intro lo len hlen hd
     simp only [ofDigitsRec]
@@ -822,7 +1474,7 @@ public theorem ofDigitsRec_spec (pows : Array BigNat) (hp : PowsInv pows) (b : B
           rw [decRange_add b lo _ _ (fun k hk => by rw [Nat.add_assoc]; exact hd _ (by omega))]
         · exact ofDigits_spec b lo len hlen
       · exact ih lo len hlen hd
-    · exact ofDigits_spec b lo len hlen
+    · exact ofDigitsFast_spec b lo len hlen hd
 
 /-- `ofDigitsRec` does not run out of memory if twice `len` fits into `maxBytes`. -/
 public theorem ofDigitsRec_ok (pows : Array BigNat) (hp : PowsInv pows) (b : ByteArray)
@@ -830,7 +1482,7 @@ public theorem ofDigitsRec_ok (pows : Array BigNat) (hp : PowsInv pows) (b : Byt
     ∀ lo len, lo + len ≤ b.size → AllDigits b lo len → (len + 2) * 8 ≤ maxBytes →
     (ofDigitsRec pows b i lo len).ok := by
   induction i with
-  | zero => intro lo len hlen _ hfit; exact ofDigits_ok b lo len hlen hfit
+  | zero => intro lo len _ _ hfit; exact ofDigitsFast_ok b lo len hfit
   | succ i ih =>
     intro lo len hlen hd hfit
     simp only [ofDigitsRec]
@@ -862,7 +1514,7 @@ public theorem ofDigitsRec_ok (pows : Array BigNat) (hp : PowsInv pows) (b : Byt
           · rw [Nat.max_eq_left h']; omega
         · exact ofDigits_ok b lo len hlen hfit
       · exact ih lo len hlen hd hfit
-    · exact ofDigits_ok b lo len hlen hfit
+    · exact ofDigitsFast_ok b lo len hfit
 
 public theorem parsePows_init : PowsInv #[ofUInt64 1000000000] := by
   intro j hj
@@ -881,7 +1533,7 @@ public theorem ofDigitsDC_spec (b : ByteArray) (lo len : Nat) (hlen : lo + len �
   revert hok
   unfold ofDigitsDC
   split
-  · exact ofDigits_spec b lo len hlen
+  · exact ofDigitsFast_spec b lo len hlen hd
   · simp only [Res.bind_get, Res.bind_ok]
     intro ⟨hok1, hok2⟩
     have hp := parsePows_spec len 64 _ (by simp) parsePows_init hok1
@@ -892,7 +1544,7 @@ public theorem ofDigitsDC_ok (b : ByteArray) (lo len : Nat) (hlen : lo + len ≤
     (hd : AllDigits b lo len) (hfit : (len + 2) * 8 ≤ maxBytes) : (ofDigitsDC b lo len).ok := by
   unfold ofDigitsDC
   split
-  · exact ofDigits_ok b lo len hlen hfit
+  · exact ofDigitsFast_ok b lo len hfit
   · simp only [Res.bind_ok]
     have hok1 := parsePows_ok len 64 _ (by simp) parsePows_init
     have hp := parsePows_spec len 64 _ (by simp) parsePows_init hok1

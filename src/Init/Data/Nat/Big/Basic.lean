@@ -675,26 +675,211 @@ decreasing_by
   let st ← ofDecimalLoop b (lo + len) lo ⟨BigNat.empty, 0, 0⟩
   mulAddSmall st.acc (pow10 st.ndig 1).toUInt64 st.chunk.toUInt64
 
+/-! ## Fast parsing -/
+
+public theorem natToUSize_toNat_of_lt (k : Nat) (h : k < USize.size) : k.toUSize.toNat = k := by
+  rw [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt h]
+
+public theorem toNat_sub_toUSize (x : USize) (k : Nat) (h : k ≤ x.toNat) :
+    (x - k.toUSize).toNat = x.toNat - k := by
+  have hk' := natToUSize_toNat_of_lt k (Nat.lt_of_le_of_lt h x.toNat_lt_size)
+  rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega)), hk']
+
+/-- `10^19`, the largest power of ten below `2^64`. -/
+@[inline, expose] public def ten19 : UInt64 := 10000000000000000000
+
+
+/-- `acc * 10^k` plus the value of the `k` digits `b[i, i + k)`. -/
+@[expose] public def readDigits (b : ByteArray) (i : Nat) : Nat → UInt64 → UInt64
+  | 0, acc => acc
+  | k + 1, acc => readDigits b (i + 1) k (acc * 10 + (b[i]! - 48).toUInt64)
+
+/-- The value of the four digits at `b[i, i + 4)`. -/
+@[inline, expose] public def read4 (b : ByteArray) (i : Nat) : UInt64 :=
+  let d0 := (b[i]! - 48).toUInt64
+  let d1 := (b[i + 1]! - 48).toUInt64
+  let d2 := (b[i + 2]! - 48).toUInt64
+  let d3 := (b[i + 3]! - 48).toUInt64
+  (d0 * 10 + d1) * 100 + (d2 * 10 + d3)
+
+/-- `readDigits b i 19 0`, four digits at a time. -/
+@[inline, expose] public def read19 (b : ByteArray) (i : Nat) : UInt64 :=
+  let a := read4 b i
+  let a := a * 10000 + read4 b (i + 4)
+  let a := a * 10000 + read4 b (i + 8)
+  let a := a * 10000 + read4 b (i + 12)
+  readDigits b (i + 16) 3 a
+
+/-- The high digit of `10^38`. -/
+@[inline, expose] public def ten38Hi : UInt64 := 5421010862427522170
+/-- The low digit of `10^38`. -/
+@[inline, expose] public def ten38Lo : UInt64 := 687399551400673280
+
+/--
+`a[0, len) * 10^38 + c1 * 2^64 + c0` in place, where digits `i` and above are still to do; the high
+digits go to `a[len]` and `a[len + 1]`.
+-/
+@[expose] public def mulAdd38Loop (a : BigNat) (len : USize) (hlen : len.toNat + 2 ≤ a.n) (i : USize)
+    (_hi : i.toNat ≤ len.toNat) (c0 c1 : UInt64) : BigNat :=
+  if h : i < len then
+    have hi' := USize.lt_iff_toNat_lt.mp h
+    let x := a.get i (by omega)
+    let t := mulAdd x ten38Lo c0 0
+    let u := mulAdd x ten38Hi c1 t.2
+    mulAdd38Loop (a.set i (by omega) t.1) len (by simp; omega) (i + 1)
+      (by rw [toNat_succ_of_lt h]; omega) u.1 u.2
+  else
+    have h1 : (len + 1).toNat = len.toNat + 1 :=
+      toNat_succ_of_lt_size (by have := a.n_lt_size; omega)
+    ((a.set len (by omega) c0).set (len + 1) (by rw [n_set, h1]; omega) c1)
+termination_by len.toNat - i.toNat
+decreasing_by rw [toNat_succ_of_lt h]; omega
+
+@[simp] public theorem n_mulAdd38Loop (a len hlen i hi c0 c1) :
+    (mulAdd38Loop a len hlen i hi c0 c1).n = a.n := by
+  fun_induction mulAdd38Loop a len hlen i hi c0 c1 <;> simp_all
+
+/-- Multiplies `a[0, len)` by `10^38` and adds the next 38 digits from `b[i, ...)`, `m` times. -/
+@[expose] public def parseSteps (b : ByteArray) :
+    (m : Nat) → (i : Nat) → (a : BigNat) → (len : USize) → len.toNat + 2 * m ≤ a.n → BigNat
+  | 0, _, a, _, _ => a
+  | m + 1, i, a, len, h =>
+    let hi := read19 b i
+    let lo := read19 b (i + 19)
+    let c0 := hi * ten19 + lo
+    let c1 := UInt64.mulHi hi ten19 + (if c0 < lo then 1 else 0)
+    have h2 : (len + 2).toNat = len.toNat + 2 :=
+      toNat_add_of_lt_size (by rw [two_usize_toNat]; have := a.n_lt_size; omega) |>.trans
+        (by rw [two_usize_toNat])
+    parseSteps b m (i + 38) (mulAdd38Loop a len (by omega) 0 (by simp) c0 c1) (len + 2)
+      (by rw [n_mulAdd38Loop]; omega)
+
+/--
+The value of the decimal digits `b[lo, lo + len)`, which must all be digits: 38 at a time, after the
+first `len % 38`, by multiplying in place by `10^38`.
+-/
+@[expose] public def ofDigitsFast (b : ByteArray) (lo len : Nat) : Res BigNat :=
+  let m := len / 38
+  if h : (2 * m + 2) * 8 ≤ maxBytes then
+    have hk : (2 * m + 2).toUSize.toNat = 2 * m + 2 :=
+      natToUSize_toNat_of_lt _ (by have := maxBytes_lt; omega)
+    let f := len % 38
+    let hi := readDigits b lo (f - 19) 0
+    let lw := readDigits b (lo + (f - 19)) (f - (f - 19)) 0
+    let c0 := hi * ten19 + lw
+    let c1 := UInt64.mulHi hi ten19 + (if c0 < lw then 1 else 0)
+    let z := zeros (2 * m + 2).toUSize (by rw [hk]; exact h)
+    have hz : z.n = 2 * m + 2 := by simp only [z, n_zeros]; exact hk
+    let z' := (z.set 0 (by simp; omega) c0).set 1 (by simp; omega) c1
+    have hz' : z'.n = 2 * m + 2 := by simp [z', hz]
+    pure (parseSteps b m (lo + f) z' 2 (by rw [hz', two_usize_toNat]; omega)).normalize
+  else ofDigits b lo len
+
+
 /-! ## Printing -/
 
-/-- Pushes the base-`10^9` digits of `a` to `acc`, least significant first, two at a time. -/
-@[expose] public def chunksLoop (a : BigNat) (acc : Array UInt32) : Array UInt32 := Id.run do
-  let mut a := a
-  let mut acc := acc
-  while a.usize != 0 do
-    let p := divModSmall a 1000000000000000000
-    acc := acc.push (p.2 % 1000000000).toUInt32
-    if p.1.usize != 0 || p.2 ≥ 1000000000 then
-      acc := acc.push (p.2 / 1000000000).toUInt32
-    a := p.1
-  return acc
+public theorem size_uset' (b : ByteArray) (i : USize) (v : UInt8) (h) :
+    (b.uset i v h).size = b.size := by
+  rcases b with ⟨arr⟩; simp [ByteArray.uset, Array.uset, ByteArray.size]
 
-/-- The decimal representation of the number with the base-`10^9` chunks `chunks`, lowest first. -/
-@[expose] public def renderDecimal (chunks : Array UInt32) : String :=
-  if chunks.isEmpty then "0" else
-    let top := toString chunks.back!
-    chunks.pop.foldr (init := top) fun c s =>
-      let d := toString c
-      s ++ "".pushn '0' (9 - d.length) ++ d
+public theorem getElem_uset' (b : ByteArray) (i : USize) (v : UInt8) (h) (j : Nat)
+    (hj : j < (b.uset i v h).size) :
+    (b.uset i v h)[j] = if i.toNat = j then v else b[j]'(by rw [size_uset' b] at hj; exact hj) := by
+  rcases b with ⟨arr⟩
+  simp only [ByteArray.uset, Array.uset, ByteArray.getElem_eq_getElem_data, Array.getElem_set]
+
+public theorem getElem_replicate' (n : Nat) (v : UInt8) (j : Nat) (hj : j < (ByteArray.replicate n v).size) :
+    (ByteArray.replicate n v)[j] = v := by
+  simp only [ByteArray.replicate, ByteArray.getElem_eq_getElem_data, Array.getElem_replicate]
+
+
+/--
+`L` bytes, all ASCII, for decimal digits written in place; a valid UTF-8 encoding at any time.
+-/
+public structure DecBuf (L : Nat) where
+  bytes : ByteArray
+  size_eq : bytes.size = L
+  ascii : ∀ i (h : i < bytes.size), bytes[i].toNat < 128
+
+public theorem utf8EncodeChar_ofUInt8 (x : UInt8) (h : x.toNat < 128) :
+    String.utf8EncodeChar (Char.ofUInt8 x) = [x] := by
+  have h1 : (Char.ofUInt8 x).val.toNat = x.toNat := by simp [Char.ofUInt8]
+  simp only [String.utf8EncodeChar, h1, show x.toNat ≤ 0x7f by omega, ↓reduceIte, List.cons.injEq,
+    and_true]
+  exact UInt8.toNat_inj.mp (by simp)
+
+public theorem flatMap_ofUInt8 (l : List UInt8) (h : ∀ x ∈ l, x.toNat < 128) :
+    (l.map Char.ofUInt8).flatMap String.utf8EncodeChar = l := by
+  induction l with
+  | nil => rfl
+  | cons x l ih =>
+    rw [List.map_cons, List.flatMap_cons, utf8EncodeChar_ofUInt8 x (h x (by simp)),
+      ih (fun y hy => h y (by simp [hy]))]
+    rfl
+
+/-- A byte array of ASCII bytes is valid UTF-8. -/
+public theorem isValidUTF8_of_ascii (b : ByteArray) (h : ∀ i (hi : i < b.size), b[i].toNat < 128) :
+    b.IsValidUTF8 := by
+  refine .intro (b.data.toList.map Char.ofUInt8) ?_
+  have hl : ∀ x ∈ b.data.toList, x.toNat < 128 := by
+    intro x hx
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    have hi' : i < b.size := by rw [← ByteArray.size_data]; simpa using hi
+    have := h i hi'
+    rw [ByteArray.getElem_eq_getElem_data] at this
+    simpa using this
+  simp only [List.utf8Encode, flatMap_ofUInt8 _ hl]
+
+/-- The digit byte `48 + d % 10`. -/
+@[inline, expose] public def digitByte (d : UInt64) : UInt8 := (d % 10 + 48).toUInt8
+
+public theorem digitByte_toNat (d : UInt64) : (digitByte d).toNat = d.toNat % 10 + 48 := by
+  have : d.toNat % 10 < 10 := Nat.mod_lt _ (by decide)
+  simp only [digitByte, UInt64.toNat_toUInt8, UInt64.toNat_add, UInt64.toNat_mod]
+  simp only [UInt64.reduceToNat]
+  omega
+
+/-- Writes the digit `d % 10` at `i`. -/
+@[inline, expose] public def DecBuf.write {L : Nat} (s : DecBuf L) (i : USize) (h : i.toNat < L)
+    (d : UInt64) : DecBuf L where
+  bytes := s.bytes.uset i (digitByte d) (by rw [s.size_eq]; exact h)
+  size_eq := by rw [size_uset', s.size_eq]
+  ascii := by
+    intro j hj
+    rw [getElem_uset']
+    split
+    · rw [digitByte_toNat]; have := Nat.mod_lt d.toNat (show 0 < 10 by decide); omega
+    · exact s.ascii _ _
+
+/-- `L` bytes `'0'`. -/
+@[inline, expose] public def DecBuf.zeros (L : Nat) : DecBuf L where
+  bytes := ByteArray.replicate L 48
+  size_eq := size_replicate L 48
+  ascii := by
+    intro i hi
+    rw [getElem_replicate']; decide
+
+/-- Writes the `k` low decimal digits of `d`, the last one at `pos - 1`. -/
+@[expose] public def writeDigits {L : Nat} (s : DecBuf L) (pos : USize) (hpos : pos.toNat ≤ L) :
+    (k : Nat) → k ≤ pos.toNat → UInt64 → DecBuf L
+  | 0, _, _ => s
+  | k + 1, hk, d =>
+    have h1 : (pos - 1).toNat = pos.toNat - 1 := toNat_pred (by omega)
+    writeDigits (s.write (pos - 1) (by omega) d) (pos - 1) (by omega) k (by omega) (d / 10)
+
+/-- The string of the ASCII bytes `s[st, L)`. -/
+@[inline, expose] public def DecBuf.toString {L : Nat} (s : DecBuf L) (st : Nat) : String :=
+  String.ofByteArray (s.bytes.extract st L) (isValidUTF8_of_ascii _ (by
+    intro i hi
+    rw [ByteArray.getElem_extract]
+    exact s.ascii _ _))
+
+/-- The index of the first byte of `s[i, L - 1)` that is not `'0'`, or `L - 1`. -/
+@[expose] public def DecBuf.firstNonzero {L : Nat} (s : DecBuf L) (i : Nat) : Nat :=
+  if h : i + 1 < L then
+    if s.bytes[i]'(by rw [s.size_eq]; omega) == 48 then s.firstNonzero (i + 1) else i
+  else i
+termination_by L - i
+
 
 end Lean.Runtime.Big

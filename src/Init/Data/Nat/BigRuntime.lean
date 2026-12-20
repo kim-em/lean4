@@ -96,6 +96,16 @@ public structure NumRepr where
   if h : i < b.size then '0'.toUInt8 ≤ b[i] && b[i] ≤ '9'.toUInt8 && digitsFrom b (i + 1) else true
 termination_by b.size - i
 
+/-- Whether the bytes `b[i, stop)` are decimal digits, by `USize` indices. -/
+@[expose] public def digitsIn (b : @& ByteArray) (stop : USize) (hstop : stop.toNat ≤ b.size)
+    (i : USize) : Bool :=
+  if h : i < stop then
+    have hi := USize.lt_iff_toNat_lt.mp h
+    if b.uget i (by omega) - '0'.toUInt8 < 10 then digitsIn b stop hstop (i + 1) else false
+  else true
+termination_by stop.toNat - i.toNat
+decreasing_by rw [toNat_succ_of_lt h]; omega
+
 @[expose] public def gcdUSize (a b : USize) : USize := if _h : b = 0 then a else gcdUSize b (a % b)
 termination_by b.toNat
 decreasing_by
@@ -219,8 +229,8 @@ optional `-`.
 
 /-! ## Parsing strings -/
 
-/-- The value of the decimal digits in `s[start, stop)` if `scanDigits` accepts them. -/
-@[inline, expose] public def digitsToNat (s : @& String) (strict : Bool) (start stop : Nat) :
+/-- `digitsToNat` by `scanDigits`, and `collectDigits` for more than 19 digits. -/
+@[inline, expose] public def digitsToNatSlow (s : @& String) (strict : Bool) (start stop : Nat) :
     Option Nat :=
   match scanDigits s strict stop start false 0 0 with
   | none => none
@@ -230,6 +240,22 @@ optional `-`.
     else
       let b := collectDigits s stop start (ByteArray.emptyWithCapacity cnt)
       some (R.ofBigNat (ofDigitsDC b 0 b.size).get)
+
+/--
+The value of the decimal digits in `s[start, stop)` if `scanDigits` accepts them: for more than 19
+bytes that are all digits, by `ofDigitsDC` on the bytes of `s` directly.
+-/
+@[inline, expose] public def digitsToNat (s : @& String) (strict : Bool) (start stop : Nat) :
+    Option Nat :=
+  -- more than 19 bytes, all digits: parse the bytes of `s` in place
+  if h : 19 < stop - start ∧ stop ≤ s.utf8ByteSize ∧ stop < USize.size then
+    let b := s.toUTF8
+    have hb : stop.toUSize.toNat ≤ b.size := by
+      rw [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt h.2.2]; exact h.2.1
+    if digitsIn b stop.toUSize hb start.toUSize then
+      some (R.ofBigNat (ofDigitsDC b start (stop - start)).get)
+    else R.digitsToNatSlow s strict start stop
+  else R.digitsToNatSlow s strict start stop
 
 /--
 The value of `s` as `String.Slice.toNat?` computes it: `none` unless `s` is a non-empty sequence of

@@ -626,51 +626,140 @@ decreasing_by
 
 /-! ## Printing -/
 
-/-- Below this many digits, `chunksRec` converts by repeated division by `10^18`. -/
-@[expose] public def decimalBasecaseDigits : Nat := 64
+/-- Möller and Granlund's reciprocal `⌊(2^128 - 1) / 10^19⌋ - 2^64` of `10^19`. -/
+@[inline, expose] public def ten19Recip : UInt64 := 15581492618384294730
 
-/-- Below this many digits, `toDecimal` converts by repeated division by `10^18` alone. -/
-@[expose] public def decimalSplitDigits : Nat := 160
+/--
+Möller and Granlund's estimate of the quotient of `r * 2^64 + x` by `10^19` with the reciprocal
+`ten19Recip`, as in `udiv_qrnnd_preinv`.
+-/
+@[inline, expose] public def div19Est (r x : UInt64) : UInt64 :=
+  let lo := ten19Recip * r
+  let q0 := lo + x
+  let q1 := UInt64.mulHi ten19Recip r + r + 1 + (if q0 < lo then 1 else 0)
+  let m := x - q1 * ten19
+  let q1 := if m > q0 then q1 - 1 else q1
+  let m := if m > q0 then m + ten19 else m
+  if m ≥ ten19 then q1 + 1 else q1
 
-/-- Extends `acc`, which ends in a power of `10^9`, by squares that have at most `n` digits. -/
+/--
+The quotient of `r * 2^64 + x` by `10^19`, for `r < 10^19`: `div19Est`, checked, and computed by
+`divWide` if the check fails, which it does not.
+-/
+@[inline, expose] public def div19 (r x : UInt64) : UInt64 :=
+  let q := div19Est r x
+  let rem := x - q * ten19
+  if UInt64.mulHi q ten19 + (if x < rem then 1 else 0) == r && rem < ten19 then q
+  else UInt64.divWide r x ten19
+
+/--
+Divides the digits `a[0, j)` by `10^19` in place, from the top, where `r` is the remainder so far,
+and stores the remainder in digit `sc`.
+-/
+@[expose] public def div19Loop (a : BigNat) (sc : USize) (hsc : sc.toNat < a.n) (j : USize)
+    (hj : j.toNat ≤ sc.toNat) (r : UInt64) : BigNat :=
+  if h : 0 < j.toNat then
+    have hp := toNat_pred h
+    let x := a.get (j - 1) (by omega)
+    let q := div19 r x
+    div19Loop (a.set (j - 1) (by omega) q) sc (by simp; omega) (j - 1) (by omega) (x - q * ten19)
+  else a.set sc hsc r
+termination_by j.toNat
+decreasing_by omega
+
+@[simp] public theorem n_div19Loop (a sc hsc j hj r) : (div19Loop a sc hsc j hj r).n = a.n := by
+  fun_induction div19Loop a sc hsc j hj r <;> simp_all
+
+/--
+Writes the digits of `a[0, len)`, 19 per pass, ending before `pos`, by dividing in place by `10^19`;
+digit `sc` holds each remainder.
+-/
+@[expose] public def toDecimalBase {L : Nat} (a : BigNat) (sc : USize) (hsc : sc.toNat < a.n)
+    (len : USize) (hlen : len.toNat ≤ sc.toNat) (s : DecBuf L) (pos : USize)
+    (hpos : pos.toNat ≤ L) : DecBuf L :=
+  if h : 0 < len.toNat ∧ 19 ≤ pos.toNat then
+    have hp := toNat_pred h.1
+    let a' := div19Loop a sc hsc len hlen 0
+    have hn : a'.n = a.n := n_div19Loop ..
+    let len' := if a'.get (len - 1) (by omega) == 0 then len - 1 else len
+    have hl : len'.toNat ≤ sc.toNat := by simp only [len']; split <;> omega
+    have h19 := toNat_sub_toUSize pos 19 h.2
+    toDecimalBase a' sc (by omega) len' hl
+      (writeDigits s pos hpos 19 h.2 (a'.get sc (by omega))) (pos - (19 : Nat).toUSize) (by omega)
+  else s
+termination_by pos.toNat
+decreasing_by omega
+
+
+/-- Below this many digits, `toDecimalRec` converts by `toDecimalBase`. -/
+@[expose] public def decimalSplitDigits : Nat := 20
+
+/--
+Writes the digits of `a`, zero-padded, ending before `pos`, by `toDecimalBase` on a copy of `a` with a
+spare digit for the remainders.
+-/
+@[expose] public def toDecimalLeaf {L : Nat} (a : BigNat) (s : DecBuf L) (pos : USize)
+    (hpos : pos.toNat ≤ L) : Res (DecBuf L) := do
+  let c ← if h : (a.n + 1) * 8 ≤ maxBytes then
+      pure (zeros (a.usize + 1) (by rw [a.usize_succ_toNat]; exact h))
+    else Res.oom ()
+  if h : a.n < c.n then
+    let c' := copyLoop a a.usize 0 0 a.usize_toNat c (by simp [a.usize_toNat]; omega) (by simp)
+    have hc : c'.n = c.n := n_copyLoop ..
+    pure (toDecimalBase c' a.usize (by rw [hc, a.usize_toNat]; exact h) a.usize (Nat.le_refl _) s
+      pos hpos)
+  else pure s
+
+/-- Extends `acc`, which ends in `10^(19 * 2^(acc.size - 1))`, by squares of at most `n + 1` digits. -/
 @[expose] public def decimalPows (n : Nat) : Nat → Array BigNat → Res (Array BigNat)
   | 0, acc => pure acc
   | fuel + 1, acc =>
     let p := acc.back!
-    if 2 * p.n ≤ n && (2 * p.n + 1) * 8 ≤ maxBytes then do decimalPows n fuel (acc.push (← mul p p))
+    if 2 * p.n ≤ n + 1 && (2 * p.n + 1) * 8 ≤ maxBytes then do
+      decimalPows n fuel (acc.push (← mul p p))
     else pure acc
 
-/-- Pushes the base-`10^9` chunks of `a` to `acc`, padded with zeros to at least `len` chunks. -/
-@[expose] public def chunksPadded (a : BigNat) (len : Nat) (acc : Array UInt32) : Array UInt32 :=
-  let target := acc.size + len
-  let acc := chunksLoop a acc
-  acc ++ Array.replicate (target - acc.size) 0
-
 /--
-Pushes the base-`10^9` chunks of `a` to `acc`, padded with zero chunks to at least `len` chunks. At
-level `i + 1`, splits `a` by `pows[i]`, which is `10^(9 * 2^i)`, and converts both halves at level
-`i`, the low one padded to `2^i` chunks unless the high one is zero.
+Writes the digits of `a`, zero-padded, ending before `pos`. At level `k + 1`, splits `a` by
+`pows[k]`, which is `10^(19 * 2^k)`, writes the remainder at level `k` and the quotient, unless it is
+zero, at level `k` ending `19 * 2^k` digits further left.
 -/
-@[expose] public def chunksRec (pows : Array BigNat) :
-    Nat → BigNat → Nat → Array UInt32 → Res (Array UInt32)
-  | 0, a, len, acc => pure (chunksPadded a len acc)
-  | i + 1, a, len, acc =>
-    if h : i < pows.size ∧ decimalBasecaseDigits ≤ a.n ∧ (a.n + 3) * 8 ≤ maxBytes then do
-      let p ← divMod a pows[i]
-      if p.1.usize == 0 then chunksRec pows i p.2 len acc
-      else chunksRec pows i p.1 (len - 2 ^ i) (← chunksRec pows i p.2 (2 ^ i) acc)
-    else pure (chunksPadded a len acc)
+@[expose] public def toDecimalRec {L : Nat} (pows : Array BigNat) :
+    Nat → BigNat → DecBuf L → (pos : USize) → pos.toNat ≤ L → Res (DecBuf L)
+  | 0, a, s, pos, hpos => toDecimalLeaf a s pos hpos
+  | k + 1, a, s, pos, hpos =>
+    if h : k < pows.size ∧ decimalSplitDigits ≤ a.n ∧ (a.n + 3) * 8 ≤ maxBytes then
+      if a.n < pows[k].n then toDecimalRec pows k a s pos hpos
+      else if hk : 19 * 2 ^ k ≤ pos.toNat then do
+        let p ← divMod a pows[k]
+        let s ← toDecimalRec pows k p.2 s pos hpos
+        if p.1.usize == 0 then pure s
+        else
+          have h' := toNat_sub_toUSize pos (19 * 2 ^ k) hk
+          toDecimalRec pows k p.1 s (pos - (19 * 2 ^ k).toUSize) (by omega)
+      else toDecimalLeaf a s pos hpos
+    else toDecimalLeaf a s pos hpos
 
 /-- The decimal representation of `a`. -/
 @[expose] public def toDecimal (a : BigNat) : Res String :=
-  if a.n < decimalSplitDigits then pure (renderDecimal (chunksLoop a #[])) else do
-    let pows ← decimalPows a.n 64 #[ofUInt64 1000000000]
-    return renderDecimal (← chunksRec pows pows.size a 0 #[])
+  if a.usize == 0 then pure "0" else
+  let L := 19 * (a.n + a.n / 63 + 1)
+  have hL : L < USize.size := by
+    have := a.n_le; have := maxBytes_lt; have := eight_le_maxBytes
+    simp only [L]; omega
+  have hp : L.toUSize.toNat ≤ L := by rw [natToUSize_toNat_of_lt L hL]; exact Nat.le_refl _
+  do
+    let s ← if a.n < decimalSplitDigits then toDecimalLeaf a (DecBuf.zeros L) L.toUSize hp
+      else do
+        let pows ← decimalPows a.n 64 #[ofUInt64 ten19]
+        toDecimalRec pows pows.size a (DecBuf.zeros L) L.toUSize hp
+    return s.toString (s.firstNonzero 0)
+
 
 /-! ## Parsing -/
 
-/-- Below this many digits, `ofDigitsRec` parses by the chunk loop `ofDigits`. -/
-@[expose] public def parseBasecaseDigits : Nat := 1024
+/-- Below this many digits, `ofDigitsRec` parses by `ofDigitsFast`. -/
+@[expose] public def parseBasecaseDigits : Nat := 3000
 
 /--
 Extends `acc`, which ends in `10^(9 * 2^(acc.size - 1))`, by squares until `9 * 2^acc.size` is at
@@ -691,7 +780,7 @@ The value of the decimal digits `b[lo, lo + len)`. At level `i + 1`, splits off 
 -/
 @[expose] public def ofDigitsRec (pows : Array BigNat) (b : ByteArray) :
     Nat → Nat → Nat → Res BigNat
-  | 0, lo, len => ofDigits b lo len
+  | 0, lo, len => ofDigitsFast b lo len
   | i + 1, lo, len =>
     if h : i < pows.size ∧ parseBasecaseDigits < len then
       let l := 9 <<< i
@@ -701,11 +790,11 @@ The value of the decimal digits `b[lo, lo + len)`. At level `i + 1`, splits off 
         if (hi.n + pows[i].n + lw.n + 2) * 8 ≤ maxBytes then add (← mul hi pows[i]) lw
         else ofDigits b lo len
       else ofDigitsRec pows b i lo len
-    else ofDigits b lo len
+    else ofDigitsFast b lo len
 
 /-- The value of the decimal digits `b[lo, lo + len)`, which must all be digits. -/
 @[expose] public def ofDigitsDC (b : ByteArray) (lo len : Nat) : Res BigNat :=
-  if len ≤ parseBasecaseDigits then ofDigits b lo len else do
+  if len ≤ parseBasecaseDigits then ofDigitsFast b lo len else do
     let pows ← parsePows len 64 #[ofUInt64 1000000000]
     ofDigitsRec pows b pows.size lo len
 
