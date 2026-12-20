@@ -278,11 +278,12 @@ until the top two digits of the window are zero, at most `fuel` times.
 
 /--
 The slow path of `divNLoop2`: corrects the two quotient digits `q0 + q1 * 2^64` by `fixup2` and
-writes them to `q[j]` and `q[j+1]`.
+writes them to `q[j]` and `q[j+1]`. The estimate of `estimate2` is at most two above the quotient,
+for a normalized divisor, so two corrections suffice.
 -/
 @[expose] public def fixStep (v : BigNat) (n j : USize) (q0 q1 : UInt64) (q u : BigNat)
     (hq : j.toNat + 1 < q.n) (hu : j.toNat + n.toNat + 1 < u.n) : BigNat × BigNat :=
-  let f := fixup2 v n j q0 q1 u hu (q0.toNat + 2 ^ 64 * q1.toNat)
+  let f := fixup2 v n j q0 q1 u hu 2
   (set2 q j hq f.2.1 f.2.2, f.1)
 
 @[simp] public theorem n_fixStep_fst (v n j q0 q1 q u hq hu) :

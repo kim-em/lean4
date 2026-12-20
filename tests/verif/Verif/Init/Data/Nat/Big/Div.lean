@@ -1007,6 +1007,115 @@ public theorem estimate2_spec (dinv w4 w3 w2 w1 w0 v1 v2 v3 : UInt64) (k vlow wl
   · exact Nat.le_trans hle (top5_le _ _ _ _ _ _ hw0 htop hB)
 
 /--
+An estimate `Q` of the quotient `W / V` by the exact quotient `T / D` of the top digits, with
+`T M ≤ W`, `V < (D + 1) M`, `W < V base²` and `D ≥ base² / 2`, is at most two too big.
+-/
+public theorem quot_est_le (T Q R D M V W : Nat) (hT : T = Q * D + R) (hTW : T * M ≤ W)
+    (hV : V < (D + 1) * M) (hWV : W < V * (base * base)) (hD : base * base ≤ 2 * D) :
+    Q ≤ W / V + 2 := by
+  have hVpos : 0 < V := Nat.pos_of_ne_zero fun h => by simp [h] at hWV
+  refine Nat.le_of_not_lt fun hlt => ?_
+  generalize hq : W / V = q at hlt
+  have hdm := Nat.div_add_mod W V
+  have hmod := Nat.mod_lt W hVpos
+  rw [hq] at hdm
+  -- `T < (D + 1) (q + 1)`, so that `2 D < q + 1`
+  have h1 : W < V * (q + 1) := by rw [Nat.mul_succ]; lia
+  have h2 : V * (q + 1) < (D + 1) * M * (q + 1) := Nat.mul_lt_mul_of_pos_right hV (by lia)
+  have h3 : T * M < (D + 1) * (q + 1) * M := by rw [Nat.mul_right_comm]; lia
+  have h4 : T < (D + 1) * (q + 1) := Nat.lt_of_mul_lt_mul_right h3
+  have h5 : (q + 3) * D ≤ Q * D := Nat.mul_le_mul_right _ (by lia)
+  have e1 : (q + 3) * D = (q + 1) * D + 2 * D := by grind
+  have e2 : (D + 1) * (q + 1) = (q + 1) * D + (q + 1) := by grind
+  have hQD : Q * D ≤ T := by lia
+  have h6 : 2 * D < q + 1 := by lia
+  -- and `T < (D + 1) base² ≤ (D + 1) 2 D`, while `Q ≥ 2 D + 3`
+  have h7 : V * (base * base) < (D + 1) * M * (base * base) :=
+    Nat.mul_lt_mul_of_pos_right hV (by decide)
+  have h8 : T * M < (D + 1) * (base * base) * M := by rw [Nat.mul_right_comm]; lia
+  have h9 : T < (D + 1) * (base * base) := Nat.lt_of_mul_lt_mul_right h8
+  have h10 : (D + 1) * (base * base) ≤ (D + 1) * (2 * D) := Nat.mul_le_mul_left _ hD
+  have h11 : (2 * D + 3) * D ≤ Q * D := Nat.mul_le_mul_right _ (by lia)
+  have e3 : (D + 1) * (2 * D) = 2 * (D * D) + 2 * D := by grind
+  have e4 : (2 * D + 3) * D = 2 * (D * D) + 3 * D := by grind
+  lia
+
+/--
+The two-digit estimate of `estimate2`, when its steps check, is at most two above the quotient, for
+a normalized divisor and a window below `V base²`: so two corrections suffice.
+-/
+public theorem estimate2_le (dinv w4 w3 w2 w1 w0 v1 v2 v3 : UInt64) (k vlow wlow V W : Nat)
+    (hV : V = ((v1.toNat * base + v2.toNat) * base + v3.toNat) * base ^ k + vlow) (hvlow : vlow < base ^ k)
+    (hW : W = ((((w4.toNat * base + w3.toNat) * base + w2.toNat) * base + w1.toNat) * base + w0.toNat) *
+      base ^ k + wlow) (hnorm : base ≤ 2 * v1.toNat) (hWV : W < V * (base * base))
+    (hok : (estimate2 dinv w4 w3 w2 w1 w0 v1 v2 v3).2.2 = true) :
+    (estimate2 dinv w4 w3 w2 w1 w0 v1 v2 v3).2.1.toNat +
+      (estimate2 dinv w4 w3 w2 w1 w0 v1 v2 v3).1.toNat * base ≤ W / V + 2 := by
+  rw [estimate2_ok] at hok
+  unfold estimate2
+  dsimp only
+  generalize div32 dinv w4 w3 w2 v1 v2 = A at *
+  generalize div32 dinv A.2.1 A.2.2 w1 v1 v2 = C at *
+  obtain ⟨qa, ra1, ra0⟩ := A
+  obtain ⟨qb, rb1, rb0⟩ := C
+  dsimp only at hok ⊢
+  simp only [Bool.and_eq_true] at hok
+  obtain ⟨sA, -⟩ := div32Ok_spec _ _ _ _ _ _ _ _ hok.1
+  obtain ⟨sB, -⟩ := div32Ok_spec _ _ _ _ _ _ _ _ hok.2
+  have htop : ((w4.toNat * base + w3.toNat) * base + w2.toNat) * base + w1.toNat =
+      (qb.toNat + qa.toNat * base) * (v1.toNat * base + v2.toNat) + (rb1.toNat * base + rb0.toNat) := by
+    have e : ((w4.toNat * base + w3.toNat) * base + w2.toNat) * base + w1.toNat =
+        (w4.toNat * base ^ 2 + w3.toNat * base + w2.toNat) * base + w1.toNat := by grind
+    rw [e, sA]
+    have e2 : (qa.toNat * (v1.toNat * base + v2.toNat) + (ra1.toNat * base + ra0.toNat)) * base + w1.toNat =
+        qa.toNat * (v1.toNat * base + v2.toNat) * base +
+          (ra1.toNat * base ^ 2 + ra0.toNat * base + w1.toNat) := by grind
+    rw [e2, sB]
+    grind
+  -- the estimate before the corrections is at most two too big
+  have hQ : qb.toNat + qa.toNat * base ≤ W / V + 2 := by
+    have hv3 := v3.toNat_lt
+    have hw0 := w0.toNat_lt
+    simp only [two_pow_64] at hv3 hw0
+    refine quot_est_le _ _ _ _ (base * base ^ k) V W htop ?_ ?_ hWV ?_
+    · rw [hW, ← Nat.mul_assoc]
+      exact Nat.le_add_right_of_le (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))
+    · rw [hV]
+      have h1 : ((v1.toNat * base + v2.toNat) * base + v3.toNat + 1) * base ^ k ≤
+          (v1.toNat * base + v2.toNat + 1) * (base * base ^ k) := by
+        rw [← Nat.mul_assoc]
+        exact Nat.mul_le_mul_right _ (by simp only [base_eq] at *; lia)
+      rw [Nat.add_mul (_ * base + v3.toNat) 1, Nat.one_mul] at h1
+      lia
+    · have := Nat.mul_le_mul_right base hnorm
+      have := Nat.mul_le_mul_right base (Nat.le_add_right (v1.toNat * base) v2.toNat)
+      grind
+  -- and the corrections only decrease it
+  split
+  · next hf =>
+    have hf := test2_spec _ _ _ _ _ _ hf
+    have hQ1 : 1 ≤ qb.toNat + qa.toNat * base := by
+      rcases Nat.eq_zero_or_pos (qb.toNat + qa.toNat * base) with h | h
+      · rw [h, Nat.zero_mul] at hf; lia
+      · exact h
+    have hd := dec2 qb qa hQ1
+    generalize (if rb0 + v2 < v2 then (1 : UInt64) else 0) = cy
+    generalize (if qb == 0 then qa - 1 else qa) = q1' at hd ⊢
+    generalize qb - 1 = q0' at hd ⊢
+    split
+    · next hc =>
+      simp only [Bool.and_eq_true] at hc
+      have hf2 := test2_spec _ _ _ _ _ _ hc.2
+      have hQ2 : 1 ≤ q0'.toNat + q1'.toNat * base := by
+        rcases Nat.eq_zero_or_pos (q0'.toNat + q1'.toNat * base) with h | h
+        · rw [h, Nat.zero_mul] at hf2; lia
+        · exact h
+      rw [dec2 _ _ hQ2, hd]
+      lia
+    · rw [hd]; lia
+  · exact hQ
+
+/--
 After subtracting `Q * V` from the window `W` with `W / V ≤ Q < 2^128`, either `Q` is exact and nothing
 borrowed, or `Q` is too big, the subtraction borrowed, and the top two digits of the window are not
 both zero. `P = 2^(64 j)` scales the window and `Bn = 2^(64 n)`.
@@ -1402,9 +1511,19 @@ public theorem divNLoop2_spec (v : BigNat) (n : USize) (hn3 hnv) (vtop vsec vthd
       obtain ⟨h0, h1⟩ := hiff.mpr hlt0
       simp only [Bool.and_eq_true, beq_iff_eq]
       exact ⟨UInt64.toNat_inj.mp (by rw [hget0, h0]; rfl), UInt64.toNat_inj.mp (by rw [hget1, h1]; rfl)⟩
-    obtain ⟨f1, f2, f3⟩ := fixup2_spec v n j V _ _ hv2 hVpos hVlt hLo (e.2.1.toNat + 2 ^ 64 * e.1.toNat)
-      e.2.1 e.1 u1 (by rw [hu1]; lia) k hk hQ (by rw [Nat.mul_comm (2 ^ 64)]; exact Nat.le_add_left _ _)
-      hsub
+    -- the window is below `V base²`, so the estimate is at most two too big
+    have hWV : u.valFrom j.toNat (n.toNat + 2) < V * (base * base) := by
+      have e : V * 2 ^ (64 * j1.toNat) = 2 ^ (64 * j.toNat) * (V * (base * base)) := by
+        rw [← hj2, show 64 * (j.toNat + 2) = 64 * j.toNat + 64 + 64 by lia, Nat.pow_add, Nat.pow_add]
+        grind
+      refine Nat.lt_of_mul_lt_mul_left (a := 2 ^ (64 * j.toNat)) ?_
+      rw [← e]
+      lia
+    have hQ2 : e.2.1.toNat + e.1.toNat * 2 ^ 64 ≤ u.valFrom j.toNat (n.toNat + 2) / V + 2 :=
+      estimate2_le dinv _ _ _ _ _ vtop vsec vthd _ _ _ V _ hVdec (by rw [base_pow]; exact v.valUpTo_lt _)
+        hWdec hnorm hWV he
+    obtain ⟨f1, f2, f3⟩ := fixup2_spec v n j V _ _ hv2 hVpos hVlt hLo 2
+      e.2.1 e.1 u1 (by rw [hu1]; lia) k hk hQ hQ2 hsub
     obtain ⟨r1, r2, r3, r4⟩ := next2_spec q u _ j (by lia) n.toNat V _ U₀ _ _ hVpos hVlt hinv
       (hZ.trans hsplit) hqz' f1 (by simp; lia) (fun p hp => by rw [f3 p hp]; exact hu1z p hp) f2
     exact ih r1 r2 r3 r4
