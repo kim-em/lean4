@@ -16,136 +16,124 @@ namespace Lean.Runtime.Big
 @[expose] public def sval (s : UInt64) : Int :=
   if s.toNat < 2 ^ 63 then s.toNat else (s.toNat : Int) - 2 ^ 64
 
-public theorem toNat_ite_01' (c : Prop) [Decidable c] :
-    (if c then (1 : UInt64) else 0).toNat = if c then 1 else 0 := by
-  split <;> rfl
+public theorem sval_zero : sval 0 = 0 := rfl
 
-public theorem msWord_spec (xi yi a b s : UInt64) (ha : a.toNat < 2 ^ 62) (hb : b.toNat < 2 ^ 62)
-    (hs : -2 ^ 62 - 2 ≤ sval s ∧ sval s ≤ 2 ^ 62 + 1) :
-    ((msWord xi yi a b s).1.toNat : Int) + 2 ^ 64 * sval (msWord xi yi a b s).2 =
-        a.toNat * xi.toNat - b.toNat * yi.toNat + sval s ∧
-      -2 ^ 62 - 2 ≤ sval (msWord xi yi a b s).2 ∧ sval (msWord xi yi a b s).2 ≤ 2 ^ 62 + 1 := by
-  have hx := xi.toNat_lt; have hy := yi.toNat_lt; have hsn := s.toNat_lt
-  have hP : a.toNat * xi.toNat < 2 ^ 62 * 2 ^ 64 :=
-    Nat.mul_lt_mul_of_lt_of_le ha (Nat.le_of_lt hx) (Nat.two_pow_pos _)
-  have hQ : b.toNat * yi.toNat < 2 ^ 62 * 2 ^ 64 :=
-    Nat.mul_lt_mul_of_lt_of_le hb (Nat.le_of_lt hy) (Nat.two_pow_pos _)
-  have hph := UInt64.toNat_mulHi a xi
-  have hqh := UInt64.toNat_mulHi b yi
-  have hpl : (a * xi).toNat = a.toNat * xi.toNat % 2 ^ 64 := UInt64.toNat_mul ..
-  have hql : (b * yi).toNat = b.toNat * yi.toNat % 2 ^ 64 := UInt64.toNat_mul ..
-  have hneg : (s >>> 63).toNat = s.toNat / 2 ^ 63 := by
-    rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
-  simp only [msWord]
-  rw [show (a.toNat : Int) * xi.toNat = ((a.toNat * xi.toNat : Nat) : Int) by push_cast; rfl,
-    show (b.toNat : Int) * yi.toNat = ((b.toNat * yi.toNat : Nat) : Int) by push_cast; rfl]
-  generalize hPd : a.toNat * xi.toNat = P at *
-  generalize hQd : b.toNat * yi.toNat = Q at *
-  generalize a * xi = pl at *
-  generalize b * yi = ql at *
-  generalize a.mulHi xi = ph at *
-  generalize b.mulHi yi = qh at *
-  have hd : (pl - ql).toNat = (2 ^ 64 - ql.toNat + pl.toNat) % 2 ^ 64 := UInt64.toNat_sub ..
-  generalize pl - ql = d at *
-  have he : (d + s).toNat = (d.toNat + s.toNat) % 2 ^ 64 := UInt64.toNat_add ..
-  generalize d + s = e at *
-  have := pl.toNat_lt; have := ql.toNat_lt; have := d.toNat_lt; have := e.toNat_lt
-  have := ph.toNat_lt; have := qh.toNat_lt
-  have hsh := (s >>> 63).toNat_lt
-  by_cases h1 : pl < ql <;> by_cases h2 : e < d <;>
-    simp only [h1, h2, ↓reduceIte] <;> rw [UInt64.lt_iff_toNat_lt] at h1 h2 <;>
-    generalize hw : _ - s >>> 63 = w <;>
-    have hw' := congrArg UInt64.toNat hw <;>
-    simp only [UInt64.toNat_sub, UInt64.toNat_add, UInt64.toNat_one, UInt64.toNat_zero] at hw' <;>
-    have := w.toNat_lt <;>
-    unfold sval at hs ⊢ <;> split at hs <;> split <;> omega
-
-/-! ## Signed linear combinations -/
-
-public theorem msLoop_spec (x y : BigNat) (n : USize) (a b : UInt64) (ha : a.toNat < 2 ^ 62)
-    (hb : b.toNat < 2 ^ 62) (i : USize) (k : UInt64) (c : BigNat) (hc hi)
-    (hk : -2 ^ 62 - 2 ≤ sval k ∧ sval k ≤ 2 ^ 62 + 1)
-    (hinv : (c.valUpTo i.toNat : Int) + 2 ^ (64 * i.toNat) * sval k =
-      a.toNat * x.valUpTo i.toNat - b.toNat * y.valUpTo i.toNat) :
-    (msLoop x y n a b i k c hc hi).1.n = c.n ∧
-      ((msLoop x y n a b i k c hc hi).1.valUpTo n.toNat : Int) +
-          2 ^ (64 * n.toNat) * sval (msLoop x y n a b i k c hc hi).2 =
-        a.toNat * x.valUpTo n.toNat - b.toNat * y.valUpTo n.toNat ∧
-      (msLoop x y n a b i k c hc hi).1.valUpTo (n.toNat + 1) =
-        (msLoop x y n a b i k c hc hi).1.valUpTo n.toNat +
-          (msLoop x y n a b i k c hc hi).2.toNat * 2 ^ (64 * n.toNat) := by
-  fun_induction msLoop x y n a b i k c hc hi with
-  | case1 i k c hc hi h hi' p ih =>
-    obtain ⟨e, l, u⟩ := msWord_spec (getOr0 x i) (getOr0 y i) a b k ha hb hk
-    obtain ⟨h1, h2, h3⟩ := ih ⟨l, u⟩ (by
-      rw [toNat_succ_of_lt h, BigNat.valUpTo_set_succ, BigNat.valUpTo, BigNat.valUpTo,
-        ← getOr0_toNat, ← getOr0_toNat, show 64 * (i.toNat + 1) = 64 * i.toNat + 64 by omega]
-      push_cast
-      rw [Int.pow_add]
-      simp only [p] at *
-      generalize ((2 : Int) ^ (64 * i.toNat)) = X at *
-      grind)
-    exact ⟨by simpa using h1, h2, h3⟩
-  | case2 i k c hc hi h =>
-    have hle := not_lt_toNat h
-    have hil : i.toNat = n.toNat := by omega
-    refine ⟨by simp, ?_, ?_⟩
-    · rw [BigNat.valUpTo_set_of_le _ _ _ _ _ (Nat.le_refl _), ← hil]; exact hinv
-    · rw [BigNat.valUpTo_set_succ, BigNat.valUpTo_set_of_le _ _ _ _ _ (Nat.le_refl _)]
-
-/-- `mulSubMul` computes `a * x - b * y` when it is nonnegative. -/
-public theorem mulSubMul_spec (x y : BigNat) (a b : UInt64) (ha : a.toNat < 2 ^ 62)
-    (hb : b.toNat < 2 ^ 62) (r : BigNat) (h : mulSubMul x y a b = some r) :
-    r.val + b.toNat * y.val = a.toNat * x.val ∧ r.IsNorm := by
-  unfold mulSubMul at h
-  split at h
-  case isFalse => exact absurd h (by simp)
-  rename_i hfit
-  dsimp only at h
-  split at h
-  case isFalse => exact absurd h (by simp)
-  rename_i hneg
-  cases h
-  refine ⟨?_, BigNat.isNorm_normalize _⟩
-  have hs : (maxUsize x y + 1).toNat = max x.n y.n + 1 := by
-    rw [toNat_succ_of_lt_size (by rw [maxUsize_toNat x y]; have := maxBytes_lt; omega),
-      maxUsize_toNat]
-  obtain ⟨h1, h2, h3⟩ := msLoop_spec x y (maxUsize x y) a b ha hb 0 0
-    (BigNat.zeros (maxUsize x y + 1) (by rw [hs]; exact hfit)) (by
-    rw [BigNat.n_zeros, toNat_succ_of_lt_size (by rw [maxUsize_toNat x y]; have := maxBytes_lt; omega)]
-    omega) (by simp)
-    (by simp [sval]) (by simp [BigNat.valUpTo, sval])
-  have hk : (msLoop x y (maxUsize x y) a b 0 0 (BigNat.zeros (maxUsize x y + 1) (by rw [hs]; exact hfit)) (by rw [BigNat.n_zeros, hs, maxUsize_toNat]; omega) (by simp)).2.toNat < 2 ^ 63 := by
-    have := congrArg UInt64.toNat (beq_iff_eq.mp hneg)
-    rw [UInt64.toNat_shiftRight] at this
-    simp [Nat.shiftRight_eq_div_pow] at this
-    omega
-  generalize msLoop x y (maxUsize x y) a b 0 0 (BigNat.zeros (maxUsize x y + 1) (by rw [hs]; exact hfit)) (by rw [BigNat.n_zeros, hs, maxUsize_toNat]; omega) (by simp) = R at *
-  rw [BigNat.n_zeros, hs] at h1
-  rw [maxUsize_toNat] at h2 h3
-  rw [BigNat.val_normalize, BigNat.val, h1, h3,
-    BigNat.valUpTo_of_n_le x _ (by omega), BigNat.valUpTo_of_n_le y _ (by omega)] at *
-  simp only [sval, hk, ↓reduceIte] at h2
-  have : ((R.1.valUpTo (max x.n y.n) + R.2.toNat * 2 ^ (64 * max x.n y.n) : Nat) : Int) =
-      a.toNat * x.val - b.toNat * y.val := by push_cast; rw [← h2]; grind
+public theorem shr63_iff (k : UInt64) : (k >>> 63 == 1) = true ↔ 2 ^ 63 ≤ k.toNat := by
+  have h : (k >>> 63).toNat = k.toNat / 2 ^ 63 := by
+    rw [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]; rfl
+  have := k.toNat_lt
+  rw [beq_iff_eq, ← UInt64.toNat_inj, h, UInt64.toNat_one]
   omega
+
+public theorem prod_le (u x : UInt64) (hu : u.toNat < 2 ^ 63) :
+    u.toNat * x.toNat ≤ (2 ^ 63 - 1) * (2 ^ 64 - 1) :=
+  Nat.mul_le_mul (by omega) (by have := x.toNat_lt; omega)
+
+/-- One digit of `u * x - v * y + k` with its signed carry, as in `mulSubMul2`. -/
+public theorem mulSubMul2_word (u v x y k : UInt64) (hu : u.toNat < 2 ^ 63)
+    (hv : v.toNat < 2 ^ 63) :
+    ((u * x - v * y + k).toNat : Int) +
+        sval (u.mulHi x - v.mulHi y - (if u * x < v * y then 1 else 0) +
+          (if k >>> 63 == 1 then 0xFFFFFFFFFFFFFFFF else 0) +
+          (if u * x - v * y + k < u * x - v * y then 1 else 0)) * 2 ^ 64 =
+      (u.toNat * x.toNat : Int) - v.toNat * y.toNat + sval k := by
+  have hP := UInt64.toNat_mulHi_mul_add u x
+  have hQ := UInt64.toNat_mulHi_mul_add v y
+  have hPb := prod_le u x hu
+  have hQb := prod_le v y hv
+  have hk : (k >>> 63 == 1) = decide (2 ^ 63 ≤ k.toNat) := by
+    rw [Bool.eq_iff_iff, shr63_iff]; simp
+  rw [hk]
+  have hF : (0xFFFFFFFFFFFFFFFF : UInt64).toNat = 2 ^ 64 - 1 := rfl
+  rw [← Int.natCast_mul, ← Int.natCast_mul]
+  generalize u.toNat * x.toNat = P at *
+  generalize v.toNat * y.toNat = Q at *
+  generalize u * x = Pl at *
+  generalize v * y = Ql at *
+  generalize u.mulHi x = Ph at *
+  generalize v.mulHi y = Qh at *
+  have := k.toNat_lt; have := Pl.toNat_lt; have := Ql.toNat_lt
+  have := Ph.toNat_lt; have := Qh.toNat_lt
+  simp only [sval, UInt64.lt_iff_toNat_lt, UInt64.toNat_add, UInt64.toNat_sub, hF] at *
+  split <;> split <;> split <;> rename_i h1 h2 h3 <;>
+    simp only [UInt64.toNat_zero, UInt64.toNat_one, UInt64.reduceToNat, decide_eq_true_eq] at * <;>
+    split <;> split <;> omega
+
+/-! ## Linear combinations -/
+
+/-- One digit of the invariant of `mulSubMul2`. -/
+public theorem mulSubMul2_inv_succ (c : BigNat) (x y : BigNat) (i : USize) (h) (u v k : UInt64)
+    (hu : u.toNat < 2 ^ 63) (hv : v.toNat < 2 ^ 63)
+    (hinv : (c.valUpTo i.toNat : Int) + sval k * 2 ^ (64 * i.toNat) =
+      u.toNat * x.valUpTo i.toNat - v.toNat * y.valUpTo i.toNat) :
+    let xi := getOr0 x i
+    let yi := getOr0 y i
+    let sl := u * xi - v * yi + k
+    let sh := u.mulHi xi - v.mulHi yi - (if u * xi < v * yi then 1 else 0) +
+      (if k >>> 63 == 1 then 0xFFFFFFFFFFFFFFFF else 0) +
+      (if sl < u * xi - v * yi then 1 else 0)
+    ((c.set i h sl).valUpTo (i.toNat + 1) : Int) + sval sh * 2 ^ (64 * (i.toNat + 1)) =
+      u.toNat * x.valUpTo (i.toNat + 1) - v.toNat * y.valUpTo (i.toNat + 1) := by
+  intro xi yi sl sh
+  have hs := mulSubMul2_word u v xi yi k hu hv
+  rw [BigNat.valUpTo_set_succ]
+  simp only [BigNat.valUpTo]
+  rw [show 64 * (i.toNat + 1) = 64 * i.toNat + 64 by omega, Int.pow_add]
+  have hx : xi.toNat = x.digit i.toNat := getOr0_toNat x i
+  have hy : yi.toNat = y.digit i.toNat := getOr0_toNat y i
+  rw [← hx, ← hy]
+  push_cast
+  generalize ((2 : Nat) ^ (64 * i.toNat) : Int) = T at *
+  generalize sval sh = S at *
+  generalize sval k = K at *
+  generalize (sl.toNat : Int) = L at *
+  grind
+
+public theorem mulSubMul2_spec (x y : BigNat) (n : USize) (u v w z : UInt64)
+    (hu : u.toNat < 2 ^ 63) (hv : v.toNat < 2 ^ 63) (hw : w.toNat < 2 ^ 63)
+    (hz : z.toNat < 2 ^ 63) (i : USize) (k1 k2 : UInt64) (c d : BigNat) (hc hd hi)
+    (h1 : (c.valUpTo i.toNat : Int) + sval k1 * 2 ^ (64 * i.toNat) =
+      u.toNat * x.valUpTo i.toNat - v.toNat * y.valUpTo i.toNat)
+    (h2 : (d.valUpTo i.toNat : Int) + sval k2 * 2 ^ (64 * i.toNat) =
+      w.toNat * y.valUpTo i.toNat - z.toNat * x.valUpTo i.toNat) :
+    (mulSubMul2 x y n u v w z i k1 k2 c d hc hd hi).1.n = c.n ∧
+      (mulSubMul2 x y n u v w z i k1 k2 c d hc hd hi).2.1.n = d.n ∧
+      ((mulSubMul2 x y n u v w z i k1 k2 c d hc hd hi).2.2 = true →
+        ((mulSubMul2 x y n u v w z i k1 k2 c d hc hd hi).1.valUpTo n.toNat : Int) =
+            u.toNat * x.valUpTo n.toNat - v.toNat * y.valUpTo n.toNat ∧
+          ((mulSubMul2 x y n u v w z i k1 k2 c d hc hd hi).2.1.valUpTo n.toNat : Int) =
+            w.toNat * y.valUpTo n.toNat - z.toNat * x.valUpTo n.toNat) := by
+  fun_induction mulSubMul2 x y n u v w z i k1 k2 c d hc hd hi with
+  | case1 i k1 k2 c d hc hd hi h hi' xi yi dl dh sl sh el eh fl fh ih =>
+    have e := toNat_succ_of_lt h
+    obtain ⟨r1, r2, r3⟩ := ih (by rw [e]; exact mulSubMul2_inv_succ c x y i _ u v k1 hu hv h1)
+      (by rw [e]; exact mulSubMul2_inv_succ d y x i _ w z k2 hw hz h2)
+    exact ⟨by simpa using r1, by simpa using r2, r3⟩
+  | case2 i k1 k2 c d hc hd hi h =>
+    refine ⟨rfl, rfl, fun hok => ?_⟩
+    have hin : i.toNat = n.toNat := by have := not_lt_toNat h; omega
+    simp only [Bool.and_eq_true, beq_iff_eq] at hok
+    obtain ⟨rfl, rfl⟩ := hok
+    rw [sval_zero] at h1 h2
+    rw [← hin]
+    exact ⟨by simpa using h1, by simpa using h2⟩
 
 /-! ## Checked matrices -/
 
-public theorem eqPlusOne_spec (a d b c : UInt64) (hb : b.toNat < 2 ^ 62) (hc : c.toNat < 2 ^ 62)
+public theorem eqPlusOne_spec (a d b c : UInt64) (hb : b.toNat < 2 ^ 63) (hc : c.toNat < 2 ^ 63)
     (h : eqPlusOne a d b c = true) : a.toNat * d.toNat = b.toNat * c.toNat + 1 := by
   simp only [eqPlusOne, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨h₁, h₂⟩ := h
   have e₁ := congrArg UInt64.toNat h₁
   have e₂ := congrArg UInt64.toNat h₂
-  have hbc : b.toNat * c.toNat < 2 ^ 62 * 2 ^ 62 :=
+  have hbc : b.toNat * c.toNat < 2 ^ 63 * 2 ^ 63 :=
     Nat.mul_lt_mul_of_lt_of_le hb (Nat.le_of_lt hc) (by decide)
   rw [UInt64.toNat_mulHi, UInt64.toNat_add, UInt64.toNat_mulHi] at e₁
   rw [UInt64.toNat_mul, UInt64.toNat_add, UInt64.toNat_mul] at e₂
   have hd₁ := Nat.div_add_mod (a.toNat * d.toNat) (2 ^ 64)
   have hd₂ := Nat.div_add_mod (b.toNat * c.toNat) (2 ^ 64)
   have hm₂ := Nat.mod_lt (b.toNat * c.toNat) (show 0 < 2 ^ 64 by decide)
-  have hq : b.toNat * c.toNat / 2 ^ 64 < 2 ^ 60 := by
+  have hq : b.toNat * c.toNat / 2 ^ 64 < 2 ^ 62 := by
     rw [Nat.div_lt_iff_lt_mul (by decide)]; omega
   generalize a.toNat * d.toNat = P at *
   generalize hQd : b.toNat * c.toNat = Q at *
@@ -173,33 +161,39 @@ public theorem eqPlusOne_spec (a d b c : UInt64) (hb : b.toNat < 2 ^ 62) (hc : c
     rw [Nat.mod_eq_of_lt hL] at e₂ hl'
     omega
 
-/-- The entries of a checked matrix are below `2^62`, and its determinant is `±1`. -/
+public theorem lt_of_or_shr (a b c d : UInt64) (h : ((a ||| b ||| c ||| d) >>> 63 == 0) = true) :
+    a.toNat < 2 ^ 63 ∧ b.toNat < 2 ^ 63 ∧ c.toNat < 2 ^ 63 ∧ d.toNat < 2 ^ 63 := by
+  rw [beq_iff_eq, ← UInt64.toNat_inj, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow,
+    UInt64.toNat_zero, UInt64.toNat_or, UInt64.toNat_or, UInt64.toNat_or] at h
+  have h' : a.toNat ||| b.toNat ||| c.toNat ||| d.toNat < 2 ^ 63 := by
+    have : (2 : Nat) ^ (UInt64.toNat 63 % 64) = 2 ^ 63 := rfl
+    rw [this] at h
+    have := Nat.two_pow_pos 63
+    exact (Nat.div_eq_zero_iff_lt this).mp h
+  have h2 := Nat.le_trans (Nat.left_le_or (n := a.toNat ||| b.toNat) (m := c.toNat))
+    (Nat.left_le_or (m := d.toNat))
+  have h3 := Nat.right_le_or (n := a.toNat ||| b.toNat) (m := c.toNat)
+  have h4 := Nat.right_le_or (n := a.toNat ||| b.toNat ||| c.toNat) (m := d.toNat)
+  have h5 := Nat.left_le_or (n := a.toNat) (m := b.toNat)
+  have h6 := Nat.right_le_or (n := a.toNat) (m := b.toNat)
+  have h7 := Nat.left_le_or (n := a.toNat ||| b.toNat ||| c.toNat) (m := d.toNat)
+  omega
+
+/-- The entries of a checked matrix are below `2^63`, and its determinant is `1`. -/
 @[expose] public def WMat.OK (S : WMat) : Prop :=
-  S.s11.toNat < 2 ^ 62 ∧ S.s12.toNat < 2 ^ 62 ∧ S.s21.toNat < 2 ^ 62 ∧ S.s22.toNat < 2 ^ 62 ∧
-    (S.neg = false → S.s11.toNat * S.s22.toNat = S.s12.toNat * S.s21.toNat + 1) ∧
-    (S.neg = true → S.s12.toNat * S.s21.toNat = S.s11.toNat * S.s22.toNat + 1)
+  S.s11.toNat < 2 ^ 63 ∧ S.s12.toNat < 2 ^ 63 ∧ S.s21.toNat < 2 ^ 63 ∧ S.s22.toNat < 2 ^ 63 ∧
+    S.s11.toNat * S.s22.toNat = S.s12.toNat * S.s21.toNat + 1
 
 public theorem wmatOf_spec (m : Cofactors) (S : WMat) (h : wmatOf m = some S) : S.OK := by
   unfold wmatOf at h
-  dsimp only at h
   split at h
   case isFalse => exact absurd h (by simp)
   rename_i hb
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
-  obtain ⟨⟨⟨⟨hA, hB⟩, hC⟩, hD⟩, -⟩ := hb
-  rw [UInt64.lt_iff_toNat_lt] at hA hB hC hD
-  simp only [UInt64.reduceToNat] at hA hB hC hD
-  split at h
-  · rename_i he
-    have e := eqPlusOne_spec _ _ _ _ (by omega) (by omega) he
-    cases h
-    exact ⟨hD, hB, hC, hA, fun _ => e, fun h => absurd h (by simp)⟩
-  · split at h
-    · rename_i _ he
-      have e := eqPlusOne_spec _ _ _ _ (by omega) (by omega) he
-      cases h
-      exact ⟨hD, hB, hC, hA, fun h => absurd h (by simp), fun _ => e⟩
-    · exact absurd h (by simp)
+  simp only [Bool.and_eq_true] at hb
+  obtain ⟨⟨hlt, -⟩, he⟩ := hb
+  obtain ⟨h00, h01, h10, h11⟩ := lt_of_or_shr _ _ _ _ hlt
+  cases h
+  exact ⟨h00, h01, h10, h11, eqPlusOne_spec _ _ _ _ h01 h10 he⟩
 
 /-- A unimodular change of variables keeps the greatest common divisor. -/
 public theorem gcd_of_unimodular (p q r s a b X Y : Nat)
@@ -231,54 +225,64 @@ public theorem gcd_of_unimodular (p q r s a b X Y : Nat)
   x.IsNorm ∧ y.IsNorm ∧ Nat.gcd x.val y.val = Nat.gcd a.val b.val ∧
     x.val ≤ max a.val b.val ∧ y.val ≤ max a.val b.val
 
+/-- The pass of `applyW`: `x + s12 * b = s22 * a` and `y + s21 * a = s11 * b`. -/
+public theorem applyW_vals (S : WMat) (hS : S.OK) (a b : BigNat) (p : BigNat × BigNat)
+    (h : applyW S a b = some p) :
+    p.1.IsNorm ∧ p.2.IsNorm ∧ p.1.val + S.s12.toNat * b.val = S.s22.toNat * a.val ∧
+      p.2.val + S.s21.toNat * a.val = S.s11.toNat * b.val := by
+  obtain ⟨h11, h12, h21, h22, -⟩ := hS
+  unfold applyW at h
+  have hn := maxUsize_toNat a b
+  obtain ⟨n1, n2, hv⟩ := mulSubMul2_spec a b (maxUsize a b) S.s22 S.s12 S.s11 S.s21 h22 h12 h11
+    h21 0 0 0 (BigNat.zeros (maxUsize a b) (maxUsize_le a b))
+    (BigNat.zeros (maxUsize a b) (maxUsize_le a b)) (by simp) (by simp) (by simp)
+    (by simp [BigNat.valUpTo, sval_zero]) (by simp [BigNat.valUpTo, sval_zero])
+  dsimp only at h
+  generalize mulSubMul2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ = r at h n1 n2 hv
+  split at h
+  case isFalse => exact absurd h (by simp)
+  rename_i hok
+  obtain ⟨hc, hd⟩ := hv hok
+  cases h
+  simp only [BigNat.n_zeros] at n1 n2
+  have va : a.valUpTo (maxUsize a b).toNat = a.val := BigNat.valUpTo_of_n_le _ _ (by omega)
+  have vb : b.valUpTo (maxUsize a b).toNat = b.val := BigNat.valUpTo_of_n_le _ _ (by omega)
+  have vc : r.1.valUpTo (maxUsize a b).toNat = r.1.val := by rw [BigNat.val, n1]
+  have vd : r.2.1.valUpTo (maxUsize a b).toNat = r.2.1.val := by rw [BigNat.val, n2]
+  rw [va, vb, vc] at hc
+  rw [va, vb, vd] at hd
+  refine ⟨BigNat.isNorm_normalize _, BigNat.isNorm_normalize _, ?_, ?_⟩ <;>
+    simp only [BigNat.val_normalize]
+  · have := congrArg (· + (S.s12.toNat * b.val : Int)) hc
+    simp only [Int.sub_add_cancel] at this
+    exact_mod_cast this
+  · have := congrArg (· + (S.s21.toNat * a.val : Int)) hd
+    simp only [Int.sub_add_cancel] at this
+    exact_mod_cast this
+
 public theorem applyW_spec (S : WMat) (hS : S.OK) (a b : BigNat) (p : BigNat × BigNat)
     (h : applyW S a b = some p) : StepOK a b p.1 p.2 := by
-  obtain ⟨h11, h12, h21, h22, hpos, hneg⟩ := hS
-  revert h
-  unfold applyW
-  cases hs : S.neg <;> simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte] <;>
-    rcases hx : mulSubMul _ _ _ _ with _ | x <;> simp only [reduceCtorEq, false_implies] <;>
-    rcases hy : mulSubMul _ _ _ _ with _ | y <;> simp only [reduceCtorEq, Option.some.injEq] <;>
-    intro h <;> (try exact h.elim) <;> subst h <;> dsimp only
-  · obtain ⟨vx, nx⟩ := mulSubMul_spec _ _ _ _ h22 h12 x hx
-    obtain ⟨vy, ny⟩ := mulSubMul_spec _ _ _ _ h11 h21 y hy
-    have hd := hpos hs
-    have ha : a.val = S.s11.toNat * x.val + S.s12.toNat * y.val := by grind
-    have hb : b.val = S.s21.toNat * x.val + S.s22.toNat * y.val := by grind
-    refine ⟨nx, ny, gcd_of_unimodular _ _ _ _ _ _ _ _ ha hb (.inl vx) (.inl vy), ?_, ?_⟩
-    · have : 1 ≤ S.s11.toNat := Nat.pos_of_ne_zero fun h0 => by rw [h0] at hd; omega
-      have := Nat.le_mul_of_pos_left x.val this
-      omega
-    · have : 1 ≤ S.s22.toNat := Nat.pos_of_ne_zero fun h0 => by rw [h0] at hd; simp at hd
-      have := Nat.le_mul_of_pos_left y.val this
-      omega
-  · obtain ⟨vx, nx⟩ := mulSubMul_spec _ _ _ _ h12 h22 x hx
-    obtain ⟨vy, ny⟩ := mulSubMul_spec _ _ _ _ h21 h11 y hy
-    have hd := hneg hs
-    have ha : a.val = S.s11.toNat * x.val + S.s12.toNat * y.val := by grind
-    have hb : b.val = S.s21.toNat * x.val + S.s22.toNat * y.val := by grind
-    refine ⟨nx, ny, gcd_of_unimodular _ _ _ _ _ _ _ _ ha hb (.inr vx) (.inr vy), ?_, ?_⟩
-    · have : 1 ≤ S.s21.toNat := Nat.pos_of_ne_zero fun h0 => by rw [h0] at hd; omega
-      have := Nat.le_mul_of_pos_left x.val this
-      omega
-    · have : 1 ≤ S.s12.toNat := Nat.pos_of_ne_zero fun h0 => by rw [h0] at hd; simp at hd
-      have := Nat.le_mul_of_pos_left y.val this
-      omega
-
-public theorem tryCof_spec (a b : BigNat) (m : Cofactors) (p : BigNat × BigNat)
-    (h : tryCof a b m = some p) : StepOK a b p.1 p.2 := by
-  unfold tryCof at h
-  split at h
-  · rename_i S hS; exact applyW_spec S (wmatOf_spec m S hS) a b p h
-  · exact absurd h (by simp)
+  obtain ⟨nx, ny, vx, vy⟩ := applyW_vals S hS a b p h
+  obtain ⟨-, -, -, -, hd⟩ := hS
+  generalize p.1 = x at *
+  generalize p.2 = y at *
+  have ha : a.val = S.s11.toNat * x.val + S.s12.toNat * y.val := by grind
+  have hb : b.val = S.s21.toNat * x.val + S.s22.toNat * y.val := by grind
+  refine ⟨nx, ny, gcd_of_unimodular _ _ _ _ _ _ _ _ ha hb (.inl vx) (.inl vy), ?_, ?_⟩
+  · have : 1 ≤ S.s11.toNat := Nat.pos_of_ne_zero fun h0 => by rw [h0] at hd; omega
+    have := Nat.le_mul_of_pos_left x.val this
+    omega
+  · have : 1 ≤ S.s22.toNat := Nat.pos_of_ne_zero fun h0 => by rw [h0] at hd; simp at hd
+    have := Nat.le_mul_of_pos_left y.val this
+    omega
 
 public theorem lehmerStep_spec (a b : BigNat) (p : BigNat × BigNat)
     (h : lehmerStep a b = some p) : StepOK a b p.1 p.2 := by
   unfold lehmerStep at h
   dsimp only at h
   split at h
-  · next _ q hq => rw [Option.some.injEq] at h; subst h; exact tryCof_spec a b _ q hq
-  · exact tryCof_spec a b _ p h
+  · rename_i S hS; exact applyW_spec S (wmatOf_spec _ S hS) a b p h
+  · exact absurd h (by simp)
 
 /-! ## Two digits -/
 
@@ -586,6 +590,15 @@ public theorem gcd_tail (a b r : BigNat) (hb : b.IsNorm) (hbn : b.n ≤ 2) (hr :
   rw [← val_two_digits b hbn, ← val_two_digits r hrn, hrv, Nat.gcd_comm a.val,
     Nat.gcd_rec b.val a.val, Nat.gcd_comm]
 
+public theorem usize_le_two_iff (a : BigNat) : a.usize ≤ 2 ↔ a.n ≤ 2 := by
+  rw [← a.usize_toNat, USize.le_iff_toNat_le, two_usize_toNat]
+
+/-- The last step when both numbers have at most two digits: `gcd2` on them directly. -/
+public theorem gcd_tail2 (a b : BigNat) (ha : a.usize ≤ 2) (hb : b.n ≤ 2) :
+    Nat.gcd (v2 (getOr0 a 1) (getOr0 a 0)) (v2 (getOr0 b 1) (getOr0 b 0)) =
+      Nat.gcd a.val b.val := by
+  rw [← val_two_digits a ((usize_le_two_iff a).mp ha), ← val_two_digits b hb]
+
 set_option experimental.vcgen true
 
 open Std.WP in
@@ -599,7 +612,7 @@ public theorem gcd_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (g
         (exit → s.2.n ≤ 2)
   | inv2 => .ofMeasure fun (s : BigNat × BigNat) => s.2.val
   with finish [GcdStepOK, pos_of_usize_gt_two, n_le_two_of_not, usize_beq_zero_iff, gcd_tail,
-    Nat.gcd_zero_right]
+    gcd_tail2, Nat.gcd_zero_right]
 
 public theorem n_le_max_of_val_le (a b x : BigNat) (hx : x.IsNorm)
     (h : x.val ≤ max a.val b.val) : x.n ≤ max a.n b.n := by

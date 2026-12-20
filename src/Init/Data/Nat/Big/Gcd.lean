@@ -1,21 +1,21 @@
 /-
 Copyright (c) 2026 François G. Dorais. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: François G. Dorais
+Authors: François G. Dorais, Kim Morrison
 -/
 module
 
 prelude
 public import Init.Data.Nat.Big.Div
-public import Init.Data.SInt.Basic
 
 /-!
 # Big natural numbers: greatest common divisor
 
-Lehmer's algorithm: a run of Euclid's steps on the leading bits of the two numbers gives a matrix
-of cofactors, which one pass per number applies to the full numbers. The cofactors come from
-unverified word arithmetic; they are only used once the matrix has been checked to have entries
-below `2^62` and determinant `±1`, which makes the step keep the greatest common divisor.
+Lehmer's algorithm: two runs of the single-precision phase of GMP's `mpn_hgcd2` on the leading
+128 bits of the two numbers give a matrix of cofactors, and a single pass over the digits applies
+its inverse to both numbers at once. The cofactors come from unverified word arithmetic; they are
+only used once the matrix has been checked to have entries below `2^63` and determinant `1`, which
+makes the step keep the greatest common divisor.
 -/
 
 set_option compiler.extract_closed false
@@ -24,32 +24,33 @@ namespace Lean.Runtime.Big
 
 open BigNat
 
-/-! ## Signed linear combinations -/
+/-! ## Linear combinations -/
 
 /--
-One digit of `a * x - b * y`: the low word of `a * xi - b * yi + s` for the signed carry `s`, and
-the signed carry out.
+`c[i..n) := (u * x - v * y)[i..n)` and `d[i..n) := (w * y - z * x)[i..n)` in one pass, for
+`u, v, w, z < 2^63`, with a signed carry in two's complement for each. Returns whether both carries
+end at `0`, that is, whether both differences are nonnegative and fit into `n` digits.
 -/
-@[inline, expose] public def msWord (xi yi a b s : UInt64) : UInt64 × UInt64 :=
-  let pl := a * xi
-  let ql := b * yi
-  let d := pl - ql
-  let e := d + s
-  (e, a.mulHi xi - b.mulHi yi - (if pl < ql then (1 : UInt64) else 0) +
-    (if e < d then (1 : UInt64) else 0) - (s >>> 63))
-
-/--
-`c[i..n) := (a * x - b * y)[i..n)` with the signed carry `k` into digit `i`, and `c[n] := ` the
-final carry, which is also returned.
--/
-@[expose] public def msLoop (x y : BigNat) (n : USize) (a b : UInt64) (i : USize) (k : UInt64)
-    (c : BigNat) (hc : n.toNat < c.n) (_hi : i.toNat ≤ n.toNat) : BigNat × UInt64 :=
+@[expose] public def mulSubMul2 (x y : BigNat) (n : USize) (u v w z : UInt64) (i : USize)
+    (k1 k2 : UInt64) (c d : BigNat) (hc : n.toNat ≤ c.n) (hd : n.toNat ≤ d.n)
+    (_hi : i.toNat ≤ n.toNat) : BigNat × BigNat × Bool :=
   if h : i < n then
     have hi' := USize.lt_iff_toNat_lt.mp h
-    let p := msWord (getOr0 x i) (getOr0 y i) a b k
-    msLoop x y n a b (i + 1) p.2 (c.set i (by omega) p.1) (by simp; omega)
-      (by rw [toNat_succ_of_lt h]; omega)
-  else (c.set n hc k, k)
+    let xi := getOr0 x i
+    let yi := getOr0 y i
+    -- `u * xi - v * yi + k1` as `sh * 2^64 + sl`
+    let dl := u * xi - v * yi
+    let dh := u.mulHi xi - v.mulHi yi - (if u * xi < v * yi then 1 else 0)
+    let sl := dl + k1
+    let sh := dh + (if k1 >>> 63 == 1 then 0xFFFFFFFFFFFFFFFF else 0) + (if sl < dl then 1 else 0)
+    -- `w * yi - z * xi + k2` as `fh * 2^64 + fl`
+    let el := w * yi - z * xi
+    let eh := w.mulHi yi - z.mulHi xi - (if w * yi < z * xi then 1 else 0)
+    let fl := el + k2
+    let fh := eh + (if k2 >>> 63 == 1 then 0xFFFFFFFFFFFFFFFF else 0) + (if fl < el then 1 else 0)
+    mulSubMul2 x y n u v w z (i + 1) sh fh (c.set i (by omega) sl) (d.set i (by omega) fl)
+      (by simp; omega) (by simp; omega) (by rw [toNat_succ_of_lt h]; omega)
+  else (c, d, k1 == 0 && k2 == 0)
 termination_by n.toNat - i.toNat
 decreasing_by rw [toNat_succ_of_lt h]; omega
 
@@ -69,160 +70,152 @@ public theorem maxUsize_toNat (x y : BigNat) : (maxUsize x y).toNat = max x.n y.
     rw [x.usize_toNat]
     have := mt USize.le_iff_toNat_le.mpr h; rw [x.usize_toNat, y.usize_toNat] at this; omega
 
-/-- `a * x - b * y` for `a, b < 2^62`, normalized, or `none` if it is negative. -/
-@[expose] public def mulSubMul (x y : BigNat) (a b : UInt64) : Option BigNat :=
-  if h : (max x.n y.n + 1) * 8 ≤ maxBytes then
-    have hs : (maxUsize x y + 1).toNat = max x.n y.n + 1 := by
-      rw [toNat_succ_of_lt_size (by rw [maxUsize_toNat]; have := maxBytes_lt; omega),
-        maxUsize_toNat]
-    let r := msLoop x y (maxUsize x y) a b 0 0 (zeros (maxUsize x y + 1) (by rw [hs]; exact h))
-      (by rw [n_zeros, hs, maxUsize_toNat]; omega) (by simp)
-    if r.2 >>> 63 == 0 then some r.1.normalize else none
-  else none
+public theorem maxUsize_le (x y : BigNat) : (maxUsize x y).toNat * 8 ≤ maxBytes := by
+  rw [maxUsize_toNat]; have := x.n_le; have := y.n_le; omega
 
 /-! ## Cofactors
 
 Nothing about the cofactors needs a proof: `wmatOf` checks them before they are used.
 -/
 
-/-- The cofactors of a run of Euclid's steps, as one object with unboxed fields. -/
+/-- A `2 × 2` matrix of words, with unboxed fields. -/
 public structure Cofactors where
-  A : Int64
-  B : Int64
-  C : Int64
-  D : Int64
+  u00 : UInt64
+  u01 : UInt64
+  u10 : UInt64
+  u11 : UInt64
+
+/-- The number of leading zero bits of `x`, and `63` for `x = 0`. -/
+@[inline, expose] public def clz64 (x : UInt64) : UInt64 :=
+  let n0 : UInt64 := if x >>> 32 == 0 then 32 else 0
+  let x := x <<< n0
+  let n1 : UInt64 := if x >>> 48 == 0 then 16 else 0
+  let x := x <<< n1
+  let n2 : UInt64 := if x >>> 56 == 0 then 8 else 0
+  let x := x <<< n2
+  let n3 : UInt64 := if x >>> 60 == 0 then 4 else 0
+  let x := x <<< n3
+  let n4 : UInt64 := if x >>> 62 == 0 then 2 else 0
+  let x := x <<< n4
+  let n5 : UInt64 := if x >>> 63 == 0 then 1 else 0
+  n0 + n1 + n2 + n3 + n4 + n5
+
+/-- The high word of `(hi * 2^64 + lo) * 2^s`, for `s < 64`. -/
+@[inline, expose] public def topWord (hi lo s : UInt64) : UInt64 :=
+  (hi <<< s) ||| ((lo >>> 1) >>> (63 - s))
 
 /--
-Euclid's steps on the leading words `x ≥ y` of two numbers, with the cofactors `A`, `B`, `C`, `D`
-of the steps so far: it stops when the remainder falls below `2^31`, which keeps the cofactors
-below `2^31`, or when Jebelean's condition fails, which makes the quotients those of the full
-numbers.
+The single-precision phase of GMP's `mpn_hgcd2` on words `a ≥ b`, with the matrix `M` so far:
+alternately subtracts multiples of `b` from `a` and of `a` from `b`, multiplying `M` by the
+corresponding elementary matrices, while both stay at least `2^33`. A quotient of `1`, the most
+common, costs a comparison rather than a division.
 -/
-@[expose] public def lehmerSteps (x y A B C D : Int64) : Nat → Cofactors
-  | 0 => ⟨A, B, C, D⟩
-  | f + 1 =>
-    if y < 0x80000000 then ⟨A, B, C, D⟩
+@[expose] public def hgcdHalf (a b u00 u01 u10 u11 fuel : UInt64) : Cofactors :=
+  if _hf : fuel = 0 then ⟨u00, u01, u10, u11⟩ else
+  let a := a - b
+  if a < 0x200000000 then ⟨u00, u01, u10, u11⟩ else
+  let (a, u01, u11, stop) :=
+    if a ≤ b then (a, u01 + u00, u11 + u10, false)
     else
-      let q : Int64 := if x < y + y then 1 else x / y
-      let r := x - q * y
-      let C' := A - q * C
-      let D' := B - q * D
-      if r < C'.abs ∨ r < D'.abs ∨ y - r < (C' - C).abs ∨ y - r < (D' - D).abs ∨
-          0x80000000 ≤ C'.abs ∨ 0x80000000 ≤ D'.abs then
-        ⟨A, B, C, D⟩
-      else lehmerSteps y r C D C' D' f
-
-/-- The leading 128 bits of a number and the bits of another at the same positions. -/
-public structure Lead2 where
-  xh : UInt64
-  xl : UInt64
-  yh : UInt64
-  yl : UInt64
-
-/--
-The leading 128 bits of `a ≠ 0`, from its top bit, and the bits of `b` at the same positions.
--/
-@[inline, expose] public def lead2 (a b : BigNat) : Lead2 :=
-  let L := log2 a
-  let n := L >>> 6
-  let c := (63 - (L &&& 63)).toUInt64
-  let sh (t₁ t₀ : UInt64) : UInt64 := (t₁ <<< c) ||| ((t₀ >>> 1) >>> (63 - c))
-  let w (x : BigNat) (i : USize) : UInt64 := if i ≤ n then getOr0 x (n - i) else 0
-  let a0 := w a 0
-  let a1 := w a 1
-  let b0 := w b 0
-  let b1 := w b 1
-  ⟨sh a0 a1, sh a1 (w a 2), sh b0 b1, sh b1 (w b 2)⟩
-
-/-- The high word of `A * X + B * Y` modulo `2^128`, for words `A`, `B` in two's complement. -/
-@[inline, expose] public def comb2h (A B : Int64) (xh xl yh yl : UInt64) : UInt64 :=
-  let a := A.toUInt64
-  let b := B.toUInt64
-  let lo₁ := a * xl
-  let lo := lo₁ + b * yl
-  a.mulHi xl + a * xh - (if A < 0 then xl else 0) + b.mulHi yl + b * yh -
-    (if B < 0 then yl else 0) + (if lo < lo₁ then 1 else 0)
-
-/-- The low word of `A * X + B * Y` modulo `2^128`. -/
-@[inline, expose] public def comb2l (A B : Int64) (xl yl : UInt64) : UInt64 :=
-  A.toUInt64 * xl + B.toUInt64 * yl
-
-/--
-The cofactors of two runs of Euclid's steps, like GMP's `hgcd2`: the first on the leading 62 bits,
-applied to the leading 128 bits of both numbers, then the second on the leading 62 bits of the
-result; and those of the first run alone.
--/
-@[inline, expose] public def cofactors2 (l : Lead2) : Cofactors × Cofactors :=
-  let m₁ := lehmerSteps (l.xh >>> 2).toInt64 (l.yh >>> 2).toInt64 1 0 0 1 100
-  let xh := comb2h m₁.A m₁.B l.xh l.xl l.yh l.yl
-  let xl := comb2l m₁.A m₁.B l.xl l.yl
-  let yh := comb2h m₁.C m₁.D l.xh l.xl l.yh l.yl
-  let yl := comb2l m₁.C m₁.D l.xl l.yl
-  if xh = 0 ∨ xh < yh then (m₁, m₁)
+      let q := a / b
+      let r := a % b
+      if r < 0x200000000 then (r, u01 + q * u00, u11 + q * u10, true)
+      else (r, u01 + (q + 1) * u00, u11 + (q + 1) * u10, false)
+  if stop then ⟨u00, u01, u10, u11⟩ else
+  let b := b - a
+  if b < 0x200000000 then ⟨u00, u01, u10, u11⟩ else
+  if b ≤ a then hgcdHalf a b (u00 + u01) u01 (u10 + u11) u11 (fuel - 1)
   else
-    let c := 63 - xh.log2
-    let x₂ := (((xh <<< c) ||| ((xl >>> 1) >>> (63 - c))) >>> 2).toInt64
-    let y₂ := (((yh <<< c) ||| ((yl >>> 1) >>> (63 - c))) >>> 2).toInt64
-    let m₂ := lehmerSteps x₂ y₂ 1 0 0 1 100
-    (⟨m₂.A * m₁.A + m₂.B * m₁.C, m₂.A * m₁.B + m₂.B * m₁.D,
-      m₂.C * m₁.A + m₂.D * m₁.C, m₂.C * m₁.B + m₂.D * m₁.D⟩, m₁)
+    let q := b / a
+    let r := b % a
+    if r < 0x200000000 then ⟨u00 + q * u01, u01, u10 + q * u11, u11⟩
+    else hgcdHalf a r (u00 + (q + 1) * u01) u01 (u10 + (q + 1) * u11) u11 (fuel - 1)
+termination_by fuel.toNat
+decreasing_by
+  all_goals
+    have : fuel.toNat ≠ 0 := fun h' => _hf (UInt64.toNat_inj.mp (by simpa using h'))
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+    simp; omega
+
+/-- `hgcdHalf` from the identity, on either order of `a` and `b`. -/
+@[inline, expose] public def hgcdHalf' (a b : UInt64) : Cofactors :=
+  if a ≥ b then hgcdHalf a b 1 0 0 1 64
+  else
+    let m := hgcdHalf b a 1 0 0 1 64
+    ⟨m.u11, m.u10, m.u01, m.u00⟩
+
+/-- The high word of `u * X - v * Y` modulo `2^128`. -/
+@[inline, expose] public def combHi (u v xh xl yh yl : UInt64) : UInt64 :=
+  u.mulHi xl + u * xh - v.mulHi yl - v * yh - (if u * xl < v * yl then 1 else 0)
+
+/--
+The cofactors of two runs of the single-precision phase of GMP's `mpn_hgcd2`, for the leading 128
+bits `ah * 2^64 + al` and `bh * 2^64 + bl` of two numbers, the larger with its top bit set: a matrix
+`M` of determinant `1` with `(a, b) = M (x, y)` for smaller `x` and `y`. The first run is on the
+leading words, the second on the leading words of the numbers the first reduces the leading 128
+bits to; `M` is the product.
+-/
+@[inline, expose] public def cofactors2 (ah al bh bl : UInt64) : Cofactors :=
+  if ah < 0x200000000 || bh < 0x200000000 then ⟨1, 0, 0, 1⟩ else
+  let m := hgcdHalf' ah bh
+  let xh := combHi m.u11 m.u01 ah al bh bl
+  let xl := m.u11 * al - m.u01 * bl
+  let yh := combHi m.u00 m.u10 bh bl ah al
+  let yl := m.u00 * bl - m.u10 * al
+  if xh ||| yh < 0x100000000 then m else
+  let s := clz64 (xh ||| yh)
+  let x := topWord xh xl s
+  let y := topWord yh yl s
+  if x < 0x200000000 || y < 0x200000000 then m else
+  let m₂ := hgcdHalf' x y
+  ⟨m.u00 * m₂.u00 + m.u01 * m₂.u10, m.u00 * m₂.u01 + m.u01 * m₂.u11,
+    m.u10 * m₂.u00 + m.u11 * m₂.u10, m.u10 * m₂.u01 + m.u11 * m₂.u11⟩
 
 /-! ## Checked matrices -/
 
-/-- `|x|` as a word. -/
-@[inline, expose] public def absW (x : Int64) : UInt64 :=
-  if x < 0 then (0 - x).toUInt64 else x.toUInt64
-
-/-- Whether `a * d = b * c + 1`, for `b, c < 2^62`. -/
+/-- Whether `a * d = b * c + 1`, for `b, c < 2^63`. -/
 @[inline, expose] public def eqPlusOne (a d b c : UInt64) : Bool :=
   let l := b * c + 1
   a.mulHi d == b.mulHi c + (if l = 0 then 1 else 0) && a * d == l
 
-/-- A `2 × 2` matrix of words with the sign of its determinant, with unboxed fields. -/
+/-- A `2 × 2` matrix of words of determinant `1`, with unboxed fields. -/
 public structure WMat where
   s11 : UInt64
   s12 : UInt64
   s21 : UInt64
   s22 : UInt64
-  neg : Bool
 
 /--
-The matrix `[[|D|, |B|], [|C|, |A|]]` of the cofactors `m`, when its entries are below `2^62`, it is
-not the identity, and its determinant is `±1`: `1` unless `neg`.
+The matrix of the cofactors `m`, when its entries are below `2^63`, it is not the identity, and its
+determinant is `1`.
 -/
 @[inline, expose] public def wmatOf (m : Cofactors) : Option WMat :=
-  let A := absW m.A
-  let B := absW m.B
-  let C := absW m.C
-  let D := absW m.D
-  if A < 0x4000000000000000 && B < 0x4000000000000000 && C < 0x4000000000000000 &&
-      D < 0x4000000000000000 && (B != 0 || C != 0) then
-    if eqPlusOne D A B C then some ⟨D, B, C, A, false⟩
-    else if eqPlusOne B C D A then some ⟨D, B, C, A, true⟩
-    else none
+  if (m.u00 ||| m.u01 ||| m.u10 ||| m.u11) >>> 63 == 0 && (m.u01 != 0 || m.u10 != 0) &&
+      eqPlusOne m.u00 m.u11 m.u01 m.u10 then
+    some ⟨m.u00, m.u01, m.u10, m.u11⟩
   else none
 
-/-- The numbers `(x, y)` with `(a, b) = S (x, y)`, when they are nonnegative. -/
+/-- The numbers `(x, y)` with `(a, b) = S (x, y)`, when they are nonnegative, in one pass. -/
 @[inline, expose] public def applyW (S : WMat) (a b : BigNat) : Option (BigNat × BigNat) :=
-  match (if !S.neg then mulSubMul a b S.s22 S.s12 else mulSubMul b a S.s12 S.s22) with
-  | none => none
-  | some x =>
-    match (if !S.neg then mulSubMul b a S.s11 S.s21 else mulSubMul a b S.s21 S.s11) with
-    | none => none
-    | some y => some (x, y)
+  let n := maxUsize a b
+  match mulSubMul2 a b n S.s22 S.s12 S.s11 S.s21 0 0 0 (zeros n (maxUsize_le a b))
+      (zeros n (maxUsize_le a b)) (by simp) (by simp) (by simp) with
+  | (c, d, ok) => if ok then some (c.normalize, d.normalize) else none
 
-/-- The numbers that the matrix of the cofactors `m` takes to `a` and `b`, when it is valid. -/
-@[inline, expose] public def tryCof (a b : BigNat) (m : Cofactors) : Option (BigNat × BigNat) :=
+/--
+Lehmer's step on `a` and `b` with at least two digits: two numbers with the same greatest common
+divisor, or `none`.
+-/
+@[expose] public def lehmerStep (a b : BigNat) : Option (BigNat × BigNat) :=
+  let n := maxUsize a b
+  let t := n - 1
+  let s := clz64 (getOr0 a t ||| getOr0 b t)
+  let m := cofactors2 (topWord (getOr0 a t) (getOr0 a (t - 1)) s)
+    (topWord (getOr0 a (t - 1)) (getOr0 a (t - 2)) s) (topWord (getOr0 b t) (getOr0 b (t - 1)) s)
+    (topWord (getOr0 b (t - 1)) (getOr0 b (t - 2)) s)
   match wmatOf m with
   | some S => applyW S a b
   | none => none
-
-/-- Lehmer's step on `a ≥ b`: two numbers with the same greatest common divisor, or `none`. -/
-@[expose] public def lehmerStep (a b : BigNat) : Option (BigNat × BigNat) :=
-  let ms := cofactors2 (lead2 a b)
-  match tryCof a b ms.1 with
-  | some p => some p
-  | none => tryCof a b ms.2
 
 /-! ## Two digits -/
 
@@ -288,7 +281,7 @@ makes `b` smaller, and otherwise a step of Euclid's algorithm.
 
 /--
 The greatest common divisor, by `gcdStep` while the smaller number has more than two digits and
-then by `gcd2`.
+then by `gcd2`, after a step of Euclid's algorithm if the larger has more than two digits.
 -/
 @[expose] public def gcd (a b : BigNat) : Res BigNat := do
   let mut a := a
@@ -296,7 +289,9 @@ then by `gcd2`.
   while b.usize > 2 do
     (a, b) ← gcdStep a b
   if b.usize == 0 then return a
-  let r := (← divMod a b).2
-  gcd2 256 (getOr0 b 1) (getOr0 b 0) (getOr0 r 1) (getOr0 r 0)
+  if a.usize ≤ 2 then gcd2 256 (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0)
+  else
+    let r := (← divMod a b).2
+    gcd2 256 (getOr0 b 1) (getOr0 b 0) (getOr0 r 1) (getOr0 r 0)
 
 end Lean.Runtime.Big

@@ -501,39 +501,17 @@ public theorem size_gcdEuclid (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
   | inv2 => .ofMeasure fun (s : BigNat × BigNat) => s.2.val
   with finish
 
-public theorem size_mulSubMul (x y : BigNat) (a b : UInt64) (r : BigNat)
-    (h : mulSubMul x y a b = some r) : r.bytes.size % 8 = 0 := by
-  unfold mulSubMul at h
-  split at h
-  case isFalse => exact absurd h (by simp)
-  dsimp only at h
-  split at h
-  case isFalse => exact absurd h (by simp)
-  cases h
-  exact BigNat.size_normalize _
-
 public theorem size_lehmerStep (a b : BigNat) (p : BigNat × BigNat) (h : lehmerStep a b = some p) :
     p.1.bytes.size % 8 = 0 ∧ p.2.bytes.size % 8 = 0 := by
-  have app : ∀ S, applyW S a b = some p → p.1.bytes.size % 8 = 0 ∧ p.2.bytes.size % 8 = 0 := by
-    intro S h
-    revert h
-    unfold applyW
-    cases S.neg <;> simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte] <;>
-      rcases hx : mulSubMul _ _ _ _ with _ | x <;> simp only [reduceCtorEq, false_implies] <;>
-      rcases hy : mulSubMul _ _ _ _ with _ | y <;> simp only [reduceCtorEq, Option.some.injEq] <;>
-      intro h <;> (try exact h.elim) <;> subst h <;>
-      exact ⟨size_mulSubMul _ _ _ _ _ hx, size_mulSubMul _ _ _ _ _ hy⟩
-  have cof : ∀ m, tryCof a b m = some p → p.1.bytes.size % 8 = 0 ∧ p.2.bytes.size % 8 = 0 := by
-    intro m h
-    unfold tryCof at h
-    split at h
-    · exact app _ h
-    · exact absurd h (by simp)
   unfold lehmerStep at h
   dsimp only at h
   split at h
-  · next _ q hq => rw [Option.some.injEq] at h; subst h; exact cof _ hq
-  · exact cof _ h
+  · unfold applyW at h
+    dsimp only at h
+    split at h
+    · cases h; exact ⟨BigNat.size_normalize _, BigNat.size_normalize _⟩
+    · exact absurd h (by simp)
+  · exact absurd h (by simp)
 
 public theorem size_gcdStep (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (has : a.bytes.size % 8 = 0) (hbs : b.bytes.size % 8 = 0) (hok : (gcdStep a b).ok) :
