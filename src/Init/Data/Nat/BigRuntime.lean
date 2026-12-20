@@ -289,7 +289,7 @@ characters.
   R.ofBigNat (mul (ofUInt64 a.toUInt64) (ofUInt64 b.toUInt64)).get
 
 @[inline, expose] public def natDiv (a b : Nat) : Nat :=
-  if R.isZero b then R.box 0 else R.ofBigNat (divMod (R.toBigNat a) (R.toBigNat b)).get.1
+  if R.isZero b then R.box 0 else R.ofBigNat (div (R.toBigNat a) (R.toBigNat b)).get
 
 @[inline, expose] public def natMod (a b : Nat) : Nat :=
   if R.isZero b then a else R.ofBigNat (divMod (R.toBigNat a) (R.toBigNat b)).get.2

@@ -88,6 +88,89 @@ theorem sqrBase_mod (L Y B2 M : Nat) (hL : L < B2) :
   rw [Nat.mul_add, Nat.mul_one] at h1
   omega
 
+/-- Rows `i` and `i + 1` of `sqrRows`, in one pass. -/
+theorem sqrBase_rows_step (a : BigNat) (ao n : USize) (c : BigNat) (co : USize) (i : USize)
+    (h' : i.toNat + 2 < n.toNat)
+    (e1 : (ao + i).toNat = ao.toNat + i.toNat) (e2 : (ao + i + 1).toNat = ao.toNat + i.toNat + 1)
+    (e3 : (ao + i + 2).toNat = ao.toNat + i.toNat + 2)
+    (e4 : (n - i - 2).toNat = n.toNat - i.toNat - 2)
+    (e5 : (co + i + i + 1).toNat = co.toNat + 2 * i.toNat + 1)
+    (e6 : (co + i + i + 2).toNat = co.toNat + 2 * i.toNat + 2) (h1 h2 h3 h4 h5 h6 h7)
+    (hinv : c.valFrom co.toNat (n.toNat + i.toNat) = sqrBase_off a ao.toNat n.toNat i.toNat) :
+    (addmul2Loop a (ao + i + 2) (n - i - 2) h1 (a.get (ao + i) h2) (a.get (ao + i + 1) h3)
+        (c.set (co + i + i + 1) h4 (mulAdd (a.get (ao + i) h2) (a.get (ao + i + 1) h3)
+          (c.get (co + i + i + 1) h5) 0).1)
+        (co + i + i + 2) h6 0 h7
+        (mulAdd (a.get (ao + i) h2) (a.get (ao + i + 1) h3) (c.get (co + i + i + 1) h5) 0).2 0).valFrom
+        co.toNat (n.toNat + (i.toNat + 2)) = sqrBase_off a ao.toNat n.toNat (i.toNat + 2) ∧
+    Frame c (addmul2Loop a (ao + i + 2) (n - i - 2) h1 (a.get (ao + i) h2) (a.get (ao + i + 1) h3)
+        (c.set (co + i + i + 1) h4 (mulAdd (a.get (ao + i) h2) (a.get (ao + i + 1) h3)
+          (c.get (co + i + i + 1) h5) 0).1)
+        (co + i + i + 2) h6 0 h7
+        (mulAdd (a.get (ao + i) h2) (a.get (ao + i + 1) h3) (c.get (co + i + i + 1) h5) 0).2 0)
+      co.toNat (2 * n.toNat - 1) := by
+  have hx : (a.get (ao + i) h2).toNat = a.digit (ao.toNat + i.toNat) := by
+    rw [BigNat.get_toNat]; exact congrArg a.digit e1
+  have hy : (a.get (ao + i + 1) h3).toNat = a.digit (ao.toNat + i.toNat + 1) := by
+    rw [BigNat.get_toNat]; exact congrArg a.digit e2
+  have hz : (c.get (co + i + i + 1) h5).toNat = c.digit (co.toNat + 2 * i.toNat + 1) := by
+    rw [BigNat.get_toNat]; exact congrArg c.digit e5
+  have hp := toNat_mulAdd (a.get (ao + i) h2) (a.get (ao + i + 1) h3) (c.get (co + i + i + 1) h5) 0
+  rw [hz, UInt64.toNat_zero, Nat.add_zero] at hp
+  generalize a.get (ao + i) h2 = x at *
+  generalize a.get (ao + i + 1) h3 = y at *
+  generalize mulAdd x y (c.get (co + i + i + 1) h5) 0 = p at *
+  obtain ⟨s1, s2⟩ := addmul2Loop_spec a (ao + i + 2) (n - i - 2) h1 x y
+    (c.set (co + i + i + 1) h4 p.1) (co + i + i + 2) h6 0 h7 p.2 0
+  simp only [USize.toNat_zero, Nat.add_zero, Nat.sub_zero, Nat.mul_zero, Nat.pow_zero,
+    Nat.one_mul, e3, e4, e6, UInt64.toNat_zero] at s1 s2
+  -- the digits of `c1`
+  have t1 : (c.set (co + i + i + 1) h4 p.1).valFrom co.toNat (2 * i.toNat + 1 + 1) =
+      c.valFrom co.toNat (2 * i.toNat + 1) + p.1.toNat * 2 ^ (64 * (2 * i.toNat + 1)) :=
+    BigNat.valFrom_set_top _ _ _ _ _ _ (by rw [e5]; lia)
+  have t2 : (c.set (co + i + i + 1) h4 p.1).valFrom (co.toNat + 2 * i.toNat + 2)
+      (n.toNat - i.toNat - 2) = c.valFrom (co.toNat + 2 * i.toNat + 2) (n.toNat - i.toNat - 2) :=
+    BigNat.valFrom_set_out _ _ _ _ _ _ (by rw [e5]; lia)
+  have f1 := Frame.set c (co + i + i + 1) h4 p.1 co.toNat (2 * n.toNat - 1) (by rw [e5]; lia)
+  generalize c.set (co + i + i + 1) h4 p.1 = c1 at *
+  generalize addmul2Loop a (ao + i + 2) (n - i - 2) h1 x y c1 (co + i + i + 2) h6 0 h7 p.2 0 = c2
+    at *
+  -- the digits of `c2`
+  have A1 := c2.valFrom_add co.toNat (2 * i.toNat + 2) (n.toNat - i.toNat - 2 + 2)
+  rw [show 2 * i.toNat + 2 + (n.toNat - i.toNat - 2 + 2) = n.toNat + (i.toNat + 2) by lia,
+    show co.toNat + (2 * i.toNat + 2) = co.toNat + 2 * i.toNat + 2 by lia, s1, t2,
+    s2.valFrom co.toNat (2 * i.toNat + 2) (Or.inl (by lia)),
+    show 2 * i.toNat + 2 = 2 * i.toNat + 1 + 1 by lia, t1] at A1
+  have A2 := c.valFrom_add co.toNat (2 * i.toNat + 1) (n.toNat - i.toNat - 1)
+  rw [show 2 * i.toNat + 1 + (n.toNat - i.toNat - 1) = n.toNat + i.toNat by lia,
+    show co.toNat + (2 * i.toNat + 1) = co.toNat + 2 * i.toNat + 1 by lia, hinv,
+    show n.toNat - i.toNat - 1 = (n.toNat - i.toNat - 2) + 1 by lia,
+    BigNat.valFrom_succ' c (co.toNat + 2 * i.toNat + 1) (n.toNat - i.toNat - 2),
+    show co.toNat + 2 * i.toNat + 1 + 1 = co.toNat + 2 * i.toNat + 2 by lia] at A2
+  -- the rows `i` and `i + 1` of `a`
+  have R : sqrBase_off a ao.toNat n.toNat (i.toNat + 2) =
+      sqrBase_off a ao.toNat n.toNat i.toNat +
+        a.digit (ao.toNat + i.toNat) * (a.digit (ao.toNat + i.toNat + 1) + 2 ^ 64 *
+          a.valFrom (ao.toNat + i.toNat + 2) (n.toNat - i.toNat - 2)) * 2 ^ (64 * (2 * i.toNat + 1)) +
+        a.digit (ao.toNat + i.toNat + 1) *
+          a.valFrom (ao.toNat + i.toNat + 2) (n.toNat - i.toNat - 2) *
+            2 ^ (64 * (2 * (i.toNat + 1) + 1)) := by
+    rw [sqrBase_off, sqrBase_off, show n.toNat - i.toNat - 1 = (n.toNat - i.toNat - 2) + 1 by lia,
+      BigNat.valFrom_succ', show ao.toNat + (i.toNat + 1) = ao.toNat + i.toNat + 1 by lia,
+      show n.toNat - (i.toNat + 1) - 1 = n.toNat - i.toNat - 2 by lia,
+      show ao.toNat + i.toNat + 1 + 1 = ao.toNat + i.toNat + 2 by lia]
+  refine ⟨?_, Frame.trans f1 (s2.mono (o' := co.toNat) (l' := 2 * n.toNat - 1) (by lia)) (by lia)⟩
+  rw [A1, R, ← hx, ← hy]
+  rw [show 64 * (2 * (i.toNat + 1) + 1) = 64 * (2 * i.toNat + 1) + 64 + 64 by lia,
+    show 64 * (2 * i.toNat + 1 + 1) = 64 * (2 * i.toNat + 1) + 64 by lia]
+  simp only [Nat.pow_add]
+  have hd := Nat.div_add_mod (x.toNat * y.toNat + c.digit (co.toNat + 2 * i.toNat + 1)) (2 ^ 64)
+  rw [← hp.1, ← hp.2] at hd
+  generalize 2 ^ (64 * (2 * i.toNat + 1)) = P at *
+  generalize (2 : Nat) ^ 64 = B at *
+  clear A1 R s1 s2 t1 t2
+  grind
+
 theorem sqrBase_rows (a : BigNat) (ao n : USize) (ha) (c : BigNat) (co : USize) (hc) (i : USize) (hi) :
     i.toNat < n.toNat →
     c.valFrom co.toNat (n.toNat + i.toNat) = sqrBase_off a ao.toNat n.toNat i.toNat →
@@ -95,7 +178,14 @@ theorem sqrBase_rows (a : BigNat) (ao n : USize) (ha) (c : BigNat) (co : USize) 
         sqrBase_off a ao.toNat n.toNat (n.toNat - 1) ∧
       Frame c (sqrRows a ao n ha c co hc i hi) co.toNat (2 * n.toNat - 1) := by
   fun_induction sqrRows a ao n ha c co hc i hi with
-  | case1 c hc i hi hi1 h h' e1 e2 e3 e4a e4b e4 ih =>
+  | case1 c hc i hi hi1 hi2 h h' e1 e2 e3 e4 e5a e5b e5 e6 ih =>
+    intro hin hinv
+    rw [hi2] at ih
+    obtain ⟨s1, s2⟩ := sqrBase_rows_step a ao n c co i (by lia) e1 e2 e3 e4 e5 e6
+      _ _ _ _ _ _ _ hinv
+    obtain ⟨ih1, ih2⟩ := ih (by lia) s1
+    exact ⟨ih1, Frame.trans s2 ih2 (by lia)⟩
+  | case2 c hc i hi hi1 hi2 h h2 h' e1 e2 e3 e4a e4b e4 =>
     intro hin hinv
     have hv : (a.get (ao + i) (by omega)).toNat = a.digit (ao.toNat + i.toNat) := by
       rw [BigNat.get_toNat, e2]
@@ -103,25 +193,23 @@ theorem sqrBase_rows (a : BigNat) (ao n : USize) (ha) (c : BigNat) (co : USize) 
       (a.get (ao + i) (by omega)) c (co + i + i + 1) (by omega) 0 (by simp) 0
     simp only [USize.toNat_zero, Nat.add_zero, Nat.sub_zero, Nat.mul_zero, Nat.pow_zero,
       Nat.one_mul, e1, e3, e4, hv] at s1 s2
-    rw [hi1] at ih
+    have hi' : i.toNat + 2 = n.toNat := by have := not_lt_toNat h; rw [hi2] at this; lia
     have A1 := (addmul1Loop a (ao + i + 1) (n - i - 1) (by omega)
       (a.get (ao + i) (by omega)) c (co + i + i + 1) (by omega) 0 (by simp) 0).valFrom_add co.toNat (2 * i.toNat + 1) (n.toNat - i.toNat)
     have A2 := c.valFrom_add co.toNat (2 * i.toNat + 1) (n.toNat - i.toNat - 1)
     have F := s2.valFrom co.toNat (2 * i.toNat + 1) (Or.inl (by omega))
-    rw [show 2 * i.toNat + 1 + (n.toNat - i.toNat) = n.toNat + (i.toNat + 1) by omega,
+    rw [show 2 * i.toNat + 1 + (n.toNat - i.toNat) = 2 * n.toNat - 1 by lia,
       show co.toNat + (2 * i.toNat + 1) = co.toNat + 2 * i.toNat + 1 by omega, F] at A1
     rw [show 2 * i.toNat + 1 + (n.toNat - i.toNat - 1) = n.toNat + i.toNat by omega,
       show co.toNat + (2 * i.toNat + 1) = co.toNat + 2 * i.toNat + 1 by omega, hinv] at A2
     rw [show n.toNat - i.toNat - 1 + 1 = n.toNat - i.toNat by omega] at s1
-    obtain ⟨ih1, ih2⟩ := ih (by omega) (by
-      rw [A1, s1, sqrBase_off, A2,
-        show ao.toNat + i.toNat + 1 = ao.toNat + (i.toNat + 1) by omega]
-      rw [show ao.toNat + (i.toNat + 1) = ao.toNat + i.toNat + 1 by omega]
-      grind)
-    exact ⟨ih1, Frame.trans (s2.mono (by omega)) ih2 (by omega)⟩
-  | case2 c hc i hi hi1 h =>
+    refine ⟨?_, s2.mono (by lia)⟩
+    rw [A1, s1, show n.toNat - 1 = i.toNat + 1 by lia, sqrBase_off, A2,
+      show ao.toNat + i.toNat + 1 = ao.toNat + i.toNat + 1 by lia]
+    grind
+  | case3 c hc i hi hi1 hi2 h h2 =>
     intro hin hinv
-    have := not_lt_toNat h
+    have := not_lt_toNat h2
     rw [hi1] at this
     rw [show 2 * n.toNat - 1 = n.toNat + i.toNat by omega, hinv,
       show n.toNat - 1 = i.toNat by omega]
