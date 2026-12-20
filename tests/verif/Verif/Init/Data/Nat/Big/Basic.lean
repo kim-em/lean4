@@ -1202,4 +1202,102 @@ public theorem val_divModSmall (a : BigNat) (d : UInt64) (hd : 0 < d.toNat) :
       Nat.add_mul_mod_self_right,
       Nat.mod_eq_of_lt h2]
 
+/-- One digit of `divExactLoop`: `qi * d + b = x + b' * 2^64` for the new borrow `b'`. -/
+public theorem divExact_digit (x b d dinv : UInt64) (hinv : d * dinv = 1) :
+    ((x - b) * dinv).toNat * d.toNat + b.toNat =
+      x.toNat + (((x - b) * dinv).mulHi d + (if x < b then 1 else 0)).toNat * 2 ^ 64 := by
+  have hm := UInt64.toNat_mulHi_mul_add ((x - b) * dinv) d
+  have hlo : (x - b) * dinv * d = x - b := by
+    rw [UInt64.mul_assoc, UInt64.mul_comm dinv d, hinv, UInt64.mul_one]
+  rw [hlo] at hm
+  have hq := ((x - b) * dinv).toNat_lt
+  have hd := d.toNat_lt
+  have hx := x.toNat_lt
+  have hb := b.toNat_lt
+  have hp : ((x - b) * dinv).toNat * d.toNat ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1) :=
+    Nat.mul_le_mul (by lia) (by lia)
+  have hsub := UInt64.toNat_sub x b
+  have hlt : (x < b) ↔ x.toNat < b.toNat := UInt64.lt_iff_toNat_lt
+  rw [UInt64.toNat_add, toNat_ite_01]
+  rw [two_pow_64] at *
+  by_cases h : x.toNat < b.toNat
+  · simp only [hlt.mpr h, ↓reduceIte]
+    rw [Nat.mod_eq_of_lt (show 18446744073709551616 - b.toNat + x.toNat < 18446744073709551616 by lia)] at hsub
+    rw [Nat.mod_eq_of_lt (by lia)]
+    lia
+  · simp only [show ¬ (x < b) from fun h' => h (hlt.mp h'), ↓reduceIte]
+    rw [show 18446744073709551616 - b.toNat + x.toNat = (x.toNat - b.toNat) + 18446744073709551616 by lia,
+      Nat.add_mod_right, Nat.mod_eq_of_lt (by lia)] at hsub
+    rw [Nat.mod_eq_of_lt (by lia)]
+    lia
+
+public theorem divExactLoop_spec (a : BigNat) (d dinv : UInt64) (hinv : d * dinv = 1) (la : USize)
+    (hla) (i : USize) (hi) (b : UInt64) (q : BigNat) (hq)
+    (hv : q.valUpTo i.toNat * d.toNat = a.valUpTo i.toNat + b.toNat * 2 ^ (64 * i.toNat)) :
+    ∃ b' : Nat, (divExactLoop a d dinv la hla i hi b q hq).valUpTo la.toNat * d.toNat =
+        a.val + b' * 2 ^ (64 * la.toNat) ∧ (divExactLoop a d dinv la hla i hi b q hq).n = q.n := by
+  fun_induction divExactLoop a d dinv la hla i hi b q hq with
+  | case1 i hi b q hq h hi' x qi ih =>
+    simp only [dite_eq_ite] at ih ⊢
+    have hga : x.toNat = a.digit i.toNat := BigNat.get_toNat _ _ _
+    have hstep : qi.toNat * d.toNat + b.toNat =
+        x.toNat + (qi.mulHi d + (if x < b then 1 else 0)).toNat * 2 ^ 64 :=
+      divExact_digit x b d dinv hinv
+    obtain ⟨b', h1, h2⟩ := ih (by
+      rw [toNat_succ_of_lt h, BigNat.valUpTo_set_succ, BigNat.valUpTo,
+        show 64 * (i.toNat + 1) = 64 * i.toNat + 64 by lia, Nat.pow_add, ← hga]
+      generalize (2 : Nat) ^ (64 * i.toNat) = X at *
+      generalize (qi.mulHi d + (if x < b then 1 else 0)).toNat = B' at *
+      have e1 := congrArg (· * X) hstep
+      simp only [Nat.add_mul] at e1
+      rw [Nat.add_mul, hv]
+      grind)
+    exact ⟨b', h1, by simpa using h2⟩
+  | case2 i hi b q hq h =>
+    have hle := not_lt_toNat h
+    have hil : i.toNat = la.toNat := by lia
+    refine ⟨b.toNat, ?_, rfl⟩
+    rw [← hil, hv, hil, BigNat.valUpTo_of_n_le a la.toNat (by lia)]
+
+/--
+`divExact` divides exactly by an odd digit `d` with inverse `dinv` modulo `2^64`, if `d` divides the
+dividend.
+-/
+public theorem val_divExact (a : BigNat) (d dinv : UInt64) (hinv : d * dinv = 1)
+    (hodd : d.toNat % 2 = 1) (Q : Nat) (hQ : d.toNat * Q = a.val) :
+    (divExact a d dinv).val = Q ∧ (divExact a d dinv).IsNorm := by
+  unfold divExact
+  refine ⟨?_, BigNat.isNorm_normalize _⟩
+  rw [BigNat.val_normalize]
+  obtain ⟨b', h1, h2⟩ := divExactLoop_spec a d dinv hinv a.usize a.usize_toNat 0 (by simp) 0
+    (BigNat.zeros a.usize (by rw [a.usize_toNat]; exact a.n_le)) (by rw [BigNat.n_zeros])
+    (by simp [BigNat.valUpTo])
+  generalize divExactLoop a d dinv a.usize a.usize_toNat 0 (by simp) 0
+    (BigNat.zeros a.usize (by rw [a.usize_toNat]; exact a.n_le)) (by rw [BigNat.n_zeros]) = R at h1 h2
+  have hRn : R.n = a.n := by rw [h2, BigNat.n_zeros, a.usize_toNat]
+  rw [a.usize_toNat, show R.valUpTo a.n = R.val by rw [BigNat.val, hRn]] at h1
+  have hR := R.val_lt
+  have hA := a.val_lt
+  rw [hRn] at hR
+  have hcop : Nat.Coprime (2 ^ (64 * a.n)) d.toNat := by
+    apply Nat.Coprime.pow_left
+    show Nat.gcd 2 d.toNat = 1
+    rw [Nat.gcd_rec, hodd]
+    rfl
+  generalize 2 ^ (64 * a.n) = X at *
+  have hd0 : 0 < d.toNat := by lia
+  have hQX : Q < X := by
+    have : Q ≤ d.toNat * Q := Nat.le_mul_of_pos_left Q hd0
+    lia
+  have hge : Q ≤ R.val := by
+    refine Nat.le_of_not_lt fun hc => ?_
+    have : d.toNat * R.val < d.toNat * Q := Nat.mul_lt_mul_of_pos_left hc hd0
+    rw [Nat.mul_comm] at this
+    lia
+  have hdvd : X ∣ d.toNat * (R.val - Q) := by
+    rw [Nat.mul_sub, Nat.mul_comm d.toNat R.val, h1, hQ]
+    exact ⟨b', by rw [Nat.add_sub_cancel_left, Nat.mul_comm]⟩
+  have := Nat.eq_zero_of_dvd_of_lt (hcop.dvd_of_dvd_mul_left hdvd) (by lia)
+  lia
+
 end Lean.Runtime.Big

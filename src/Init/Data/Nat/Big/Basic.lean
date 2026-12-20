@@ -573,6 +573,30 @@ decreasing_by rw [hp]; omega
     rw [a.usize_toNat]; exact a.n_le)) (by rw [n_zeros]; exact Nat.le_refl _)
   (p.1.normalize, p.2)
 
+/--
+Digits `i, …` of the exact quotient by an odd `d`, from the low digit up, where `dinv * d = 1`
+modulo `2^64` and `b` is the borrow into digit `i`: each quotient digit is `(a[i] - b) * dinv`.
+-/
+@[expose] public def divExactLoop (a : BigNat) (d dinv : UInt64) (la : USize) (hla : la.toNat = a.n)
+    (i : USize) (_hi : i.toNat ≤ la.toNat) (b : UInt64) (q : BigNat) (hq : la.toNat = q.n) : BigNat :=
+  if h : i < la then
+    have hi' := USize.lt_iff_toNat_lt.mp h
+    let x := a.get i (by omega)
+    let qi := (x - b) * dinv
+    divExactLoop a d dinv la hla (i + 1) (by rw [toNat_succ_of_lt h]; omega)
+      (qi.mulHi d + (if x < b then 1 else 0)) (q.set i (by omega) qi) (by simp; omega)
+  else q
+termination_by la.toNat - i.toNat
+decreasing_by rw [toNat_succ_of_lt h]; omega
+
+/--
+`a / d` for an odd `d` that divides `a`, where `dinv * d = 1` modulo `2^64`: Hensel division, with a
+multiplication per digit rather than a division.
+-/
+@[expose] public def divExact (a : BigNat) (d dinv : UInt64) : BigNat :=
+  (divExactLoop a d dinv a.usize a.usize_toNat 0 (by simp) 0 (zeros a.usize (by
+    rw [a.usize_toNat]; exact a.n_le)) (by rw [n_zeros])).normalize
+
 
 public theorem two_usize_toNat : (2 : USize).toNat = 2 := by
   rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]

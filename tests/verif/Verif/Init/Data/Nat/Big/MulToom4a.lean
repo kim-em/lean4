@@ -111,7 +111,6 @@ public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : Big
   have four : (4 : USize).toNat = 4 := usize_lit_toNat 4 (by decide)
   have six : (6 : USize).toNat = 6 := usize_lit_toNat 6 (by decide)
   have d3 : (3 : UInt64).toNat = 3 := by decide
-  have d12 : (12 : UInt64).toNat = 12 := by decide
   have d45 : (45 : UInt64).toNat = 45 := by decide
   -- even and odd parts
   have hrm1 : rm1.val ≤ r1.val := by cases neg1 <;> simp at em1 <;> omega
@@ -169,12 +168,14 @@ public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : Big
   generalize sub (sub EV2 r0) (shl ri 6) = E2 at e2v ⊢
   have sE1 : E1.n ≤ r1.n := BigNat.n_le_of_val_le r1 E1 e1v.2 (by omega)
   obtain ⟨vl1, nl1, -⟩ := toom4_shl E1 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
-  have c4v : (divModSmall (sub E2 (shl E1 2)) 12).1.val = c4 ∧
-      (divModSmall (sub E2 (shl E1 2)) 12).1.IsNorm := by
+  have c4v : (divExact (shiftRight (sub E2 (shl E1 2)) 2) 3 12297829382473034411).val = c4 ∧
+      (divExact (shiftRight (sub E2 (shl E1 2)) 2) 3 12297829382473034411).IsNorm := by
     obtain ⟨va, -⟩ := val_sub E2 (shl E1 2) e2v.2 nl1
-    obtain ⟨vq, -, nq⟩ := val_divModSmall (sub E2 (shl E1 2)) 12 (by rw [d12]; decide)
-    exact ⟨by simp only [vq, va, d12, vl1, e2v.1, e1v.1] <;> omega, nq⟩
-  generalize (divModSmall (sub E2 (shl E1 2)) 12).1 = C4 at c4v ⊢
+    have vs := (val_shiftRight (sub E2 (shl E1 2)) 2).1
+    rw [two, show (2 : Nat) ^ 2 = 4 from rfl] at vs
+    exact val_divExact _ 3 12297829382473034411 (by decide) (by decide) c4
+      (by rw [d3, vs, va, vl1, e2v.1, e1v.1]; lia)
+  generalize divExact (shiftRight (sub E2 (shl E1 2)) 2) 3 12297829382473034411 = C4 at c4v ⊢
   have c2v : (sub E1 C4).val = c2 ∧ (sub E1 C4).IsNorm := by
     obtain ⟨va, na⟩ := val_sub E1 C4 e1v.2 c4v.2
     exact ⟨by simp only [va, e1v.1, c4v.1] <;> omega, na⟩
@@ -200,12 +201,12 @@ public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : Big
   generalize shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1 = HH
     at hhv ⊢
   -- `u = c3 + 5 c5`, `v = 12 c3 + 15 c5`
-  have uv : (divModSmall (sub O2 O1) 3).1.val = c3 + 5 * c5 ∧
-      (divModSmall (sub O2 O1) 3).1.IsNorm := by
+  have uv : (divExact (sub O2 O1) 3 12297829382473034411).val = c3 + 5 * c5 ∧
+      (divExact (sub O2 O1) 3 12297829382473034411).IsNorm := by
     obtain ⟨va, -⟩ := val_sub O2 O1 nod2 nod1
-    obtain ⟨vq, -, nq⟩ := val_divModSmall (sub O2 O1) 3 (by rw [d3]; decide)
-    exact ⟨by simp only [vq, va, d3, vod2, vod1] <;> omega, nq⟩
-  generalize (divModSmall (sub O2 O1) 3).1 = U at uv ⊢
+    exact val_divExact _ 3 12297829382473034411 (by decide) (by decide) (c3 + 5 * c5)
+      (by rw [d3, va, vod2, vod1]; lia)
+  generalize divExact (sub O2 O1) 3 12297829382473034411 = U at uv ⊢
   have sO1 : O1.n ≤ r1.n := BigNat.n_le_of_val_le r1 O1 nod1 (by omega)
   obtain ⟨vo4, no4, -⟩ := toom4_shl O1 4 16 (by rw [four]) (by rw [four]; decide) (by omega)
   have vv : (sub (shl O1 4) HH).val = 12 * c3 + 15 * c5 ∧ (sub (shl O1 4) HH).IsNorm := by
@@ -217,13 +218,12 @@ public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : Big
   obtain ⟨vu2, -, su2⟩ := toom4_shl U 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
   obtain ⟨vu, nu, -⟩ := toom4_add (shl U 3) (shl U 2) (m := r2.n + 1) (by omega) (by omega)
     (by omega)
-  have c5v : (divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45).1.val = c5 ∧
-      (divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45).1.IsNorm := by
+  have c5v : (divExact (sub (add (shl U 3) (shl U 2)).get V) 45 5738987045154082725).val = c5 ∧
+      (divExact (sub (add (shl U 3) (shl U 2)).get V) 45 5738987045154082725).IsNorm := by
     obtain ⟨va, -⟩ := val_sub (add (shl U 3) (shl U 2)).get V nu vv.2
-    obtain ⟨vq, -, nq⟩ := val_divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45
-      (by rw [d45]; decide)
-    exact ⟨by simp only [vq, va, d45, vu, vu3, vu2, uv.1, vv.1] <;> omega, nq⟩
-  generalize (divModSmall (sub (add (shl U 3) (shl U 2)).get V) 45).1 = C5 at c5v ⊢
+    exact val_divExact _ 45 5738987045154082725 (by decide) (by decide) c5
+      (by rw [d45, va, vu, vu3, vu2, uv.1, vv.1]; lia)
+  generalize divExact (sub (add (shl U 3) (shl U 2)).get V) 45 5738987045154082725 = C5 at c5v ⊢
   have sC5 : C5.n ≤ r1.n := BigNat.n_le_of_val_le r1 C5 c5v.2 (by omega)
   obtain ⟨vc52, -, sc52⟩ := toom4_shl C5 2 4 (by rw [two]) (by rw [two]; decide) (by omega)
   obtain ⟨vc5, nc5, -⟩ := toom4_add (shl C5 2) C5 (m := r1.n + 1) (by omega) (by omega) (by omega)
