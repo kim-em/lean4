@@ -582,6 +582,7 @@ public theorem mulInto_spec_aux (S : Nat) : ∀ (a : BigNat) (ao na : USize)
           · next hs =>
             have := not_lt_toNat hs
             rw [sqrKaratsubaThreshold_toNat] at this
+            rw [← hab']
             split
             · exact karaInto_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
             · split

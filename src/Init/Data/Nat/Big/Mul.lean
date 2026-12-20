@@ -459,15 +459,53 @@ half is the smaller one.
 
 /-! ## Squaring by schoolbook -/
 
-/-- Rows `i, i + 1, …` of the products of distinct digits of `a[ao, ao + n)`: row `i` adds
-`a[ao + i + 1, ao + n) * a[ao + i]` at `c[co + 2 i + 1, …)`. -/
+/--
+Rows `i, i + 1, …` of the products of distinct digits of `a[ao, ao + n)`, where row `i` adds
+`a[ao + i + 1, ao + n) * a[ao + i]` at `c[co + 2 i + 1, …)`. Rows `i` and `i + 1` are added in one
+pass: `a[ao + i] * a[ao + i + 1]` at digit `2 i + 1`, then
+`a[ao + i + 2, ao + n) * (a[ao + i] + a[ao + i + 1] * 2^64)` at digit `2 i + 2` by `addmul2Loop`.
+-/
 @[expose] public def sqrRows (a : BigNat) (ao n : USize) (ha : ao.toNat + n.toNat ≤ a.n)
     (c : BigNat) (co : USize) (hc : co.toNat + 2 * n.toNat ≤ c.n) (i : USize)
     (hi : i.toNat ≤ n.toNat) : BigNat :=
   have hi1 : (i + 1).toNat = i.toNat + 1 :=
     toNat_succ_of_lt_size (by have := a.n_small; omega)
-  if h : i + 1 < n then
+  have hi2 : (i + 2).toNat = i.toNat + 2 :=
+    (toNat_add_of_lt_size (by have := a.n_small; rw [two_usize_toNat]; omega)).trans
+      (by rw [two_usize_toNat])
+  if h : i + 2 < n then
     have h' := USize.lt_iff_toNat_lt.mp h
+    have e1 : (ao + i).toNat = ao.toNat + i.toNat := a.add_toNat (by omega)
+    have e2 : (ao + i + 1).toNat = ao.toNat + i.toNat + 1 := by
+      rw [toNat_succ_of_lt_size (by have := a.n_small; omega), e1]
+    have e3 : (ao + i + 2).toNat = ao.toNat + i.toNat + 2 := by
+      rw [toNat_add_of_lt_size (by have := a.n_small; rw [e1, two_usize_toNat]; omega), e1,
+        two_usize_toNat]
+    have e4 : (n - i - 2).toNat = n.toNat - i.toNat - 2 := by
+      rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by
+          rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega)), two_usize_toNat]
+          omega)),
+        USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega)), two_usize_toNat]
+    have e5a : (co + i).toNat = co.toNat + i.toNat := c.add_toNat (by omega)
+    have e5b : (co + i + i).toNat = co.toNat + 2 * i.toNat := by
+      rw [c.add_toNat (by rw [e5a]; omega), e5a]; omega
+    have e5 : (co + i + i + 1).toNat = co.toNat + 2 * i.toNat + 1 := by
+      rw [toNat_succ_of_lt_size (by have := c.n_small; omega), e5b]
+    have e6 : (co + i + i + 2).toNat = co.toNat + 2 * i.toNat + 2 := by
+      rw [toNat_add_of_lt_size (by have := c.n_small; rw [e5b, two_usize_toNat]; omega), e5b,
+        two_usize_toNat]
+    -- no `let`s, which `fun_induction` would keep in the cases
+    sqrRows a ao n ha
+      (addmul2Loop a (ao + i + 2) (n - i - 2) (by omega) (a.get (ao + i) (by omega))
+        (a.get (ao + i + 1) (by omega))
+        (c.set (co + i + i + 1) (by omega) (mulAdd (a.get (ao + i) (by omega))
+          (a.get (ao + i + 1) (by omega)) (c.get (co + i + i + 1) (by omega)) 0).1)
+        (co + i + i + 2) (by simp only [n_set]; omega) 0 (by simp)
+        (mulAdd (a.get (ao + i) (by omega)) (a.get (ao + i + 1) (by omega))
+          (c.get (co + i + i + 1) (by omega)) 0).2 0)
+      co (by simp only [n_addmul2Loop, n_set]; omega) (i + 2) (by omega)
+  else if h2 : i + 1 < n then
+    have h' := USize.lt_iff_toNat_lt.mp h2
     have e1 : (ao + i + 1).toNat = ao.toNat + i.toNat + 1 := by
       rw [USize.add_assoc, a.add_toNat (by omega), hi1]; omega
     have e2 : (ao + i).toNat = ao.toNat + i.toNat := a.add_toNat (by omega)
@@ -480,13 +518,11 @@ half is the smaller one.
       rw [c.add_toNat (by rw [e4a]; omega), e4a]; omega
     have e4 : (co + i + i + 1).toNat = co.toNat + 2 * i.toNat + 1 := by
       rw [toNat_succ_of_lt_size (by have := c.n_small; omega), e4b]
-    sqrRows a ao n ha
-      (addmul1Loop a (ao + i + 1) (n - i - 1) (by omega) (a.get (ao + i) (by omega)) c
-        (co + i + i + 1) (by omega) 0 (by simp) 0)
-      co (by simp only [n_addmul1Loop]; omega) (i + 1) (by omega)
+    addmul1Loop a (ao + i + 1) (n - i - 1) (by omega) (a.get (ao + i) (by omega)) c
+      (co + i + i + 1) (by omega) 0 (by simp) 0
   else c
 termination_by n.toNat - i.toNat
-decreasing_by have := USize.lt_iff_toNat_lt.mp h; rw [hi1]; omega
+decreasing_by have := USize.lt_iff_toNat_lt.mp h; rw [hi2]; omega
 
 @[simp] public theorem n_sqrRows (a ao n ha c co hc i hi) :
     (sqrRows a ao n ha c co hc i hi).n = c.n := by
@@ -884,19 +920,19 @@ most `2 k` and `2 n - 6 k` digits.
 /-- The size from which `mulInto` multiplies balanced operands by Toom-4. -/
 @[inline, expose] public def toom4Threshold : USize := 600
 /-- The size from which `mulInto` squares by Toom-4. -/
-@[inline, expose] public def sqrToom4Threshold : USize := 600
+@[inline, expose] public def sqrToom4Threshold : USize := 700
 /-- The size from which `mulInto` squares by Karatsuba. -/
-@[inline, expose] public def sqrKaratsubaThreshold : USize := 48
+@[inline, expose] public def sqrKaratsubaThreshold : USize := 80
 /-- The size from which `mulInto` squares by Toom-3. -/
-@[inline, expose] public def sqrToom3Threshold : USize := 300
+@[inline, expose] public def sqrToom3Threshold : USize := 450
 
 public theorem karatsubaThreshold_toNat : karatsubaThreshold.toNat = 32 := usize_lit_toNat 32 (by decide)
 public theorem toom3Threshold_toNat : toom3Threshold.toNat = 250 := usize_lit_toNat 250 (by decide)
-public theorem sqrKaratsubaThreshold_toNat : sqrKaratsubaThreshold.toNat = 48 :=
-  usize_lit_toNat 48 (by decide)
+public theorem sqrKaratsubaThreshold_toNat : sqrKaratsubaThreshold.toNat = 80 :=
+  usize_lit_toNat 80 (by decide)
 public theorem toom4Threshold_toNat : toom4Threshold.toNat = 600 := usize_lit_toNat 600 (by decide)
-public theorem sqrToom4Threshold_toNat : sqrToom4Threshold.toNat = 600 := usize_lit_toNat 600 (by decide)
-public theorem sqrToom3Threshold_toNat : sqrToom3Threshold.toNat = 300 := usize_lit_toNat 300 (by decide)
+public theorem sqrToom4Threshold_toNat : sqrToom4Threshold.toNat = 700 := usize_lit_toNat 700 (by decide)
+public theorem sqrToom3Threshold_toNat : sqrToom3Threshold.toNat = 450 := usize_lit_toNat 450 (by decide)
 
 public theorem shiftRight_one_toNat (n : USize) : (n >>> 1).toNat = n.toNat / 2 := by
   have : (1 : USize).toNat % System.Platform.numBits = 1 := by
@@ -1185,23 +1221,24 @@ multiplication; the other digits of `c` are unchanged.
           if hs : na < sqrKaratsubaThreshold then
             ⟨sqrBaseInto a ao na ha (by omega) c co (by omega), by simp⟩
           else
-            have hk' : 48 ≤ na.toNat := by
+            have hk' : 80 ≤ na.toNat := by
               have := not_lt_toNat hs
               rwa [sqrKaratsubaThreshold_toNat] at this
+            -- `a` for `b`, so that the compiler shares the evaluations of the two operands
             if na < sqrToom3Threshold then
               karaInto (n := na)
                 (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-                a ao ha b bo (by omega) c co (by omega) (by omega)
+                a ao ha a ao ha c co (by omega) (by omega)
             else if hs4 : na < sqrToom4Threshold then
               toom3Into (n := na)
                 (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-                a ao ha b bo (by omega) c co (by omega) (by omega)
+                a ao ha a ao ha c co (by omega) (by omega)
             else
               have : 64 ≤ na.toNat := by
                 have := not_lt_toNat hs4; rw [sqrToom4Threshold_toNat] at this; omega
               toom4Into (n := na)
                 (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-                a ao ha b bo (by omega) c co (by omega) this
+                a ao ha a ao ha c co (by omega) this
         else if hk : nb < karatsubaThreshold then
           ⟨mulBaseInto a ao na ha b bo nb hb h0' c co hc, by simp⟩
         else

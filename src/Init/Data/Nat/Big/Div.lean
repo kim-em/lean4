@@ -603,6 +603,92 @@ quotient at least `dcQuotDigits`, and long division otherwise.
   else divModBasecase a b
 
 
+/-! ## Quotients -/
+
+/--
+`dcFix` for when only bounds `L ≤ p ≤ H` of `p` are known: `some q` once `H ≤ t`, after adding `v` to
+`t` and decrementing `q` while `t < L`, at most `fuel` times; `none` if the bounds cannot decide.
+-/
+@[expose] public def dcFixQ (v L H q t : BigNat) : Nat → Res (Option BigNat)
+  | 0 => pure (if cmp t H != .lt then some q else none)
+  | fuel + 1 =>
+    if cmp t H != .lt then pure (some q)
+    else if cmp t L == .lt then do dcFixQ v L H (sub q (ofUInt64 1)) (← add t v) fuel
+    else pure none
+
+/--
+The quotient of `u` by `v` from an estimate `e` as in `dcCorrect` with `j = 0`, without the
+remainder: the product of `e.1` with the low digits of `v` is bounded by the product with the top two
+of them, which decides the corrections unless the remainder is within `e.1 * 2^(64 m)` of a multiple
+of `v`, where `dcCorrect` decides them.
+-/
+@[expose] public def dcCorrectQ (u v : BigNat) (n s : Nat) (e : BigNat × BigNat) : Res BigNat :=
+  if n - s ≤ 2 then (·.1) <$> dcCorrect u v n s 0 e
+  else do
+    let m := n - s - 2
+    let L ← shiftLeft (← mul e.1 (digitsBetween v m (n - s))) (64 * m).toUSize
+    let H ← add L (← shiftLeft e.1 (64 * m).toUSize)
+    let t ← concatDigits (digitsBetween u 0 (n - s)) (n - s) e.2
+    match ← dcFixQ v L H e.1 t 4 with
+    | some q => pure q
+    | none => (·.1) <$> dcCorrect u v n s 0 e
+
+/--
+The quotient of `u` by `v` as `(divDC u v n k).1`, with the corrections of the last block of
+quotient digits decided by `dcCorrectQ`.
+-/
+@[expose] public def divQDC (u v : BigNat) (n k : Nat) : Res BigNat :=
+  if _h : n < dcBaseDigits ∨ k < dcQuotDigits then (·.1) <$> divModBasecase u v
+  else
+    let s := if k % (n / 2) = 0 then n / 2 else k % (n / 2)
+    let j := k - s
+    let wh := digitsBetween u (j + n - s) (u.n)
+    let vh := digitsBetween v (n - s) n
+    do
+    let e ← (if cmp (digitsBetween wh s (2 * s)) vh != .lt then dcEstTop wh vh s
+      else divDC wh vh s s)
+    if j = 0 then dcCorrectQ u v n s e
+    else
+      let d ← dcCorrect u v n s j e
+      let r ← divQDC (← concatDigits u j d.2) v n j
+      concatDigits r j d.1
+termination_by k
+decreasing_by
+  have h2 : 2 ≤ dcBaseDigits := by decide
+  have h1 : 1 ≤ dcQuotDigits := by decide
+  have hm : 0 < n / 2 := by omega
+  have := Nat.mod_lt k hm
+  have := Nat.mod_le k (n / 2)
+  split <;> omega
+
+/-- `divModDC`'s quotient, by `divQDC`. -/
+@[expose] public def divQ (a b : BigNat) (hb : 0 < b.n) : Res BigNat :=
+  have : (b.usize - 1).toNat < b.n := by
+    rw [toNat_pred (by rw [b.usize_toNat]; omega), b.usize_toNat]; omega
+  let sh := (63 - (b.get (b.usize - 1) this).log2).toUSize
+  do
+  let v ← shiftLeft b sh
+  let u ← shiftLeft a sh
+  let k := if cmp (digitsBetween u (u.n - v.n) (u.n)) v == .lt then u.n - v.n else u.n - v.n + 1
+  let r ← divQDC u v v.n k
+  return r.normalize
+
+/--
+The number of divisor digits from which `div` divides by divide and conquer, below `dcDigits` as
+the quotient alone saves the last correction.
+-/
+@[expose] public def divQDigits : Nat := 160
+
+/--
+The quotient `(divMod a b).1`, by `divQ` from `divQDigits` divisor and `dcQuotDigits` quotient digits
+if twice the dividend fits into `maxBytes`.
+-/
+@[expose] public def div (a b : BigNat) : Res BigNat :=
+  if h : divQDigits ≤ b.n ∧ b.n + dcQuotDigits ≤ a.n ∧ (2 * a.n + 8) * 8 ≤ maxBytes then
+    divQ a b (by have : 1 ≤ divQDigits := by decide
+                 omega)
+  else (·.1) <$> divMod a b
+
 /-! ## Modular powers -/
 
 @[expose] public def powModLoop (e m : BigNat) (nbits i : USize) (base acc : BigNat) :

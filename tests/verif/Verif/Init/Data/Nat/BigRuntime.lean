@@ -413,6 +413,20 @@ public theorem size_divMod (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     exact ⟨BigNat.size_normalize _, size_shiftRight _ _⟩
   · exact size_divModBasecase a b has
 
+public theorem size_div (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
+    (has : a.bytes.size % 8 = 0) (hok : (div a b).ok) : (div a b).get.bytes.size % 8 = 0 := by
+  revert hok
+  unfold div
+  split
+  · intro _
+    unfold divQ
+    dsimp only
+    simp only [Res.bind_get, Res.pure_get]
+    exact BigNat.size_normalize _
+  · intro hok
+    simp only [Res.map_ok, Res.map_get] at hok ⊢
+    exact (size_divMod a b ha hb has hok).1
+
 set_option experimental.vcgen true
 
 public theorem size_lehmerWin (a b : BigNat) (ah al bh bl : UInt64) (S : DigitMat) (x y : BigNat)
@@ -759,8 +773,9 @@ public theorem natDiv_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap) (hb : b
     have hb0 : b ≠ 0 := fun h' => h ((isZero_iff hR b).mpr h')
     obtain ⟨va, na, sa⟩ := toBigNat_spec hR a ha
     obtain ⟨vb, nb, -⟩ := toBigNat_spec hR b hb
-    obtain ⟨v, -, n, -⟩ := divMod_spec _ _ na nb (hok hb0)
-    rw [ofBigNat_spec hR _ n (size_divMod _ _ na nb sa (hok hb0)).1, v, va, vb]
+    have hok' := div_ok_of_divMod_ok _ _ na nb (hok hb0)
+    obtain ⟨v, n⟩ := div_spec _ _ na nb hok'
+    rw [ofBigNat_spec hR _ n (size_div _ _ na nb sa hok'), v, va, vb]
 
 public theorem natMod_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap) (hb : b < bigCap)
     (hok : b ≠ 0 → (divMod (R.toBigNat a) (R.toBigNat b)).ok) : R.natMod a b = a % b := by
