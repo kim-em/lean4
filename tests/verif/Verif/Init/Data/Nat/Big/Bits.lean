@@ -441,12 +441,12 @@ public theorem recip_ok : ∀ (l : Nat) (b : BigNat) (L : USize), L.toNat = l �
       · obtain ⟨sv, sn⟩ := val_sub base _ basen (val_shiftRight _ _).2
         exact ⟨sn, by rw [sv]; omega⟩
 
-public theorem maxBytes_lt' : maxBytes * 8 + 24576 < USize.size := by
+public theorem maxBytes_lt' : maxBytes * 8 + 393216 < USize.size := by
   have : USize.size = 2 ^ System.Platform.numBits := rfl
   rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, this, h]
 
 public theorem divModNewton_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hbpos : 0 < b.val)
-    (hmn : (bitLen b).toNat + 24576 ≤ (bitLen a).toNat) (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) :
+    (hmn : (bitLen b).toNat + 393216 ≤ (bitLen a).toNat) (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) :
     (divModNewton a b).ok := by
   have hapos : 0 < a.val := by
     rcases Nat.eq_zero_or_pos a.val with h | h
@@ -504,8 +504,8 @@ public theorem divMod_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     obtain ⟨-, mle, -, -⟩ := bitLen_facts b hb hbpos
     have := b.n_le
     have := maxBytes_lt'
-    have e : (bitLen b + 24576).toNat = (bitLen b).toNat + 24576 := by
-      have e2 : (24576 : USize).toNat = 24576 := by
+    have e : (bitLen b + 393216).toNat = (bitLen b).toNat + 393216 := by
+      have e2 : (393216 : USize).toNat = 393216 := by
         rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]
       rw [toNat_add_of_lt_size (by rw [e2]; omega), e2]
     have := USize.le_iff_toNat_le.mp h.2

@@ -252,11 +252,11 @@ public theorem bitLen_eq_zero (b : BigNat) (h : b.n = 0) : bitLen b = 0 := by
   simp [this]
 
 public theorem pos_of_newton (b : BigNat) (hb : b.IsNorm)
-    (h : (bitLen b ≥ 24576 && bitLen a ≥ bitLen b + 24576) = true) : 0 < b.val := by
+    (h : (bitLen b ≥ 393216 && bitLen a ≥ bitLen b + 393216) = true) : 0 < b.val := by
   have hbn : 0 < b.n := by
     rcases Nat.eq_zero_or_pos b.n with h0 | h0
     · rw [bitLen_eq_zero b h0] at h
-      have e : (24576 : USize).toNat = 24576 := by
+      have e : (393216 : USize).toNat = 393216 := by
         rcases System.Platform.numBits_eq with h | h <;> simp [USize.toNat_ofNat, h]
       simp at h
       have := congrArg USize.toNat h.1
