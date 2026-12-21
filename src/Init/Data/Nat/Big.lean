@@ -9,6 +9,7 @@ prelude
 public import Init.Data.Nat.Big.Basic
 public import Init.Data.Nat.Big.Mul
 public import Init.Data.Nat.Big.Div
+public import Init.Data.Nat.Big.Decimal
 public import Init.Data.Nat.Big.Gcd
 public import Init.Data.Nat.Big.Sqrt
 public import Init.Data.Nat.Big.Int
