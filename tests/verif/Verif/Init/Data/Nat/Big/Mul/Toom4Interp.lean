@@ -85,6 +85,68 @@ theorem toom4_hh_arith (c0 c1 c2 c3 c4 c5 c6 : Nat) :
       c6) / 2 = 16 * c1 + 4 * c3 + c5 := by
   omega
 
+theorem toom4_parts1 (r1 rm1 S1 D1 : BigNat) (neg1 : Bool) (c0 c1 c2 c3 c4 c5 c6 : Nat)
+    (e1 : r1.val = c0 + c1 + c2 + c3 + c4 + c5 + c6)
+    (em1 : (if neg1 then -1 else 1) * (rm1.val : Int) =
+      (c0 : Int) - c1 + c2 - c3 + c4 - c5 + c6)
+    (vs1 : S1.val = r1.val + rm1.val) (vd1 : D1.val = r1.val - rm1.val) :
+    (shiftRight (if neg1 then D1 else S1) 1).val = c0 + c2 + c4 + c6 ∧
+      (shiftRight (if neg1 then D1 else S1) 1).IsNorm ∧
+      (shiftRight (if neg1 then S1 else D1) 1).val = c1 + c3 + c5 ∧
+      (shiftRight (if neg1 then S1 else D1) 1).IsNorm := by
+  have one : (1 : USize).toNat = 1 := usize_lit_toNat 1 (by decide)
+  have a1 := val_shiftRight D1 1
+  have a2 := val_shiftRight S1 1
+  rw [one, Nat.pow_one] at a1 a2
+  cases neg1 <;> simp only [Bool.false_eq_true, ite_false, ite_true] at em1 ⊢ <;>
+    refine ⟨?_, by simp [a1.2, a2.2], ?_, by simp [a1.2, a2.2]⟩ <;> simp only [a1.1, a2.1] <;>
+    lia
+
+theorem toom4_parts2 (r2 rm2 S2 D2 : BigNat) (neg2 : Bool) (c0 c1 c2 c3 c4 c5 c6 : Nat)
+    (e2 : r2.val = c0 + 2 * c1 + 4 * c2 + 8 * c3 + 16 * c4 + 32 * c5 + 64 * c6)
+    (em2 : (if neg2 then -1 else 1) * (rm2.val : Int) =
+      (c0 : Int) - 2 * c1 + 4 * c2 - 8 * c3 + 16 * c4 - 32 * c5 + 64 * c6)
+    (vs2 : S2.val = r2.val + rm2.val) (vd2 : D2.val = r2.val - rm2.val) :
+    (shiftRight (if neg2 then D2 else S2) 1).val = c0 + 4 * c2 + 16 * c4 + 64 * c6 ∧
+      (shiftRight (if neg2 then D2 else S2) 1).IsNorm ∧
+      (shiftRight (if neg2 then S2 else D2) 2).val = c1 + 4 * c3 + 16 * c5 ∧
+      (shiftRight (if neg2 then S2 else D2) 2).IsNorm := by
+  have one : (1 : USize).toNat = 1 := usize_lit_toNat 1 (by decide)
+  have two : (2 : USize).toNat = 2 := usize_lit_toNat 2 (by decide)
+  have a1 := val_shiftRight D2 1
+  have a2 := val_shiftRight S2 1
+  have a3 := val_shiftRight D2 2
+  have a4 := val_shiftRight S2 2
+  rw [one, Nat.pow_one] at a1 a2
+  rw [two, show (2 : Nat) ^ 2 = 4 from rfl] at a3 a4
+  cases neg2 <;> simp only [Bool.false_eq_true, ite_false, ite_true] at em2 ⊢ <;>
+    refine ⟨?_, by simp [a1.2, a2.2], ?_, by simp [a3.2, a4.2]⟩ <;>
+    simp only [a1.1, a2.1, a3.1, a4.1] <;> lia
+
+theorem toom4_hh (rh r0 C2 C4 ri : BigNat) (nh : rh.IsNorm) (ni : ri.IsNorm) (c0 c1 c2 c3 c4 c5 c6 : Nat)
+    (eh : rh.val = 64 * c0 + 32 * c1 + 16 * c2 + 8 * c3 + 4 * c4 + 2 * c5 + c6)
+    (e0 : r0.val = c0) (ei : ri.val = c6) (v2 : C2.val = c2) (v4 : C4.val = c4) {L : Nat}
+    (hL : L * 8 ≤ maxBytes) (s0 : r0.n + 3 ≤ L) (s2 : C2.n + 3 ≤ L) (s4 : C4.n + 3 ≤ L) :
+    (shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1).val =
+        16 * c1 + 4 * c3 + c5 ∧
+      (shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1).IsNorm := by
+  have one : (1 : USize).toNat = 1 := usize_lit_toNat 1 (by decide)
+  have two : (2 : USize).toNat = 2 := usize_lit_toNat 2 (by decide)
+  have four : (4 : USize).toNat = 4 := usize_lit_toNat 4 (by decide)
+  have six : (6 : USize).toNat = 6 := usize_lit_toNat 6 (by decide)
+  obtain ⟨vq0, nq0, -⟩ := toom4_shl r0 6 64 (by rw [six]) (by rw [six]; decide) (by lia)
+  obtain ⟨vq2, nq2, -⟩ := toom4_shl C2 4 16 (by rw [four]) (by rw [four]; decide) (by lia)
+  obtain ⟨vq4, nq4, -⟩ := toom4_shl C4 2 4 (by rw [two]) (by rw [two]; decide) (by lia)
+  obtain ⟨va, na⟩ := sub_spec rh (shl r0 6) nh nq0
+  obtain ⟨vb, nb⟩ := sub_spec _ (shl C2 4) na nq2
+  obtain ⟨vc, nc⟩ := sub_spec _ (shl C4 2) nb nq4
+  obtain ⟨vd, nd⟩ := sub_spec _ ri nc ni
+  have := val_shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1
+  rw [one, Nat.pow_one] at this
+  refine ⟨?_, this.2⟩
+  rw [this.1, vd, vc, vb, va, vq0, vq2, vq4, v2, v4, eh, e0, ei]
+  exact toom4_hh_arith c0 c1 c2 c3 c4 c5 c6
+
 public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : BigNat) (neg2 : Bool)
     (rh ri : BigNat) (n0 : r0.IsNorm) (n1 : r1.IsNorm) (nm1 : rm1.IsNorm) (n2 : r2.IsNorm)
     (nm2 : rm2.IsNorm) (nh : rh.IsNorm) (ni : ri.IsNorm) (c0 c1 c2 c3 c4 c5 c6 : Nat)
@@ -122,29 +184,8 @@ public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : Big
   generalize sub r1 rm1 = D1 at vd1 nd1 ⊢
   generalize (add r2 rm2).get = S2 at vs2 ns2 ⊢
   generalize sub r2 rm2 = D2 at vd2 nd2 ⊢
-  have h1 : (shiftRight (if neg1 then D1 else S1) 1).val = c0 + c2 + c4 + c6 ∧
-      (shiftRight (if neg1 then D1 else S1) 1).IsNorm ∧
-      (shiftRight (if neg1 then S1 else D1) 1).val = c1 + c3 + c5 ∧
-      (shiftRight (if neg1 then S1 else D1) 1).IsNorm := by
-    have a1 := val_shiftRight D1 1
-    have a2 := val_shiftRight S1 1
-    rw [one, Nat.pow_one] at a1 a2
-    cases neg1 <;> simp only [Bool.false_eq_true, ite_false, ite_true] at em1 ⊢ <;>
-      refine ⟨?_, by simp [a1.2, a2.2], ?_, by simp [a1.2, a2.2]⟩ <;> simp only [a1.1, a2.1] <;>
-      lia
-  have h2 : (shiftRight (if neg2 then D2 else S2) 1).val = c0 + 4 * c2 + 16 * c4 + 64 * c6 ∧
-      (shiftRight (if neg2 then D2 else S2) 1).IsNorm ∧
-      (shiftRight (if neg2 then S2 else D2) 2).val = c1 + 4 * c3 + 16 * c5 ∧
-      (shiftRight (if neg2 then S2 else D2) 2).IsNorm := by
-    have a1 := val_shiftRight D2 1
-    have a2 := val_shiftRight S2 1
-    have a3 := val_shiftRight D2 2
-    have a4 := val_shiftRight S2 2
-    rw [one, Nat.pow_one] at a1 a2
-    rw [two, show (2 : Nat) ^ 2 = 4 from rfl] at a3 a4
-    cases neg2 <;> simp only [Bool.false_eq_true, ite_false, ite_true] at em2 ⊢ <;>
-      refine ⟨?_, by simp [a1.2, a2.2], ?_, by simp [a3.2, a4.2]⟩ <;>
-      simp only [a1.1, a2.1, a3.1, a4.1] <;> lia
+  have h1 := toom4_parts1 r1 rm1 S1 D1 neg1 c0 c1 c2 c3 c4 c5 c6 e1 em1 vs1 vd1
+  have h2 := toom4_parts2 r2 rm2 S2 D2 neg2 c0 c1 c2 c3 c4 c5 c6 e2 em2 vs2 vd2
   obtain ⟨vev1, nev1, vod1, nod1⟩ := h1
   obtain ⟨vev2, nev2, vod2, nod2⟩ := h2
   clear em1 em2
@@ -182,21 +223,8 @@ public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : Big
   -- `hh = 16 c1 + 4 c3 + c5`
   have sC2 : C2.n ≤ r1.n := BigNat.n_le_of_val_le r1 C2 c2v.2 (by lia)
   have sC4 : C4.n ≤ r1.n := BigNat.n_le_of_val_le r1 C4 c4v.2 (by lia)
-  obtain ⟨vq0, nq0, -⟩ := toom4_shl r0 6 64 (by rw [six]) (by rw [six]; decide) (by lia)
-  obtain ⟨vq2, nq2, -⟩ := toom4_shl C2 4 16 (by rw [four]) (by rw [four]; decide) (by lia)
-  obtain ⟨vq4, nq4, -⟩ := toom4_shl C4 2 4 (by rw [two]) (by rw [two]; decide) (by lia)
-  have hhv : (shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1).val =
-        16 * c1 + 4 * c3 + c5 ∧
-      (shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1).IsNorm := by
-    obtain ⟨va, na⟩ := sub_spec rh (shl r0 6) nh nq0
-    obtain ⟨vb, nb⟩ := sub_spec _ (shl C2 4) na nq2
-    obtain ⟨vc, nc⟩ := sub_spec _ (shl C4 2) nb nq4
-    obtain ⟨vd, nd⟩ := sub_spec _ ri nc ni
-    have := val_shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1
-    rw [one, Nat.pow_one] at this
-    refine ⟨?_, this.2⟩
-    rw [this.1, vd, vc, vb, va, vq0, vq2, vq4, c2v.1, c4v.1, eh, e0, ei]
-    exact toom4_hh_arith c0 c1 c2 c3 c4 c5 c6
+  have hhv := toom4_hh rh r0 C2 C4 ri nh ni c0 c1 c2 c3 c4 c5 c6 eh e0 ei c2v.1
+    c4v.1 hL s0 (by lia) (by lia)
   generalize shiftRight (sub (sub (sub (sub rh (shl r0 6)) (shl C2 4)) (shl C4 2)) ri) 1 = HH
     at hhv ⊢
   -- `u = c3 + 5 c5`, `v = 12 c3 + 15 c5`

@@ -45,6 +45,36 @@ public theorem fp_cycC (A B : Nat → Nat) (m L t : Nat) :
 
 end
 
+public theorem cycC_cfv {p pinv : UInt64} [NeZero p.toNat] (X Y b cx cy m L t : Nat) :
+    cycC (cfv p pinv X b cx) (cfv p pinv Y b cy) m L t =
+      fp p.toNat (cycC (coefN X b cx) (coefN Y b cy) m L t) * (rinv p pinv * rinv p pinv) := by
+  rw [show cfv p pinv X b cx = fun u => fp p.toNat (coefN X b cx u) * rinv p pinv from
+      funext fun u => cfv_eq _ _ _ u,
+    show cfv p pinv Y b cy = fun u => fp p.toNat (coefN Y b cy u) * rinv p pinv from
+      funext fun u => cfv_eq _ _ _ u, cycC_scale, ← fp_cycC]
+
+/-- The inverse transform of the products of the evaluations is the scaled cyclic convolution. -/
+public theorem invF_cycC {q : Nat} [NeZero q] (z zi : Nat → Fin q) (hzi : ∀ j, z j * zi j = 1)
+    (k : Nat) (hk : 1 ≤ k) (hz : TwOK z (2 ^ (k - 1))) (A B : Nat → Fin q) (cx cy L : Nat)
+    (hL : L = 2 ^ k) (hA : ∀ u, cx ≤ u → A u = 0) (hcx : cx ≤ L) (hcy : cy ≤ L) (c d : Fin q)
+    (t : Nat) (ht : t < L) :
+    invF zi k (fun j => pev A (kap z j) cx * pev B (kap z j) cy * c * d) t =
+      2 ^ k * (cycC A B cy L t * (c * d)) := by
+  subst hL
+  have hk2 : 2 ^ k = 2 * 2 ^ (k - 1) := by
+    rw [show k = k - 1 + 1 by lia, Nat.pow_succ]; simp only [Nat.add_sub_cancel]; lia
+  have hfwd : ∀ l, l < 2 ^ k → pev A (kap z l) cx * pev B (kap z l) cy * c * d =
+      fwdF z k (fun t => cycC A B cy (2 ^ k) t * (c * d)) l := by
+    intro l hl
+    have hroot : kap z l ^ (2 ^ k) = 1 := by
+      rw [kap_pow z _ hz k l (by lia), Nat.div_eq_of_lt hl]; simp [kap, hz.1]
+    have hT := evInv_top z (2 * 2 ^ (k - 1)) (fun t => cycC A B cy (2 ^ k) t * (c * d))
+    rw [← hk2] at hT
+    rw [fwdF_ev z (2 ^ (k - 1)) hz _ k _ (by rw [← hk2]; exact hT) l (by lia), ev_eq_pev, pev_smul,
+      ← hk2, pev_cycC _ _ _ _ _ hroot, ← pev_pconv _ _ _ cx _ hA cy (by lia)]
+    grind
+  rw [invF_congr_lt zi (2 ^ k) k (by simp) _ _ hfwd t ht, invF_fwdF z zi hzi k _ t]
+
 public theorem convPrimeCyc_spec (i : Nat) (hi : i < 4) [NeZero (nttP i).toNat]
     (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy) (sq : Bool) (bits : UInt64)
     (bw cx cy : USize) (k : Nat) (half : USize) (hL h1)
@@ -60,185 +90,21 @@ public theorem convPrimeCyc_spec (i : Nat) (hi : i < 4) [NeZero (nttP i).toNat]
       fp (nttP i).toNat ((convPrime i x xo nx hx y yo ny hy sq bits bw cx cy k half hL h1).digit t) =
         fp (nttP i).toNat (cycC (coefN (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat)
           (coefN (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat) cy.toNat (2 * half.toNat) t) := by
-  have hC := nttConsts i hi
-  have hP := hC.prime
-  have hp60 := hC.big
-  have hr := hP.r_rinv
-  obtain ⟨hmr2, hr2, hw31, hwwi⟩ := prime_fin i hi
-  have hp := hP.pos
-  have hlt := hP.lt
   have hL2 : 2 * half.toNat = 2 ^ k := by
     rw [hhalf, show k = k - 1 + 1 by lia, Nat.pow_succ]; simp only [Nat.add_sub_cancel]; lia
-  -- constants
-  have hone := hP.mont_one (nttR2 i) hr2
-  rw [hmr2, hr] at hone
-  have hwL := hP.sqrN_spec (nttW i) hC.w_lt (32 - k)
-  have hwLi := hP.sqrN_spec (nttWi i) hC.wi_lt (32 - k)
-  have hh : half.toNat * 8 ≤ maxBytes := by lia
-  have htwS := twTable_spec hP _ _ k half hh h1 (k - 1) hhalf hone.1 hone.2 hwL.1
-  have htwiS := twTable_spec hP _ _ k half hh h1 (k - 1) hhalf hone.1 hone.2 hwLi.1
-  have hlinv := linv_spec i hi k hk
-  rw [fp_two] at hlinv
-  have m3 := hP.mulR _ _ hr2 hr2
-  have m4 := hP.mulR _ _ m3.1 hr2
-  have m5 := hP.mulR _ _ m4.1 hr2
-  have mK := hP.mulR _ _ m5.1 hlinv.1
-  rw [m5.2, m4.2, m3.2, hmr2] at mK
-  -- twiddles
-  have hTw : TwOK (Tf (fun l => mv (nttP i) (nttPinv i) (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)).toNat ^
-      (2 ^ (k - 2 - l)))) (2 ^ (k - 1)) := by
-    apply Tf_twOK _ (k - 1)
-    · rw [hwL.2, ← fpow_mul, ← fpow_mul,
-        show 2 ^ (32 - k) * (2 ^ (k - 2 - 0) * 2) = 2 ^ 31 by
-          rw [← Nat.pow_succ, ← Nat.pow_add]; congr 1; lia, hw31]
-    · intro l hl
-      rw [← fpow_mul, show 2 ^ (k - 2 - (l + 1)) * 2 = 2 ^ (k - 2 - l) by
-        rw [← Nat.pow_succ]; congr 1; lia]
-  have hzz : ∀ l, (fun l => mv (nttP i) (nttPinv i) (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)).toNat ^
-      (2 ^ (k - 2 - l))) l * (fun l => mv (nttP i) (nttPinv i) (sqrN (nttP i) (nttPinv i) (nttWi i) (32 - k)).toNat ^
-      (2 ^ (k - 2 - l))) l = 1 := by
-    intro l
-    simp only
-    rw [← fpow_mul_distrib, hwL.2, hwLi.2, ← fpow_mul_distrib, hwwi, Lean.Grind.Semiring.one_pow,
-      Lean.Grind.Semiring.one_pow]
-  have hzi := Tf_mul_inv _ _ hzz
+  obtain ⟨hn, hS⟩ := convPrime_sem i hi x xo nx hx y yo ny hy sq bits bw cx cy k half hL h1 hk2 hk hhalf
+    hb0 hb hbw hcx hcy hsx hsy hsq
+  obtain ⟨hTw, hzi⟩ := convTw_spec i hi k hk2 hk
+  refine ⟨hn, fun t ht => ⟨(hS t (by lia)).1, ?_⟩⟩
+  rw [(hS t (by lia)).2]
   generalize Tf (fun l => mv (nttP i) (nttPinv i) (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)).toNat ^
-      (2 ^ (k - 2 - l))) = zT at hTw hzi htwS
+      (2 ^ (k - 2 - l))) = zT at hTw hzi ⊢
   generalize Tf (fun l => mv (nttP i) (nttPinv i) (sqrN (nttP i) (nttPinv i) (nttWi i) (32 - k)).toNat ^
-      (2 ^ (k - 2 - l))) = zTi at hzi htwiS
-  have hroot : ∀ l, l < 2 * half.toNat → kap zT l ^ (2 * half.toNat) = 1 := by
-    intro l hl
-    rw [hL2, kap_pow zT _ hTw k l (by rw [← hhalf]; exact hl), Nat.div_eq_of_lt (by rw [← hL2]; exact hl)]
-    simp [kap, hTw.1]
-  have htwB : ∀ (one wL : UInt64) (hh h1), (∀ j, j < (twTable (nttP i) (nttPinv i) one wL k half hh h1).n →
-      (twTable (nttP i) (nttPinv i) one wL k half hh h1).digit j < (nttP i).toNat ∧
-      (j < 2 ^ (k - 1) → mv (nttP i) (nttPinv i) ((twTable (nttP i) (nttPinv i) one wL k half hh h1).digit j) = zT j)) →
-      TwB (nttP i) (twTable (nttP i) (nttPinv i) one wL k half hh h1) :=
-    fun _ _ _ _ h j hj => (h j hj).1
-  -- the coefficient functions
-  have hcfx : ∀ u, cx.toNat ≤ u → cfv (nttP i) (nttPinv i) (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat u = 0 :=
-    fun u hu => by simp only [cfv, show ¬ u < cx.toNat by lia, ite_false]
-  have hcfy : ∀ u, cy.toNat ≤ u → cfv (nttP i) (nttPinv i) (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat u = 0 :=
-    fun u hu => by simp only [cfv, show ¬ u < cy.toNat by lia, ite_false]
-  have e2 : (half + half).toNat = half.toNat + half.toNat := toNat_add_of_lt_size (by have := maxBytes_lt; lia)
-  have hz : (half + half).toNat * 8 ≤ maxBytes := by lia
-  have hzn : half.toNat + half.toNat ≤ (zeros (half + half) hz).n := by rw [n_zeros, e2]; lia
-  -- the forward transforms
-  have hfwd : ∀ (z : BigNat) (zo nz : USize) (hzz) (cz : USize), cz.toNat ≤ 2 * half.toNat →
-      cz.toNat * bw.toNat < USize.size →
-      (fwdTop (nttP i) (nttPinv i) (splitLoop (nttP i) (nttPinv i) z zo nz hzz bits bw cz half
-        (zeros (half + half) hz) hzn 0 0) (twTable (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i) 1 (nttR2 i)))
-          (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)) k half hh h1) (half >>> 1) (k % 2 == 0)).n = 2 * half.toNat ∧
-      Sem (nttP i).toNat (4 * (nttP i).toNat)
-        (fwdTop (nttP i) (nttPinv i) (splitLoop (nttP i) (nttPinv i) z zo nz hzz bits bw cz half
-          (zeros (half + half) hz) hzn 0 0) (twTable (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i) 1 (nttR2 i)))
-            (sqrN (nttP i) (nttPinv i) (nttW i) (32 - k)) k half hh h1) (half >>> 1) (k % 2 == 0))
-        (fwdF zT (k - 1) (splitS (cfv (nttP i) (nttPinv i) (z.valFrom zo.toNat nz.toNat) bits.toNat cz.toNat)
-          half.toNat cz.toNat)) := by
-    intro z zo nz hzz cz hcz hsz
-    have hsp := splitLoop_spec hP z zo nz hzz bits bw cz half hb0 hb hp60 hbw (by lia) hsz
-      (zeros (half + half) hz) hzn 0 0 (by rw [n_zeros, e2]) (by simp) (by simp)
-      ((Sem.zeros _ _ (by lia) _ _).congr fun y _ => by simp [splitS])
-      (fun y _ _ => by rw [digit_zeros]; lia)
-    refine ⟨by simp only [n_fwdTop, n_splitLoop, n_zeros, e2]; lia, ?_⟩
-    refine fwdTop_sem hP _ _ (half >>> 1) _ (fun j hj => (htwS.2 j hj).1) zT
-      (fun j hj => (htwS.2 j hj).2 (by rw [← hhalf, ← htwS.1]; exact hj))
-      (by simp only [n_splitLoop, n_zeros, e2, htwS.1]; lia) (k - 1) _
-      (by rw [show half >>> 1 = half >>> USize.ofNat 1 from rfl, usize_shr_toNat half 1 (by decide), hhalf])
-      (by simp only [n_splitLoop, n_zeros, e2]; rw [← hhalf]; simp [← Nat.two_mul])
-      hsp
-  have hev : ∀ (X cz : Nat), cz ≤ 2 * half.toNat → ∀ l, l < 2 * half.toNat →
-      fwdF zT (k - 1) (splitS (cfv (nttP i) (nttPinv i) X bits.toNat cz) half.toNat cz) l =
-        pev (cfv (nttP i) (nttPinv i) X bits.toNat cz) (kap zT l) cz := by
-    intro X cz hcz l hl
-    rw [hhalf]
-    exact fwd_split_ev zT k (by lia) hTw _ cz
-      (fun u hu => by simp only [cfv, show ¬ u < cz by lia, ite_false]) (by lia) l (by lia)
-  -- the inverse transform
-  have hfin : ∀ (P : BigNat) (g : Nat → Fin (nttP i).toNat), P.n = 2 * half.toNat →
-      Sem (nttP i).toNat (2 * (nttP i).toNat) P g →
-      (∀ l, l < 2 * half.toNat → g l =
-        pev (cfv (nttP i) (nttPinv i) (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat) (kap zT l) cx.toNat *
-        pev (cfv (nttP i) (nttPinv i) (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat) (kap zT l) cy.toNat *
-        rinv (nttP i) (nttPinv i) * mv (nttP i) (nttPinv i)
-          (red (nttP i) (mont (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i)
-            (red (nttP i) (mont (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i)
-              (nttR2 i) (nttR2 i))) (nttR2 i))) (nttR2 i))) (nttP i - (nttP i - 1) >>> k.toUInt64))).toNat) →
-      (invLevels (nttP i) (nttPinv i) P (twTable (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i) 1 (nttR2 i)))
-          (sqrN (nttP i) (nttPinv i) (nttWi i) (32 - k)) k half hh h1) 1 (by simp)).n = 2 * half.toNat ∧
-      ∀ t, t < 2 * half.toNat →
-        (invLevels (nttP i) (nttPinv i) P (twTable (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i) 1 (nttR2 i)))
-          (sqrN (nttP i) (nttPinv i) (nttWi i) (32 - k)) k half hh h1) 1 (by simp)).digit t < 2 * (nttP i).toNat ∧
-        fp (nttP i).toNat ((invLevels (nttP i) (nttPinv i) P (twTable (nttP i) (nttPinv i)
-          (red (nttP i) (mont (nttP i) (nttPinv i) 1 (nttR2 i)))
-          (sqrN (nttP i) (nttPinv i) (nttWi i) (32 - k)) k half hh h1) 1 (by simp)).digit t) =
-        fp (nttP i).toNat (cycC (coefN (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat)
-          (coefN (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat) cy.toNat (2 * half.toNat) t) := by
-    intro P g hPn hS hg
-    refine ⟨by simp only [n_invLevels]; exact hPn, ?_⟩
-    have hI := invLevels_sem hP _ (fun j hj => (htwiS.2 j hj).1) zTi
-      (fun j hj => (htwiS.2 j hj).2 (by rw [← hhalf, ← htwiS.1]; exact hj)) P 1 (by simp)
-      (by rw [hPn, htwiS.1]; lia) 0 k g (by simp) (by rw [hPn, hL2]) (by lia) hS
-    intro t ht
-    refine ⟨(hI t (by simp only [n_invLevels]; lia)).1, ?_⟩
-    rw [(hI t (by simp only [n_invLevels]; lia)).2]
-    have hgC : ∀ l, l < 2 * half.toNat → g l = fwdF zT k (fun t =>
-        cycC (cfv (nttP i) (nttPinv i) (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat)
-          (cfv (nttP i) (nttPinv i) (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat) cy.toNat (2 * half.toNat) t *
-        (rinv (nttP i) (nttPinv i) * mv (nttP i) (nttPinv i)
-          (red (nttP i) (mont (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i)
-            (red (nttP i) (mont (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i)
-              (nttR2 i) (nttR2 i))) (nttR2 i))) (nttR2 i))) (nttP i - (nttP i - 1) >>> k.toUInt64))).toNat)) l := by
-      intro l hl
-      have hT := evInv_top zT (2 * 2 ^ (k - 1)) (fun t =>
-        cycC (cfv (nttP i) (nttPinv i) (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat)
-          (cfv (nttP i) (nttPinv i) (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat) cy.toNat (2 * half.toNat) t *
-        (rinv (nttP i) (nttPinv i) * mv (nttP i) (nttPinv i)
-          (red (nttP i) (mont (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i)
-            (red (nttP i) (mont (nttP i) (nttPinv i) (red (nttP i) (mont (nttP i) (nttPinv i)
-              (nttR2 i) (nttR2 i))) (nttR2 i))) (nttR2 i))) (nttP i - (nttP i - 1) >>> k.toUInt64))).toNat))
-      rw [show 2 * 2 ^ (k - 1) = 2 ^ k by rw [← hhalf]; exact hL2] at hT
-      have := fwdF_ev zT (2 ^ (k - 1)) hTw _ k _ (by rw [show 2 * 2 ^ (k - 1) = 2 ^ k by rw [← hhalf]; exact hL2]; exact hT)
-        l (by rw [← hhalf]; exact hl)
-      rw [this, ev_eq_pev, pev_smul, show 2 * 2 ^ (k - 1) = 2 * half.toNat by rw [hhalf],
-        pev_cycC _ _ _ _ _ (hroot l hl), ← pev_pconv _ _ _ cx.toNat _ hcfx cy.toNat (by lia), hg l hl]
-      grind
-    rw [invF_congr_lt zTi (2 * half.toNat) k (by rw [hL2]; simp) g _ hgC t ht, invF_fwdF zT zTi hzi k _ t]
-    rw [show cfv (nttP i) (nttPinv i) (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat =
-        fun u => fp (nttP i).toNat (coefN (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat u) *
-          rinv (nttP i) (nttPinv i) from funext fun u => cfv_eq _ _ _ u,
-      show cfv (nttP i) (nttPinv i) (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat =
-        fun u => fp (nttP i).toNat (coefN (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat u) *
-          rinv (nttP i) (nttPinv i) from funext fun u => cfv_eq _ _ _ u,
-      cycC_scale, ← fp_cycC, mK.2]
-    simp only [mv]
-    have h2 := hlinv.2
-    generalize fp (nttP i).toNat (cycC (coefN (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat)
-      (coefN (y.valFrom yo.toNat ny.toNat) bits.toNat cy.toNat) cy.toNat (2 * half.toNat) t) = C
-    generalize fp (nttP i).toNat (nttP i - (nttP i - 1) >>> k.toUInt64).toNat = li at h2 ⊢
-    generalize fp (nttP i).toNat (2 ^ 64) = R at hr ⊢
-    generalize rinv (nttP i) (nttPinv i) = ri at hr ⊢
-    generalize (2 : Fin (nttP i).toNat) ^ k = E at h2 ⊢
-    grind
-  simp only [convPrime]
-  cases sq with
-  | false =>
-    simp only [Bool.false_eq_true, ite_false]
-    obtain ⟨hna, hfa⟩ := hfwd x xo nx hx cx hcx hsx
-    obtain ⟨hnb, hfb⟩ := hfwd y yo ny hy cy hcy hsy
-    have hpm := pointMul_sem hP _ mK.1 _ _ hfb _ (by lia) 0
-      (fwdF zT (k - 1) (splitS (cfv (nttP i) (nttPinv i) (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat) half.toNat cx.toNat))
-      (hfa.congr fun _ _ => by simp) (fun _ h _ => by simp at h)
-    exact hfin _ _ (by simp only [n_pointMul]; exact hna) hpm
-      (fun l hl => by rw [hev _ _ hcx l hl, hev _ _ hcy l hl])
-  | true =>
-    obtain ⟨hXY, hc⟩ := hsq rfl
-    simp only [ite_true]
-    obtain ⟨hna, hfa⟩ := hfwd x xo nx hx cx hcx hsx
-    have hps := pointSqr_sem hP _ mK.1 _ 0
-      (fwdF zT (k - 1) (splitS (cfv (nttP i) (nttPinv i) (x.valFrom xo.toNat nx.toNat) bits.toNat cx.toNat) half.toNat cx.toNat)) (hfa.congr fun _ _ => by simp) (fun _ h _ => by simp at h)
-    refine hfin _ _ (by simp only [n_pointSqr]; exact hna) hps (fun l hl => ?_)
-    rw [hev _ _ hcx l hl, ← hXY, ← hc]
+      (2 ^ (k - 2 - l))) = zTi at hzi ⊢
+  rw [invF_cycC zT zTi hzi k (by lia) hTw _ _ cx.toNat cy.toNat _ hL2
+      (fun u hu => by simp only [cfv, show ¬ u < cx.toNat by lia, ite_false]) hcx hcy _ _ t ht,
+    cycC_cfv]
+  exact (convScale_spec i hi k hk).2 _
 
 public theorem pev_lt_mul (f : Nat → Nat) (x M : Nat) (hx : 2 ≤ x) (hf : ∀ u, f u < M) :
     ∀ n, pev f x n < M * x ^ n := by

@@ -189,6 +189,52 @@ public theorem sqrt_top_bounds {N n l : Nat} (hl : l < n) (hlt : N < 2 ^ (128 * 
 
 /-! ## The recursion -/
 
+public theorem sqrt_base1 (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.val < 2 ^ (128 * n.toNat))
+    (hge : 2 ^ (128 * n.toNat) ≤ 4 * N.val) (hn : n ≤ 1) :
+    2 ^ 62 ≤ (getOr0 N 1).toNat ∧ (getOr0 N 1).toNat * 2 ^ 64 + (getOr0 N 0).toNat = N.val := by
+  have hn1 : n.toNat = 1 := by
+    have := USize.le_iff_toNat_le.mp hn
+    simp only [USize.toNat_one] at this
+    rcases Nat.lt_or_eq_of_le this with h | h
+    · have h0 : n.toNat = 0 := by lia
+      rw [h0] at hlt hge; simp at hlt; lia
+    · exact h
+  rw [hn1] at hlt hge
+  have hNn : N.n ≤ 2 := N.n_le_of_val_lt hN 2 (by simpa using hlt)
+  have hv := N.val_two hNn
+  have hd0 := N.digit_lt 0
+  rw [getOr0_toNat, getOr0_toNat, USize.toNat_one, USize.toNat_zero]
+  lia
+
+public theorem sqrt_base2 (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.val < 2 ^ (128 * n.toNat))
+    (hge : 2 ^ (128 * n.toNat) ≤ 4 * N.val) (hn1 : ¬ n ≤ 1) (hn : n ≤ 2) :
+    2 ^ 62 ≤ (getOr0 N 3).toNat ∧ (getOr0 N 3).toNat * 2 ^ 192 + (getOr0 N 2).toNat * 2 ^ 128 +
+        (getOr0 N 1).toNat * 2 ^ 64 + (getOr0 N 0).toNat = N.val := by
+  have hn2 : n.toNat = 2 := by
+    have := USize.le_iff_toNat_le.mp hn
+    have := not_le_toNat hn1
+    rw [two_usize_toNat] at *
+    simp only [USize.toNat_one] at *
+    lia
+  rw [hn2] at hlt hge
+  have hNn : N.n ≤ 4 := N.n_le_of_val_lt hN 4 (by simpa using hlt)
+  have hv := N.val_four hNn
+  have hd0 := N.digit_lt 0; have hd1 := N.digit_lt 1; have hd2 := N.digit_lt 2
+  rw [getOr0_toNat, getOr0_toNat, getOr0_toNat, getOr0_toNat, USize.toNat_one, USize.toNat_zero,
+    three_usize_toNat, two_usize_toNat]
+  lia
+
+/-- A normalized `N` with `2^(128 n) ≤ 4 N` has at least `2 n` digits. -/
+public theorem sqrt_digits_ge (N : BigNat) (n : Nat) (hn : 1 ≤ n)
+    (hge : 2 ^ (128 * n) ≤ 4 * N.val) : 2 * n ≤ N.n := by
+  have h1 : 2 ^ (128 * n - 2) ≤ N.val := by
+    have e2 : 2 ^ (128 * n) = 4 * 2 ^ (128 * n - 2) := by
+      rw [show 4 = 2 ^ 2 by rfl, ← Nat.pow_add]; congr 1; lia
+    lia
+  have h2 := Nat.lt_of_le_of_lt h1 N.val_lt
+  have := (Nat.pow_lt_pow_iff_right (by decide)).mp h2
+  lia
+
 public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.val < 2 ^ (128 * n.toNat))
     (hge : 2 ^ (128 * n.toNat) ≤ 4 * N.val) (hok : (sqrtRemRec N n).ok) :
     (sqrtRemRec N n).get.1.val = Nat.sqrt N.val ∧
@@ -196,45 +242,15 @@ public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N
       (sqrtRemRec N n).get.1.IsNorm ∧ (sqrtRemRec N n).get.2.IsNorm := by
   fun_induction sqrtRemRec N n
   case case1 N n hn p =>
-    have hn1 : n.toNat = 1 := by
-      have := USize.le_iff_toNat_le.mp hn
-      simp only [USize.toNat_one] at this
-      rcases Nat.lt_or_eq_of_le this with h | h
-      · have h0 : n.toNat = 0 := by lia
-        rw [h0] at hlt hge; simp at hlt; lia
-      · exact h
-    rw [hn1] at hlt hge
-    have hNn : N.n ≤ 2 := N.n_le_of_val_lt hN 2 (by simpa using hlt)
-    have hv := N.val_two hNn
-    have hd0 := N.digit_lt 0
-    have hg1 : 2 ^ 62 ≤ (getOr0 N 1).toNat := by
-      rw [getOr0_toNat, USize.toNat_one]; lia
+    obtain ⟨hg1, hv'⟩ := sqrt_base1 N n hN hlt hge hn
     obtain ⟨s1, s2⟩ := sqrtRem2_spec (getOr0 N 1) (getOr0 N 0) hg1
-    have hv' : (getOr0 N 1).toNat * 2 ^ 64 + (getOr0 N 0).toNat = N.val := by
-      rw [getOr0_toNat, getOr0_toNat, USize.toNat_one, USize.toNat_zero]; lia
     rw [hv'] at s1 s2
     simp only [Res.pure_get]
     obtain ⟨v1, n1⟩ := val_ofUInt64 p.1
     obtain ⟨v2, n2⟩ := val_ofWords2 p.2.1 p.2.2
     exact ⟨by rw [v1]; exact s1, by rw [v2]; exact s2, n1, n2⟩
   case case2 N n hn1 hn p =>
-    have hn2 : n.toNat = 2 := by
-      have := USize.le_iff_toNat_le.mp hn
-      have := not_le_toNat hn1
-      rw [two_usize_toNat] at *
-      simp only [USize.toNat_one] at *
-      lia
-    rw [hn2] at hlt hge
-    have hNn : N.n ≤ 4 := N.n_le_of_val_lt hN 4 (by simpa using hlt)
-    have hv := N.val_four hNn
-    have hd0 := N.digit_lt 0; have hd1 := N.digit_lt 1; have hd2 := N.digit_lt 2
-    have e3 := three_usize_toNat
-    have hg1 : 2 ^ 62 ≤ (getOr0 N 3).toNat := by
-      rw [getOr0_toNat, e3]; lia
-    have hv' : (getOr0 N 3).toNat * 2 ^ 192 + (getOr0 N 2).toNat * 2 ^ 128 +
-        (getOr0 N 1).toNat * 2 ^ 64 + (getOr0 N 0).toNat = N.val := by
-      rw [getOr0_toNat, getOr0_toNat, getOr0_toNat, getOr0_toNat, USize.toNat_one, USize.toNat_zero,
-        e3, two_usize_toNat]; lia
+    obtain ⟨hg1, hv'⟩ := sqrt_base2 N n hN hlt hge hn1 hn
     obtain ⟨s1, s2⟩ := sqrtRem4_spec (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0) hg1 hv'
     simp only [Res.pure_get]
     obtain ⟨v1, n1⟩ := val_ofWords2 p.s0 p.s1
@@ -249,14 +265,7 @@ public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N
     have hlv : l.toNat = n.toNat / 2 := shr1_toNat n
     have hpos : 0 < N.val := by
       have := Nat.two_pow_pos (128 * n.toNat); lia
-    have hNn : 2 * n.toNat ≤ N.n := by
-      have h1 : 2 ^ (128 * n.toNat - 2) ≤ N.val := by
-        have e2 : 2 ^ (128 * n.toNat) = 4 * 2 ^ (128 * n.toNat - 2) := by
-          rw [show 4 = 2 ^ 2 by rfl, ← Nat.pow_add]; congr 1; lia
-        lia
-      have h2 := Nat.lt_of_le_of_lt h1 N.val_lt
-      have := (Nat.pow_lt_pow_iff_right (by decide)).mp h2
-      lia
+    have hNn := sqrt_digits_ge N n.toNat (by lia) hge
     have hmax := maxBytes_lt
     have hNb := N.n_le
     have hn2' := shiftLeft1_toNat' n (by lia)
@@ -328,41 +337,6 @@ public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N
       rw [vr', va, vd, vss, v1, ss, e2, sq]
       lia
 
-public theorem sqrt_base1 (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.val < 2 ^ (128 * n.toNat))
-    (hge : 2 ^ (128 * n.toNat) ≤ 4 * N.val) (hn : n ≤ 1) :
-    2 ^ 62 ≤ (getOr0 N 1).toNat ∧ (getOr0 N 1).toNat * 2 ^ 64 + (getOr0 N 0).toNat = N.val := by
-  have hn1 : n.toNat = 1 := by
-    have := USize.le_iff_toNat_le.mp hn
-    simp only [USize.toNat_one] at this
-    rcases Nat.lt_or_eq_of_le this with h | h
-    · have h0 : n.toNat = 0 := by lia
-      rw [h0] at hlt hge; simp at hlt; lia
-    · exact h
-  rw [hn1] at hlt hge
-  have hNn : N.n ≤ 2 := N.n_le_of_val_lt hN 2 (by simpa using hlt)
-  have hv := N.val_two hNn
-  have hd0 := N.digit_lt 0
-  rw [getOr0_toNat, getOr0_toNat, USize.toNat_one, USize.toNat_zero]
-  lia
-
-public theorem sqrt_base2 (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.val < 2 ^ (128 * n.toNat))
-    (hge : 2 ^ (128 * n.toNat) ≤ 4 * N.val) (hn1 : ¬ n ≤ 1) (hn : n ≤ 2) :
-    2 ^ 62 ≤ (getOr0 N 3).toNat ∧ (getOr0 N 3).toNat * 2 ^ 192 + (getOr0 N 2).toNat * 2 ^ 128 +
-        (getOr0 N 1).toNat * 2 ^ 64 + (getOr0 N 0).toNat = N.val := by
-  have hn2 : n.toNat = 2 := by
-    have := USize.le_iff_toNat_le.mp hn
-    have := not_le_toNat hn1
-    rw [two_usize_toNat] at *
-    simp only [USize.toNat_one] at *
-    lia
-  rw [hn2] at hlt hge
-  have hNn : N.n ≤ 4 := N.n_le_of_val_lt hN 4 (by simpa using hlt)
-  have hv := N.val_four hNn
-  have hd0 := N.digit_lt 0; have hd1 := N.digit_lt 1; have hd2 := N.digit_lt 2
-  rw [getOr0_toNat, getOr0_toNat, getOr0_toNat, getOr0_toNat, USize.toNat_one, USize.toNat_zero,
-    three_usize_toNat, two_usize_toNat]
-  lia
-
 public theorem sqrtTop_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.val < 2 ^ (128 * n.toNat))
     (hge : 2 ^ (128 * n.toNat) ≤ 4 * N.val) (hok : (sqrtTop N n).ok) :
     (sqrtTop N n).get.val = Nat.sqrt N.val ∧ (sqrtTop N n).get.IsNorm := by
@@ -401,14 +375,7 @@ public theorem sqrtTop_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.va
         generalize (n - 1) >>> 1 = l at *
         have hpos : 0 < N.val := by
           have := Nat.two_pow_pos (128 * n.toNat); lia
-        have hNn : 2 * n.toNat ≤ N.n := by
-          have h1 : 2 ^ (128 * n.toNat - 2) ≤ N.val := by
-            have e2 : 2 ^ (128 * n.toNat) = 4 * 2 ^ (128 * n.toNat - 2) := by
-              rw [show 4 = 2 ^ 2 by rfl, ← Nat.pow_add]; congr 1; lia
-            lia
-          have h2 := Nat.lt_of_le_of_lt h1 N.val_lt
-          have := (Nat.pow_lt_pow_iff_right (by decide)).mp h2
-          lia
+        have hNn := sqrt_digits_ge N n.toNat (by lia) hge
         have hmax := maxBytes_lt
         have hNb := N.n_le
         have hn2' := shiftLeft1_toNat' n (by lia)

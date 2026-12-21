@@ -204,6 +204,142 @@ public theorem divN_arith (Lo P W V qh k Z1 Bn : Nat) (hP : 0 < P) (hLo : Lo < P
     subst hk1
     refine ⟨rfl, rfl, by omega, by omega⟩
 
+/-- The value of the `N ≥ 2` low digits of `v` by its top two digits; positive if the top one is. -/
+public theorem valUpTo_top2_spec (v : BigNat) (N : Nat) (hN : 2 ≤ N) (d1 d2 : UInt64)
+    (hd1 : d1.toNat = v.digit (N - 1)) (hd2 : d2.toNat = v.digit (N - 2)) (hv1 : 0 < d1.toNat) :
+    v.valUpTo N = (d1.toNat * base + d2.toNat) * base ^ (N - 2) + v.valUpTo (N - 2) ∧
+      0 < v.valUpTo N := by
+  obtain ⟨m, rfl⟩ : ∃ m, N = m + 2 := ⟨N - 2, by lia⟩
+  rw [show m + 2 - 1 = m + 1 by lia] at hd1
+  rw [Nat.add_sub_cancel] at hd2 ⊢
+  have hdec : v.valUpTo (m + 2) = (d1.toNat * base + d2.toNat) * base ^ m + v.valUpTo m := by
+    simp only [BigNat.valUpTo, ← base_pow, Nat.pow_succ, hd1, hd2]
+    generalize base ^ m = X
+    grind
+  refine ⟨hdec, ?_⟩
+  rw [hdec]
+  have h1 : 0 < d1.toNat * base + d2.toNat :=
+    Nat.lt_of_lt_of_le (Nat.mul_pos hv1 (show 0 < base by decide)) (Nat.le_add_right _ _)
+  exact Nat.lt_of_lt_of_le (Nat.mul_pos h1 (Nat.pow_pos (show 0 < base by decide)))
+    (Nat.le_add_right _ _)
+
+public theorem BigNat.valFrom_top3 (a : BigNat) (q r : Nat) (hr : 2 ≤ r) :
+    a.valFrom q (r + 1) = (a.digit (q + r) * base + a.digit (q + r - 1)) * base ^ (r - 2 + 1) +
+      a.digit (q + r - 2) * base ^ (r - 2) + a.valFrom q (r - 2) := by
+  obtain ⟨m, rfl⟩ : ∃ m, r = m + 2 := ⟨r - 2, by lia⟩
+  rw [show q + (m + 2) - 1 = q + m + 1 by lia, show q + (m + 2) - 2 = q + m by lia,
+    show q + (m + 2) = q + m + 2 by lia, Nat.add_sub_cancel, show m + 2 + 1 = m + 1 + 1 + 1 by lia]
+  simp only [BigNat.valFrom, ← base_pow, Nat.pow_succ]
+  rw [show q + (m + 1 + 1) = q + m + 2 by lia, show q + (m + 1) = q + m + 1 by lia]
+  generalize base ^ m = X
+  grind
+
+/--
+Subtracting `qh V` from the window `W` of `n + 1` digits of `u` at `j`, for
+`W / V ≤ qh ≤ W / V + 1`: the top digit and the cases of `divN_arith` for the result `u1`.
+-/
+public theorem submul1_window (qh : UInt64) (v : BigNat) (n : USize) (hnv : n.toNat ≤ v.n)
+    (j : USize) (u u1 : BigNat) (hu : j.toNat + n.toNat < u.n)
+    (hu1 : u1 = submul1Loop qh v n hnv j 0 0 u hu (by simp)) (V W : Nat)
+    (hV : V = v.valUpTo n.toNat) (hVpos : 0 < V) (hVlt : V < 2 ^ (64 * n.toNat))
+    (hsplit : u.valUpTo (j.toNat + n.toNat + 1) = u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * W)
+    (hq1 : W / V ≤ qh.toNat) (hq2 : qh.toNat ≤ W / V + 1)
+    (huz : ∀ p, j.toNat + n.toNat + 1 ≤ p → u.digit p = 0) :
+    (∀ p, j.toNat + n.toNat + 1 ≤ p → u1.digit p = 0) ∧
+      u1.digit (j.toNat + n.toNat) =
+        u1.valUpTo (j.toNat + n.toNat + 1) / (2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat)) ∧
+      ((qh.toNat = W / V ∧
+          u1.valUpTo (j.toNat + n.toNat + 1) = u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * (W % V) ∧
+          u1.valUpTo (j.toNat + n.toNat + 1) < 2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat)) ∨
+        (qh.toNat = W / V + 1 ∧
+          u1.valUpTo (j.toNat + n.toNat + 1) + V * 2 ^ (64 * j.toNat) = u.valUpTo j.toNat +
+            2 ^ (64 * j.toNat) * (W % V) + 2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) * 2 ^ 64 ∧
+          2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) ≤ u1.valUpTo (j.toNat + n.toNat + 1))) := by
+  have hsub : ∃ k' : Nat, k' < 2 ∧
+      u1.valUpTo (j.toNat + n.toNat + 1) + qh.toNat * V * 2 ^ (64 * j.toNat) =
+        u.valUpTo (j.toNat + n.toNat + 1) + k' * 2 ^ (64 * (j.toNat + n.toNat + 1)) := by
+    rw [hV, hu1]
+    exact submul1Loop_spec qh v n hnv j 0 0 u _ _ _ (by simp [BigNat.valUpTo])
+  obtain ⟨k, hk, hsub⟩ := hsub
+  have hZ1lt := u1.valUpTo_lt (j.toNat + n.toNat + 1)
+  rw [show 64 * (j.toNat + n.toNat + 1) = 64 * j.toNat + 64 * n.toNat + 64 by lia, Nat.pow_add,
+    Nat.pow_add] at hZ1lt hsub
+  refine ⟨fun p hp => ?_, by rw [← Nat.pow_add, ← Nat.mul_add, BigNat.valUpTo_succ_div], ?_⟩
+  · rw [hu1, submul1Loop_frame qh v n hnv j 0 0 u _ _ p (Or.inr (by lia))]
+    exact huz p (by lia)
+  · rcases divN_arith (u.valUpTo j.toNat) (2 ^ (64 * j.toNat)) W V qh.toNat k _ (2 ^ (64 * n.toNat))
+        (Nat.two_pow_pos _) (u.valUpTo_lt _) hVpos hVlt hq1 hq2 hk (by rw [← hsplit]; exact hsub)
+        hZ1lt with ⟨-, h1, h2, h3⟩ | ⟨-, h1, h2, h3⟩
+    · exact Or.inl ⟨h1, h2, h3⟩
+    · exact Or.inr ⟨h1, h2, h3⟩
+
+/-- Adding `V` back to the window of `n + 1` digits at `j` after `divNLoop` borrowed. -/
+public theorem addBack1_spec (v : BigNat) (n j : USize) (u1 : BigNat)
+    (hn1 : (n + 1).toNat = n.toNat + 1) (hu1 : j.toNat + (n + 1).toNat ≤ u1.n) (V R : Nat)
+    (hV : V = v.valUpTo n.toNat) (hvz : v.digit n.toNat = 0)
+    (hZ1 : u1.valUpTo (j.toNat + n.toNat + 1) + V * 2 ^ (64 * j.toNat) =
+      R + 2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) * 2 ^ 64) :
+    (addInPlace v (n + 1) j 0 0 u1 hu1 (by simp)).valUpTo (j.toNat + n.toNat + 1) = R ∧
+      ∀ p, j.toNat + n.toNat + 1 ≤ p →
+        (addInPlace v (n + 1) j 0 0 u1 hu1 (by simp)).digit p = u1.digit p := by
+  have hadd : ∃ k' : Nat, k' < 2 ∧
+      (addInPlace v (n + 1) j 0 0 u1 hu1 (by simp)).valUpTo
+          (j.toNat + n.toNat + 1) + k' * 2 ^ (64 * (j.toNat + n.toNat + 1)) =
+        u1.valUpTo (j.toNat + n.toNat + 1) + v.valUpTo (n.toNat + 1) * 2 ^ (64 * j.toNat) :=
+    addInPlace_spec v (n + 1) j 0 0 u1 _ _ (by simp) _ _ _ (by rw [hn1]) (by rw [hn1]; lia)
+      (by simp [BigNat.valUpTo])
+  obtain ⟨k', hk', hadd⟩ := hadd
+  have hv1 : v.valUpTo (n.toNat + 1) = V := by
+    rw [BigNat.valUpTo, hvz, Nat.zero_mul, Nat.add_zero, hV]
+  rw [hv1, show 64 * (j.toNat + n.toNat + 1) = 64 * j.toNat + 64 * n.toNat + 64 by lia,
+    Nat.pow_add, Nat.pow_add] at hadd
+  have hZ2lt := (addInPlace v (n + 1) j 0 0 u1 hu1 (by simp)).valUpTo_lt (j.toNat + n.toNat + 1)
+  rw [show 64 * (j.toNat + n.toNat + 1) = 64 * j.toNat + 64 * n.toNat + 64 by lia, Nat.pow_add,
+    Nat.pow_add] at hZ2lt
+  have hk'1 : k' = 1 := by
+    rcases (show k' = 0 ∨ k' = 1 by lia) with h | h
+    · subst h; lia
+    · exact h
+  subst hk'1
+  exact ⟨by lia, fun p hp => addInPlace_frame v (n + 1) j 0 0 u1 _ _ p (Or.inr (by rw [hn1]; lia))⟩
+
+/-- The next state of `divNLoop` after an exact one-digit step at `j`. -/
+public theorem next1_spec (q u u' : BigNat) (j : USize) (hq : j.toNat < q.n) (N V W U₀ : Nat)
+    (d : UInt64) (hVpos : 0 < V) (hVlt : V < 2 ^ (64 * N))
+    (hinv : U₀ = q.val * V + u.val) (hZ : u.val = u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * W)
+    (hqz : ∀ p, p < j.toNat + 1 → q.digit p = 0) (hd : d.toNat = W / V)
+    (hu'n : j.toNat + N + 1 ≤ u'.n) (hz' : ∀ p, j.toNat + N + 1 ≤ p → u'.digit p = 0)
+    (hZ' : u'.valUpTo (j.toNat + N + 1) = u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * (W % V)) :
+    U₀ = (q.set j hq d).val * V + u'.val ∧ u'.val < V * 2 ^ (64 * j.toNat) ∧
+      (∀ p, j.toNat + N ≤ p → u'.digit p = 0) ∧ (∀ p, p < j.toNat → (q.set j hq d).digit p = 0) := by
+  have hval : u'.val = u'.valUpTo (j.toNat + N + 1) := by
+    rw [BigNat.val, BigNat.valUpTo_eq_of_zero u' (j.toNat + N + 1) u'.n hu'n (fun p hp _ => hz' p hp)]
+  have hLo := u.valUpTo_lt j.toNat
+  have hPr : 2 ^ (64 * j.toNat) * (W % V) + 2 ^ (64 * j.toNat) ≤ 2 ^ (64 * j.toNat) * V := by
+    rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ (Nat.mod_lt W hVpos)
+  have hPV : 2 ^ (64 * j.toNat) * V ≤ 2 ^ (64 * j.toNat) * 2 ^ (64 * N) :=
+    Nat.mul_le_mul_left _ (Nat.le_of_lt hVlt)
+  rw [hval, hZ', BigNat.val_set_of_zero q j hq d (hqz _ (by lia)), hd]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [hinv, hZ]
+    have hdm := Nat.div_add_mod W V
+    generalize W / V = Wq at *
+    generalize W % V = Wr at *
+    subst hdm
+    grind
+  · rw [Nat.mul_comm V]; lia
+  · intro p hp
+    rcases Nat.lt_or_ge p (j.toNat + N + 1) with h | h
+    · have hpe : p = j.toNat + N := by lia
+      subst hpe
+      have := u'.valUpTo_succ_div (j.toNat + N)
+      rw [hZ', show 64 * (j.toNat + N) = 64 * j.toNat + 64 * N by lia, Nat.pow_add,
+        Nat.div_eq_of_lt (by lia)] at this
+      exact this.symm
+    · exact hz' p h
+  · intro p hp
+    rw [BigNat.digit_set, ite_eq_right (by lia), hqz p (by lia)]
+
 public theorem divNLoop_spec (v : BigNat) (n : USize) (hn2 hnv) (vtop vsec dinv : UInt64) (j1 : USize)
     (q u : BigNat) (hq hu) (dn1 dn2 : UInt64) (V U₀ : Nat)
     (hV : V = v.valUpTo n.toNat) (hvz : v.digit n.toNat = 0)
@@ -219,26 +355,9 @@ public theorem divNLoop_spec (v : BigNat) (n : USize) (hn2 hnv) (vtop vsec dinv 
   subst vtop vsec
   have hVlt : V < 2 ^ (64 * n.toNat) := by rw [hV]; exact v.valUpTo_lt _
   have hdn1 : dn1.toNat < base := dn1.toNat_lt_size
-  have hVdec : V = (dn1.toNat * base + dn2.toNat) * base ^ (n.toNat - 2) +
-      v.valUpTo (n.toNat - 2) := by
-    have e1 : v.valUpTo n.toNat = v.valUpTo (n.toNat - 2) +
-        v.digit (n.toNat - 2) * 2 ^ (64 * (n.toNat - 2)) +
-        v.digit (n.toNat - 1) * 2 ^ (64 * (n.toNat - 2) + 64) := by
-      obtain ⟨m, hm⟩ : ∃ m, n.toNat = m + 2 := ⟨n.toNat - 2, by omega⟩
-      rw [hm, show m + 2 - 2 = m by omega, show m + 2 - 1 = m + 1 by omega,
-        show m + 2 = m + 1 + 1 by omega, BigNat.valUpTo, BigNat.valUpTo,
-        show 64 * (m + 1) = 64 * m + 64 by omega]
-    rw [hV, e1, ← hd1, ← hd2, base_pow, Nat.pow_add]
-    generalize (2 : Nat) ^ (64 * (n.toNat - 2)) = X
-    simp only [base_eq]
-    grind
-  have hVpos : 0 < V := by
-    have h1 : 0 < dn1.toNat * base + dn2.toNat :=
-      Nat.lt_of_lt_of_le (Nat.mul_pos (show 0 < dn1.toNat by simp only [base_eq] at hnorm; omega)
-        (show 0 < base by decide)) (Nat.le_add_right _ _)
-    have := Nat.mul_pos h1 (Nat.pow_pos (n := n.toNat - 2) (show 0 < base by decide))
-    rw [hVdec]
-    exact Nat.lt_of_lt_of_le this (Nat.le_add_right _ _)
+  obtain ⟨hVdec, hVpos⟩ := valUpTo_top2_spec v n.toNat hn2 dn1 dn2 hd1 hd2
+    (by simp only [base_eq] at hnorm; lia)
+  rw [← hV] at hVdec hVpos
   fun_induction divNLoop v n hn2 hnv dn1 dn2 dinv j1 q u hq hu
   · rename_i q u hq hu
     simp only [USize.toNat_zero, Nat.mul_zero, Nat.pow_zero, Nat.mul_one, Nat.zero_add] at hlt huz
@@ -263,16 +382,8 @@ public theorem divNLoop_spec (v : BigNat) (n : USize) (hn2 hnv) (vtop vsec dinv 
           (u.get (j + n - 1) (by rw [hjn1]; omega)).toNat) * base ^ (n.toNat - 2 + 1) +
         (u.get (j + n - 2) (by rw [hjn2]; omega)).toNat * base ^ (n.toNat - 2) +
         u.valFrom j.toNat (n.toNat - 2) := by
-      rw [hx, hy, hnu, show n.toNat + 1 = (n.toNat - 2) + 1 + 1 + 1 by omega, BigNat.valFrom,
-        BigNat.valFrom, BigNat.valFrom, show j.toNat + (n.toNat - 2 + 1 + 1) = j.toNat + n.toNat by omega,
-        show j.toNat + (n.toNat - 2 + 1) = j.toNat + n.toNat - 1 by omega,
-        show j.toNat + (n.toNat - 2) = j.toNat + n.toNat - 2 by omega, base_pow, base_pow,
-        show 64 * (n.toNat - 2 + 1 + 1) = 64 * (n.toNat - 2) + 64 + 64 by omega,
-        show 64 * (n.toNat - 2 + 1) = 64 * (n.toNat - 2) + 64 by omega]
-      simp only [Nat.pow_add, show (2 : Nat) ^ 64 = 18446744073709551616 from rfl]
-      generalize (2 : Nat) ^ (64 * (n.toNat - 2)) = X
-      simp only [base_eq]
-      grind
+      rw [hx, hy, hnu]
+      exact u.valFrom_top3 _ _ hn2
     have hulow := u.valFrom_lt j.toNat (n.toNat - 2)
     have hvrest := v.valUpTo_lt (n.toNat - 2)
     rw [← base_pow] at hulow hvrest
@@ -290,114 +401,31 @@ public theorem divNLoop_spec (v : BigNat) (n : USize) (hn2 hnv) (vtop vsec dinv 
         qh.toNat ≤ u.valFrom j.toNat (n.toNat + 1) / V + 1 :=
       estimate_spec dinv dn1 dn2 _ _ _ (n.toNat - 2) (v.valUpTo (n.toNat - 2))
         (u.valFrom j.toNat (n.toNat - 2)) V _ hVdec hvrest hWdec hulow hnorm hWV
-    -- multiply and subtract
-    have hsub : ∃ k' : Nat, k' < 2 ∧
-        u1.valUpTo (j.toNat + n.toNat + 1) + qh.toNat * V * 2 ^ (64 * j.toNat) =
-          u.valUpTo (j.toNat + n.toNat + 1) + k' * 2 ^ (64 * (j.toNat + n.toNat + 1)) := by
-      rw [hV]
-      exact submul1Loop_spec qh v n hnv j 0 0 u _ _ _ (by simp [BigNat.valUpTo])
-    obtain ⟨k, hk, hsub⟩ := hsub
-    have hu1z : ∀ p, j.toNat + n.toNat + 1 ≤ p → u1.digit p = 0 := fun p hp => by
-      rw [show u1.digit p = u.digit p from
-        submul1Loop_frame qh v n hnv j 0 0 u _ _ p (Or.inr (by omega))]
-      exact huz p (by omega)
-    have htop1 : u1.digit (j.toNat + n.toNat) =
-        u1.valUpTo (j.toNat + n.toNat + 1) / (2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat)) := by
-      rw [← Nat.pow_add, ← Nat.mul_add, BigNat.valUpTo_succ_div]
+    obtain ⟨hu1z, htop1, harith⟩ := submul1_window qh v n hnv j u u1 (by lia) rfl V _ hV hVpos
+      hVlt hsplit hqh.2.1 hqh.2.2 (fun p hp => huz p (by lia))
     have hget1 : (u1.get (j + n) (by rw [hjn]; omega)).toNat = u1.digit (j.toNat + n.toNat) := by
       rw [BigNat.get_toNat, hjn]
-    have hZ1lt := u1.valUpTo_lt (j.toNat + n.toNat + 1)
-    rw [show 64 * (j.toNat + n.toNat + 1) = 64 * j.toNat + 64 * n.toNat + 64 by omega, Nat.pow_add,
-      Nat.pow_add] at hZ1lt hsub
-    have hLo := u.valUpTo_lt j.toNat
-    have harith := divN_arith (u.valUpTo j.toNat) (2 ^ (64 * j.toNat))
-      (u.valFrom j.toNat (n.toNat + 1)) V qh.toNat k (u1.valUpTo (j.toNat + n.toNat + 1))
-      (2 ^ (64 * n.toNat)) (Nat.two_pow_pos _) hLo hVpos hVlt hqh.2.1 hqh.2.2 hk
-      (by rw [← hsplit]; exact hsub) hZ1lt
-    have hqv : q.digit j.toNat = 0 := hqz _ (by omega)
-    have hdm := Nat.div_add_mod (u.valFrom j.toNat (n.toNat + 1)) V
-    have hmodlt := Nat.mod_lt (u.valFrom j.toNat (n.toNat + 1)) hVpos
-    have hPr : 2 ^ (64 * j.toNat) * (u.valFrom j.toNat (n.toNat + 1) % V) + 2 ^ (64 * j.toNat) ≤
-        2 ^ (64 * j.toNat) * V := by
-      rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hmodlt
-    have hPV : 2 ^ (64 * j.toNat) * V ≤ 2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) :=
-      Nat.mul_le_mul_left _ (Nat.le_of_lt hVlt)
-    -- the new state, given its window value
-    have hnext : ∀ (u' : BigNat) (d : UInt64) (hd : d.toNat = u.valFrom j.toNat (n.toNat + 1) / V)
-        (hu'n : j.toNat + n.toNat + 1 ≤ u'.n)
-        (hz' : ∀ p, j.toNat + n.toNat + 1 ≤ p → u'.digit p = 0)
-        (hZ' : u'.valUpTo (j.toNat + n.toNat + 1) =
-          u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * (u.valFrom j.toNat (n.toNat + 1) % V)),
-        U₀ = (q.set j (by omega) d).val * V + u'.val ∧ u'.val < V * 2 ^ (64 * j.toNat) ∧
-          (∀ p, j.toNat + n.toNat ≤ p → u'.digit p = 0) ∧
-          (∀ p, p < j.toNat → (q.set j (by omega) d).digit p = 0) := by
-      intro u' d hd hu'n hz' hZ'
-      have hval : u'.val = u'.valUpTo (j.toNat + n.toNat + 1) := by
-        rw [BigNat.val, BigNat.valUpTo_eq_of_zero u' (j.toNat + n.toNat + 1) u'.n hu'n
-          (fun p hp _ => hz' p hp)]
-      rw [hval, hZ', BigNat.val_set_of_zero q j _ d hqv, hd]
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · rw [hinv, hZ, hsplit]
-        generalize u.valFrom j.toNat (n.toNat + 1) / V = Wq at *
-        generalize u.valFrom j.toNat (n.toNat + 1) % V = Wr at *
-        generalize u.valFrom j.toNat (n.toNat + 1) = W at *
-        subst hdm
-        grind
-      · rw [Nat.mul_comm V]; omega
-      · intro p hp
-        rcases Nat.lt_or_ge p (j.toNat + n.toNat + 1) with h | h
-        · have hpe : p = j.toNat + n.toNat := by omega
-          subst hpe
-          have := u'.valUpTo_succ_div (j.toNat + n.toNat)
-          rw [hZ', show 64 * (j.toNat + n.toNat) = 64 * j.toNat + 64 * n.toNat by omega,
-            Nat.pow_add, Nat.div_eq_of_lt (by omega)] at this
-          exact this.symm
-        · exact hz' p h
-      · intro p hp
-        rw [BigNat.digit_set, ite_eq_right (by omega), hqz p (by omega)]
   · -- the subtraction borrowed: add back once
     have hne : u1.digit (j.toNat + n.toNat) ≠ 0 := by
       have hc : u1.get (j + n) (by rw [hjn]; omega) ≠ 0 := by simpa using hcond
       rw [← hget1]; intro h0; exact hc (UInt64.toNat_inj.mp (by rw [h0]; rfl))
-    rcases harith with ⟨-, -, -, hlt0⟩ | ⟨hk1, hqv', hZ1, hge⟩
+    rcases harith with ⟨-, -, hlt0⟩ | ⟨hqv', hZ1, -⟩
     · exact absurd (by rw [htop1]; exact Nat.div_eq_of_lt hlt0) hne
-    · have hadd : ∃ k' : Nat, k' < 2 ∧
-          (addInPlace v (n + 1) j 0 0 u1 (by rw [hn1]; omega) (by simp)).valUpTo
-              (j.toNat + n.toNat + 1) + k' * 2 ^ (64 * (j.toNat + n.toNat + 1)) =
-            u1.valUpTo (j.toNat + n.toNat + 1) + v.valUpTo (n.toNat + 1) * 2 ^ (64 * j.toNat) :=
-        addInPlace_spec v (n + 1) j 0 0 u1 _ _ (by simp) _ _ _ (by rw [hn1]) (by rw [hn1]; omega)
-          (by simp [BigNat.valUpTo])
-      obtain ⟨k', hk', hadd⟩ := hadd
-      have hv1 : v.valUpTo (n.toNat + 1) = V := by rw [BigNat.valUpTo, hvz, Nat.zero_mul, Nat.add_zero, hV]
-      rw [hv1,
-        show 64 * (j.toNat + n.toNat + 1) = 64 * j.toNat + 64 * n.toNat + 64 by omega, Nat.pow_add,
-        Nat.pow_add] at hadd
-      have hZ2lt := (addInPlace v (n + 1) j 0 0 u1 (by rw [hn1]; omega) (by simp)).valUpTo_lt
-        (j.toNat + n.toNat + 1)
-      rw [show 64 * (j.toNat + n.toNat + 1) = 64 * j.toNat + 64 * n.toNat + 64 by omega, Nat.pow_add,
-        Nat.pow_add] at hZ2lt
-      have hk'1 : k' = 1 := by
-        rcases (show k' = 0 ∨ k' = 1 by omega) with h | h
-        · subst h; omega
-        · exact h
-      subst hk'1
+    · obtain ⟨hZ2, hfr⟩ := addBack1_spec v n j u1 hn1 (by rw [hn1]; lia) V _ hV hvz hZ1
       have hqpos : 0 < qh.toNat := by rw [hqv']; exact Nat.succ_pos _
       have hd : (qh - 1).toNat = u.valFrom j.toNat (n.toNat + 1) / V := by
         rw [toNat_pred32 hqpos, hqv', Nat.add_sub_cancel]
-      have hu2n : j.toNat + n.toNat + 1 ≤ (addInPlace v (n + 1) j 0 0 u1 (by rw [hn1]; omega)
-          (by simp)).n := by simp; omega
-      obtain ⟨e1, e2, e3, e4⟩ := hnext _ _ hd hu2n (fun p hp => by
-          rw [addInPlace_frame v (n + 1) j 0 0 u1 _ _ p (Or.inr (by rw [hn1]; omega))]
-          exact hu1z p hp)
-        (by omega)
+      obtain ⟨e1, e2, e3, e4⟩ := next1_spec q u _ j (by lia) n.toNat V _ U₀ _ hVpos hVlt hinv
+        (hZ.trans hsplit) (fun p hp => hqz p (by lia)) hd (by simp; lia)
+        (fun p hp => by rw [hfr p hp]; exact hu1z p hp) hZ2
       exact ih e1 e2 e3 e4
   · -- no borrow: the trial digit was exact
     have he : u1.digit (j.toNat + n.toNat) = 0 := by
       have hc : u1.get (j + n) (by rw [hjn]; omega) = 0 := by simpa using hcond
       rw [← hget1, hc]; rfl
-    rcases harith with ⟨hk0, hqv', hZ1, hlt0⟩ | ⟨-, -, -, hge⟩
-    · have hd : qh.toNat = u.valFrom j.toNat (n.toNat + 1) / V := hqv'
-      obtain ⟨e1, e2, e3, e4⟩ := hnext u1 _ hd (by omega) hu1z hZ1
+    rcases harith with ⟨hqv', hZ1, -⟩ | ⟨-, -, hge⟩
+    · obtain ⟨e1, e2, e3, e4⟩ := next1_spec q u u1 j (by lia) n.toNat V _ U₀ qh hVpos hVlt hinv
+        (hZ.trans hsplit) (fun p hp => hqz p (by lia)) hqv' (by lia) hu1z hZ1
       exact ih e1 e2 e3 e4
     · rw [htop1] at he
       have := (Nat.div_eq_zero_iff_lt (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _))).mp he
@@ -786,6 +814,77 @@ public theorem next2_spec (q u u' : BigNat) (j : USize) (hq2 : j.toNat + 1 < q.n
   · intro p hp
     rw [BigNat.digit_set2 _ _ _ _ _ _ hp, hqz p (by omega)]
 
+/-- The value of the `N ≥ 3` low digits of `v` by its top three digits; positive if the top one is. -/
+public theorem valUpTo_top3_spec (v : BigNat) (N : Nat) (hN : 3 ≤ N) (d1 d2 d3 : UInt64)
+    (hd1 : d1.toNat = v.digit (N - 1)) (hd2 : d2.toNat = v.digit (N - 2))
+    (hd3 : d3.toNat = v.digit (N - 3)) (hv1 : 0 < d1.toNat) :
+    v.valUpTo N = ((d1.toNat * base + d2.toNat) * base + d3.toNat) * base ^ (N - 3) +
+      v.valUpTo (N - 3) ∧ 0 < v.valUpTo N := by
+  have hdec := v.valUpTo_top3 (N - 3)
+  rw [show N - 3 + 3 = N by lia, show N - 3 + 2 = N - 1 by lia, show N - 3 + 1 = N - 2 by lia,
+    ← hd1, ← hd2, ← hd3] at hdec
+  refine ⟨hdec, ?_⟩
+  have h1 : 0 < (d1.toNat * base + d2.toNat) * base + d3.toNat := by
+    have := Nat.mul_pos (Nat.mul_pos hv1 (show 0 < base by decide)) (show 0 < base by decide)
+    exact Nat.lt_of_lt_of_le this
+      (Nat.le_add_right_of_le (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)))
+  have := Nat.mul_pos h1 (Nat.pow_pos (n := N - 3) (show 0 < base by decide))
+  rw [hdec]; exact Nat.lt_of_lt_of_le this (Nat.le_add_right _ _)
+
+/-- The window of `n + 2` digits of `u` at `j` by its top five digits `g4, …, g0`. -/
+public theorem valFrom_window5 (u : BigNat) (j n : Nat) (hn : 3 ≤ n) (g4 g3 g2 g1 g0 : UInt64)
+    (h4 : g4.toNat = u.digit (j + n + 1)) (h3 : g3.toNat = u.digit (j + n))
+    (h2 : g2.toNat = u.digit (j + n - 1)) (h1 : g1.toNat = u.digit (j + n - 2))
+    (h0 : g0.toNat = u.digit (j + n - 3)) :
+    u.valFrom j (n + 2) = ((((g4.toNat * base + g3.toNat) * base + g2.toNat) * base + g1.toNat) *
+      base + g0.toNat) * base ^ (n - 3) + u.valFrom j (n - 3) := by
+  have := u.valFrom_top5 j (n - 3)
+  rw [show n - 3 + 5 = n + 2 by lia, show j + (n - 3) + 4 = j + n + 1 by lia,
+    show j + (n - 3) + 3 = j + n by lia, show j + (n - 3) + 2 = j + n - 1 by lia,
+    show j + (n - 3) + 1 = j + n - 2 by lia, show j + (n - 3) = j + n - 3 by lia] at this
+  rw [h4, h3, h2, h1, h0]
+  exact this
+
+/--
+Subtracting `Q V` for the two-digit estimate `Q = q0 + q1 2^64` from the window `W` of `n + 2`
+digits of `u` at `j`: the borrow `k` and the cases of `div2_arith` for the result `u1`.
+-/
+public theorem submul2_window (q0 q1 : UInt64) (v : BigNat) (n : USize) (hnv : n.toNat ≤ v.n)
+    (j : USize) (u u1 : BigNat) (hu : j.toNat + n.toNat + 1 < u.n)
+    (hu1 : u1 = submul2Loop q0 q1 v n hnv j 0 0 0 u hu (by simp)) (V W : Nat)
+    (hV : V = v.valUpTo n.toNat) (hVpos : 0 < V) (hVlt : V < 2 ^ (64 * n.toNat))
+    (hsplit : u.valUpTo (j.toNat + n.toNat + 2) = u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * W)
+    (hQ : W / V ≤ q0.toNat + q1.toNat * 2 ^ 64)
+    (huz : ∀ p, j.toNat + n.toNat + 2 ≤ p → u.digit p = 0) :
+    (∀ p, j.toNat + n.toNat + 2 ≤ p → u1.digit p = 0) ∧ ∃ k, k < 2 ∧
+      u1.valUpTo (j.toNat + n.toNat + 2) + (q0.toNat + q1.toNat * 2 ^ 64) * V * 2 ^ (64 * j.toNat) =
+        u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * W +
+          k * (2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) * 2 ^ 128) ∧
+      ((q0.toNat + q1.toNat * 2 ^ 64 = W / V ∧ k = 0 ∧
+          u1.valUpTo (j.toNat + n.toNat + 2) = u.valUpTo j.toNat + 2 ^ (64 * j.toNat) * (W % V)) ∨
+        (W / V < q0.toNat + q1.toNat * 2 ^ 64 ∧ k = 1 ∧
+          2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) ≤ u1.valUpTo (j.toNat + n.toNat + 2))) := by
+  obtain ⟨k, hk, hsub⟩ := submul2Loop_spec q0 q1 v n hnv j 0 0 0 u hu (by simp)
+    (u.valUpTo (j.toNat + n.toNat + 2)) (by simp [BigNat.valUpTo])
+  rw [← hu1] at hsub
+  have hTT : 2 ^ (64 * (j.toNat + n.toNat + 2)) =
+      2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) * 2 ^ 128 := by
+    rw [show 64 * (j.toNat + n.toNat + 2) = 64 * j.toNat + 64 * n.toNat + 128 by lia, Nat.pow_add,
+      Nat.pow_add]
+  rw [← hV, hsplit, hTT] at hsub
+  have hZ1 := u1.valUpTo_lt (j.toNat + n.toNat + 2)
+  rw [hTT] at hZ1
+  have hQB : q0.toNat + q1.toNat * 2 ^ 64 < 2 ^ 128 := by
+    have := q0.toNat_lt; have := q1.toNat_lt
+    have : q1.toNat * 2 ^ 64 ≤ (2 ^ 64 - 1) * 2 ^ 64 := Nat.mul_le_mul_right _ (by lia)
+    rw [two_pow_64] at *
+    have : (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 := rfl
+    rw [this]; lia
+  refine ⟨fun p hp => ?_, k, hk, hsub,
+    div2_arith _ _ _ V _ k _ _ (u.valUpTo_lt _) hVpos hVlt hQ hQB hk hsub hZ1⟩
+  rw [hu1, submul2Loop_frame q0 q1 v n hnv j 0 0 0 u _ _ p (Or.inr (by lia))]
+  exact huz p (by lia)
+
 public theorem divNLoop2_spec (v : BigNat) (n : USize) (hn3 hnv) (vtop vsec vthd dinv : UInt64)
     (j1 : USize) (q u : BigNat) (hq hu) (V U₀ : Nat)
     (hV : V = v.valUpTo n.toNat) (hvz : ∀ p, n.toNat ≤ p → v.digit p = 0)
@@ -799,21 +898,9 @@ public theorem divNLoop2_spec (v : BigNat) (n : USize) (hn3 hnv) (vtop vsec vthd
       (divNLoop2 v n hn3 hnv vtop vsec vthd dinv j1 q u hq hu).2.val < V ∧
       (∀ p, n.toNat ≤ p → (divNLoop2 v n hn3 hnv vtop vsec vthd dinv j1 q u hq hu).2.digit p = 0) := by
   have hVlt : V < 2 ^ (64 * n.toNat) := by rw [hV]; exact v.valUpTo_lt _
-  have hVdec : V = ((vtop.toNat * base + vsec.toNat) * base + vthd.toNat) * base ^ (n.toNat - 3) +
-      v.valUpTo (n.toNat - 3) := by
-    rw [hV, hd1, hd2, hd3]
-    have := v.valUpTo_top3 (n.toNat - 3)
-    rw [show n.toNat - 3 + 3 = n.toNat by omega, show n.toNat - 3 + 2 = n.toNat - 1 by omega,
-      show n.toNat - 3 + 1 = n.toNat - 2 by omega] at this
-    exact this
-  have hv1 : 0 < vtop.toNat := by simp only [base_eq] at hnorm; omega
-  have hVpos : 0 < V := by
-    have h1 : 0 < (vtop.toNat * base + vsec.toNat) * base + vthd.toNat := by
-      have := Nat.mul_pos (Nat.mul_pos hv1 (show 0 < base by decide)) (show 0 < base by decide)
-      exact Nat.lt_of_lt_of_le this
-        (Nat.le_add_right_of_le (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)))
-    have := Nat.mul_pos h1 (Nat.pow_pos (n := n.toNat - 3) (show 0 < base by decide))
-    rw [hVdec]; exact Nat.lt_of_lt_of_le this (Nat.le_add_right _ _)
+  have hv1 : 0 < vtop.toNat := by simp only [base_eq] at hnorm; lia
+  obtain ⟨hVdec, hVpos⟩ := valUpTo_top3_spec v n.toNat hn3 vtop vsec vthd hd1 hd2 hd3 hv1
+  rw [← hV] at hVdec hVpos
   have hv2 : v.valUpTo (n.toNat + 2) = V := by
     rw [hV, BigNat.valUpTo_eq_of_zero v n.toNat (n.toNat + 2) (by omega) (fun p hp _ => hvz p hp)]
   fun_induction divNLoop2 v n hn3 hnv vtop vsec vthd dinv j1 q u hq hu
@@ -825,53 +912,22 @@ public theorem divNLoop2_spec (v : BigNat) (n : USize) (hn3 hnv) (vtop vsec vthd
       hd1 hd2 rfl rfl hnorm hinv hlt huz hqz
   case case1 j1 q u hq hu h2 j hj hjn hjn1 hjnm1 hjnm2 hjnm3 hj1 e he u1 hu1 hcond ih =>
     have hj2 : j.toNat + 2 = j1.toNat := by lia
-    have hP := Nat.two_pow_pos (64 * j.toNat)
     have hZ : u.val = u.valUpTo (j.toNat + n.toNat + 2) := by
       rw [BigNat.val, BigNat.valUpTo_eq_of_zero u (j.toNat + n.toNat + 2) u.n (by lia)
         (fun p hp _ => huz p (by lia))]
     have hsplit := u.valUpTo_add j.toNat (n.toNat + 2)
     rw [show j.toNat + (n.toNat + 2) = j.toNat + n.toNat + 2 by lia] at hsplit
-    have hWdec := u.valFrom_top5 j.toNat (n.toNat - 3)
-    have hg4 : (u.get (j + n + 1) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 4) := by
-      rw [BigNat.get_toNat, hjn1, show j.toNat + n.toNat + 1 = j.toNat + (n.toNat - 3) + 4 by lia]
-    have hg3 : (u.get (j + n) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 3) := by
-      rw [BigNat.get_toNat, hjn, show j.toNat + n.toNat = j.toNat + (n.toNat - 3) + 3 by lia]
-    have hg2 : (u.get (j + n - 1) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 2) := by
-      rw [BigNat.get_toNat, hjnm1, show j.toNat + n.toNat - 1 = j.toNat + (n.toNat - 3) + 2 by lia]
-    have hg1 : (u.get (j + n - 2) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 1) := by
-      rw [BigNat.get_toNat, hjnm2, show j.toNat + n.toNat - 2 = j.toNat + (n.toNat - 3) + 1 by lia]
-    have hg0 : (u.get (j + n - 3) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3)) := by
-      rw [BigNat.get_toNat, hjnm3, show j.toNat + n.toNat - 3 = j.toNat + (n.toNat - 3) by lia]
-    rw [← hg4, ← hg3, ← hg2, ← hg1, ← hg0, show n.toNat - 3 + 5 = n.toNat + 2 by lia] at hWdec
+    have hWdec := valFrom_window5 u j.toNat n.toNat hn3 (u.get (j + n + 1) (by lia))
+      (u.get (j + n) (by lia)) (u.get (j + n - 1) (by lia)) (u.get (j + n - 2) (by lia))
+      (u.get (j + n - 3) (by lia)) (by rw [BigNat.get_toNat, hjn1]) (by rw [BigNat.get_toNat, hjn])
+      (by rw [BigNat.get_toNat, hjnm1]) (by rw [BigNat.get_toNat, hjnm2])
+      (by rw [BigNat.get_toNat, hjnm3])
     have hQ : u.valFrom j.toNat (n.toNat + 2) / V ≤ e.2.1.toNat + e.1.toNat * 2 ^ 64 :=
       estimate2_spec dinv _ _ _ _ _ vtop vsec vthd _ _ _ V _ hVdec (by rw [base_pow]; exact v.valUpTo_lt _)
         hWdec (by rw [base_pow]; exact u.valFrom_lt _ _) hv1 he
-    obtain ⟨k, hk, hsub⟩ := submul2Loop_spec e.2.1 e.1 v n hnv j 0 0 0 u (by lia) (by simp)
-      (u.valUpTo (j.toNat + n.toNat + 2)) (by simp [BigNat.valUpTo])
-    change u1.valUpTo _ + _ = _ at hsub
-    have hTT : 2 ^ (64 * (j.toNat + n.toNat + 2)) =
-        2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) * 2 ^ 128 := by
-      rw [show 64 * (j.toNat + n.toNat + 2) = 64 * j.toNat + 64 * n.toNat + 128 by lia, Nat.pow_add,
-        Nat.pow_add]
-    have hTn : 2 ^ (64 * (j.toNat + n.toNat)) = 2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) := by
-      rw [Nat.mul_add, Nat.pow_add]
-    rw [← hV, hsplit, hTT] at hsub
-    have hZ1 := u1.valUpTo_lt (j.toNat + n.toNat + 2)
-    rw [hTT] at hZ1
-    have hLo := u.valUpTo_lt j.toNat
-    have hQB : e.2.1.toNat + e.1.toNat * 2 ^ 64 < 2 ^ 128 := by
-      have := e.2.1.toNat_lt; have := e.1.toNat_lt
-      have : e.1.toNat * 2 ^ 64 ≤ (2 ^ 64 - 1) * 2 ^ 64 := Nat.mul_le_mul_right _ (by lia)
-      rw [two_pow_64] at *
-      have : (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 := rfl
-      rw [this]; lia
-    have ha := div2_arith _ _ _ V _ k _ _ hLo hVpos hVlt hQ hQB hk hsub hZ1
-    have hu1z : ∀ p, j.toNat + n.toNat + 2 ≤ p → u1.digit p = 0 := fun p hp => by
-      rw [show u1.digit p = u.digit p from
-        submul2Loop_frame e.2.1 e.1 v n hnv j 0 0 0 u _ _ p (Or.inr (by lia))]
-      exact huz p (by lia)
-    have hqz' : ∀ p, p < j.toNat + 2 → q.digit p = 0 := fun p hp => hqz p (by lia)
-    have hiff := (u1.top2_zero_iff (j.toNat + n.toNat)).trans (by rw [hTn])
+    obtain ⟨hu1z, k, -, -, ha⟩ := submul2_window e.2.1 e.1 v n hnv j u u1 (by lia) rfl V _ hV hVpos
+      hVlt hsplit hQ (fun p hp => huz p (by lia))
+    have hiff := (u1.top2_zero_iff (j.toNat + n.toNat)).trans (by rw [Nat.mul_add, Nat.pow_add])
     have hget0 : (u1.get (j + n) (by rw [hu1]; lia)).toNat = u1.digit (j.toNat + n.toNat) := by
       rw [BigNat.get_toNat, hjn]
     have hget1 : (u1.get (j + n + 1) (by rw [hu1]; lia)).toNat = u1.digit (j.toNat + n.toNat + 1) := by
@@ -880,67 +936,26 @@ public theorem divNLoop2_spec (v : BigNat) (n : USize) (hn3 hnv) (vtop vsec vthd
     have hlt0 := hiff.mp ⟨by rw [← hget0, hcond.1]; rfl, by rw [← hget1, hcond.2]; rfl⟩
     rcases ha with ⟨e1, -, e3⟩ | ⟨-, -, e3⟩
     · obtain ⟨r1, r2, r3, r4⟩ := next2_spec q u u1 j (by lia) n.toNat V _ U₀ e.2.1 e.1 hVpos hVlt hinv
-        (hZ.trans hsplit) hqz' e1 (by lia) hu1z e3
+        (hZ.trans hsplit) (fun p hp => hqz p (by lia)) e1 (by lia) hu1z e3
       exact ih r1 r2 r3 r4
     · lia
   case case2 j1 q u hq hu h2 j hj hjn hjn1 hjnm1 hjnm2 hjnm3 hj1 e he u1 hu1 hcond r hr1 hr2 ih =>
     have hj2 : j.toNat + 2 = j1.toNat := by lia
-    have hP := Nat.two_pow_pos (64 * j.toNat)
     have hZ : u.val = u.valUpTo (j.toNat + n.toNat + 2) := by
       rw [BigNat.val, BigNat.valUpTo_eq_of_zero u (j.toNat + n.toNat + 2) u.n (by lia)
         (fun p hp _ => huz p (by lia))]
     have hsplit := u.valUpTo_add j.toNat (n.toNat + 2)
     rw [show j.toNat + (n.toNat + 2) = j.toNat + n.toNat + 2 by lia] at hsplit
-    have hWdec := u.valFrom_top5 j.toNat (n.toNat - 3)
-    have hg4 : (u.get (j + n + 1) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 4) := by
-      rw [BigNat.get_toNat, hjn1, show j.toNat + n.toNat + 1 = j.toNat + (n.toNat - 3) + 4 by lia]
-    have hg3 : (u.get (j + n) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 3) := by
-      rw [BigNat.get_toNat, hjn, show j.toNat + n.toNat = j.toNat + (n.toNat - 3) + 3 by lia]
-    have hg2 : (u.get (j + n - 1) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 2) := by
-      rw [BigNat.get_toNat, hjnm1, show j.toNat + n.toNat - 1 = j.toNat + (n.toNat - 3) + 2 by lia]
-    have hg1 : (u.get (j + n - 2) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3) + 1) := by
-      rw [BigNat.get_toNat, hjnm2, show j.toNat + n.toNat - 2 = j.toNat + (n.toNat - 3) + 1 by lia]
-    have hg0 : (u.get (j + n - 3) (by lia)).toNat = u.digit (j.toNat + (n.toNat - 3)) := by
-      rw [BigNat.get_toNat, hjnm3, show j.toNat + n.toNat - 3 = j.toNat + (n.toNat - 3) by lia]
-    rw [← hg4, ← hg3, ← hg2, ← hg1, ← hg0, show n.toNat - 3 + 5 = n.toNat + 2 by lia] at hWdec
+    have hWdec := valFrom_window5 u j.toNat n.toNat hn3 (u.get (j + n + 1) (by lia))
+      (u.get (j + n) (by lia)) (u.get (j + n - 1) (by lia)) (u.get (j + n - 2) (by lia))
+      (u.get (j + n - 3) (by lia)) (by rw [BigNat.get_toNat, hjn1]) (by rw [BigNat.get_toNat, hjn])
+      (by rw [BigNat.get_toNat, hjnm1]) (by rw [BigNat.get_toNat, hjnm2])
+      (by rw [BigNat.get_toNat, hjnm3])
     have hQ : u.valFrom j.toNat (n.toNat + 2) / V ≤ e.2.1.toNat + e.1.toNat * 2 ^ 64 :=
       estimate2_spec dinv _ _ _ _ _ vtop vsec vthd _ _ _ V _ hVdec (by rw [base_pow]; exact v.valUpTo_lt _)
         hWdec (by rw [base_pow]; exact u.valFrom_lt _ _) hv1 he
-    obtain ⟨k, hk, hsub⟩ := submul2Loop_spec e.2.1 e.1 v n hnv j 0 0 0 u (by lia) (by simp)
-      (u.valUpTo (j.toNat + n.toNat + 2)) (by simp [BigNat.valUpTo])
-    change u1.valUpTo _ + _ = _ at hsub
-    have hTT : 2 ^ (64 * (j.toNat + n.toNat + 2)) =
-        2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) * 2 ^ 128 := by
-      rw [show 64 * (j.toNat + n.toNat + 2) = 64 * j.toNat + 64 * n.toNat + 128 by lia, Nat.pow_add,
-        Nat.pow_add]
-    have hTn : 2 ^ (64 * (j.toNat + n.toNat)) = 2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) := by
-      rw [Nat.mul_add, Nat.pow_add]
-    rw [← hV, hsplit, hTT] at hsub
-    have hZ1 := u1.valUpTo_lt (j.toNat + n.toNat + 2)
-    rw [hTT] at hZ1
-    have hLo := u.valUpTo_lt j.toNat
-    have hQB : e.2.1.toNat + e.1.toNat * 2 ^ 64 < 2 ^ 128 := by
-      have := e.2.1.toNat_lt; have := e.1.toNat_lt
-      have : e.1.toNat * 2 ^ 64 ≤ (2 ^ 64 - 1) * 2 ^ 64 := Nat.mul_le_mul_right _ (by lia)
-      rw [two_pow_64] at *
-      have : (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 := rfl
-      rw [this]; lia
-    have ha := div2_arith _ _ _ V _ k _ _ hLo hVpos hVlt hQ hQB hk hsub hZ1
-    have hu1z : ∀ p, j.toNat + n.toNat + 2 ≤ p → u1.digit p = 0 := fun p hp => by
-      rw [show u1.digit p = u.digit p from
-        submul2Loop_frame e.2.1 e.1 v n hnv j 0 0 0 u _ _ p (Or.inr (by lia))]
-      exact huz p (by lia)
-    have hqz' : ∀ p, p < j.toNat + 2 → q.digit p = 0 := fun p hp => hqz p (by lia)
-    have hiff := (u1.top2_zero_iff (j.toNat + n.toNat)).trans (by rw [hTn])
-    have hget0 : (u1.get (j + n) (by rw [hu1]; lia)).toNat = u1.digit (j.toNat + n.toNat) := by
-      rw [BigNat.get_toNat, hjn]
-    have hget1 : (u1.get (j + n + 1) (by rw [hu1]; lia)).toNat = u1.digit (j.toNat + n.toNat + 1) := by
-      rw [BigNat.get_toNat, hjn1]
-    have hge : 2 ^ (64 * j.toNat) * 2 ^ (64 * n.toNat) ≤ u1.valUpTo (j.toNat + n.toNat + 2) := by
-      refine Nat.le_of_not_lt fun hlt0 => hcond ?_
-      obtain ⟨h0, h1⟩ := hiff.mpr hlt0
-      simp only [Bool.and_eq_true, beq_iff_eq]
-      exact ⟨UInt64.toNat_inj.mp (by rw [hget0, h0]; rfl), UInt64.toNat_inj.mp (by rw [hget1, h1]; rfl)⟩
+    obtain ⟨hu1z, k, hk, hsub, -⟩ := submul2_window e.2.1 e.1 v n hnv j u u1 (by lia) rfl V _ hV
+      hVpos hVlt hsplit hQ (fun p hp => huz p (by lia))
     -- the window is below `V base²`, so the estimate is at most two too big
     have hWV : u.valFrom j.toNat (n.toNat + 2) < V * (base * base) := by
       have e : V * 2 ^ (64 * j1.toNat) = 2 ^ (64 * j.toNat) * (V * (base * base)) := by
@@ -948,14 +963,16 @@ public theorem divNLoop2_spec (v : BigNat) (n : USize) (hn3 hnv) (vtop vsec vthd
         grind
       refine Nat.lt_of_mul_lt_mul_left (a := 2 ^ (64 * j.toNat)) ?_
       rw [← e]
+      have := u.valUpTo_lt j.toNat
       lia
     have hQ2 : e.2.1.toNat + e.1.toNat * 2 ^ 64 ≤ u.valFrom j.toNat (n.toNat + 2) / V + 2 :=
       estimate2_le dinv _ _ _ _ _ vtop vsec vthd _ _ _ V _ hVdec (by rw [base_pow]; exact v.valUpTo_lt _)
         hWdec hnorm hWV he
-    obtain ⟨f1, f2, f3⟩ := fixup2_spec v n j V _ _ hv2 hVpos hVlt hLo 2
+    obtain ⟨f1, f2, f3⟩ := fixup2_spec v n j V _ _ hv2 hVpos hVlt (u.valUpTo_lt j.toNat) 2
       e.2.1 e.1 u1 (by rw [hu1]; lia) k hk hQ hQ2 hsub
     obtain ⟨r1, r2, r3, r4⟩ := next2_spec q u _ j (by lia) n.toNat V _ U₀ _ _ hVpos hVlt hinv
-      (hZ.trans hsplit) hqz' f1 (by simp; lia) (fun p hp => by rw [f3 p hp]; exact hu1z p hp) f2
+      (hZ.trans hsplit) (fun p hp => hqz p (by lia)) f1 (by simp; lia)
+      (fun p hp => by rw [f3 p hp]; exact hu1z p hp) f2
     exact ih r1 r2 r3 r4
 
 /-- `knuthLoop` runs algorithm D with one or two quotient digits per pass. -/

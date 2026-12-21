@@ -378,6 +378,57 @@ public theorem or_shift32 (r a : UInt64) (ha : a.toNat < 2 ^ 32) :
   rw [show (2 : Nat) ^ 64 = 2 ^ 32 * 2 ^ 32 by rfl, Nat.mul_mod_mul_right,
     ByteArray.or_shift_eq_add _ _ _ ha]
 
+/-- The starting point of Newton's iteration in `sqrtRem2` is at least `⌊√hi⌋`, with room for a
+carry. -/
+public theorem sqrtRem2_start_spec (hi x : UInt64)
+    (hx : x = (if hi ≥ 0x8000000000000000 then (0x80000000 : UInt64) + (hi >>> 33)
+      else (0x40000000 : UInt64) + (hi >>> 32))) :
+    Nat.sqrt hi.toNat ≤ x.toNat ∧ x.toNat + 2 < 2 ^ 63 := by
+  have hhi := hi.toNat_lt
+  subst hx
+  split
+  · rw [toNat_add_of_lt' _ _ (by rw [toNat_shiftRight' _ _ (by decide)]; simp; omega),
+      toNat_shiftRight' _ _ (by decide)]
+    simp only [UInt64.reduceToNat]
+    refine ⟨?_, by omega⟩
+    have := le_newton (x := 2 ^ 32) (N := hi.toNat) (by decide) (Nat.sqrt_le _)
+    have e : hi.toNat / 8589934592 = hi.toNat / 2 ^ 32 / 2 := by
+      rw [Nat.div_div_eq_div_mul]
+    omega
+  · rw [toNat_add_of_lt' _ _ (by rw [toNat_shiftRight' _ _ (by decide)]; simp; omega),
+      toNat_shiftRight' _ _ (by decide)]
+    simp only [UInt64.reduceToNat]
+    refine ⟨?_, by omega⟩
+    have := le_newton (x := 2 ^ 31) (N := hi.toNat) (by decide) (Nat.sqrt_le _)
+    omega
+
+/-- The final test of `sqrtRem2`: `q² ≤ u * 2^32 + lo % 2^32`. -/
+public theorem sqrtRem2_test_iff (q u lo : UInt64) (hq' : q.toNat < 2 ^ 32)
+    (hu2 : u.toNat < 2 ^ 33) :
+    (u >>> 32 != 0 || q * q ≤ (u <<< 32) ||| (lo &&& 0xFFFFFFFF)) = true ↔
+      q.toNat * q.toNat ≤ u.toNat * 2 ^ 32 + lo.toNat % 2 ^ 32 := by
+  have hqq : (q * q).toNat = q.toNat * q.toNat := toNat_mul_of_lt _ _ (by
+    have := Nat.mul_lt_mul'' hq' hq'; simpa using this)
+  have hand : (lo &&& 0xFFFFFFFF).toNat = lo.toNat % 2 ^ 32 := by
+    rw [UInt64.toNat_and]
+    have : (0xFFFFFFFF : UInt64).toNat = 2 ^ 32 - 1 := rfl
+    rw [this, Nat.and_two_pow_sub_one_eq_mod]
+  have hush := toNat_shiftRight' u 32 (by decide)
+  simp only [UInt64.reduceToNat] at hush
+  by_cases hbig : 2 ^ 32 ≤ u.toNat
+  · have h1 : (u >>> 32 != 0) = true := by
+      simp only [bne_iff_ne, ne_eq]
+      intro e; rw [e] at hush; simp at hush; omega
+    simp only [h1, Bool.true_or, true_iff]
+    have := Nat.mul_lt_mul'' hq' hq'
+    have : 2 ^ 32 * 2 ^ 32 ≤ u.toNat * 2 ^ 32 := Nat.mul_le_mul_right _ hbig
+    omega
+  · have h1 : (u >>> 32 != 0) = false := by
+      simp only [bne_eq_false_iff_eq]
+      apply UInt64.toNat_inj.mp; rw [hush]; simp; omega
+    rw [h1, Bool.false_or, decide_eq_true_iff, UInt64.le_iff_toNat_le, hqq,
+      or_shift32 _ _ (by rw [hand]; omega), hand, Nat.mod_eq_of_lt (by omega)]
+
 /-- `sqrtRem2` computes the root and the remainder of a double word with one of its top two bits set. -/
 public theorem sqrtRem2_spec (hi lo : UInt64) (h : 2 ^ 62 ≤ hi.toNat) :
     (sqrtRem2 hi lo).1.toNat = Nat.sqrt (hi.toNat * 2 ^ 64 + lo.toNat) ∧
@@ -394,33 +445,13 @@ public theorem sqrtRem2_spec (hi lo : UInt64) (h : 2 ^ 62 ≤ hi.toNat) :
     rw [← hN, Nat.mul_assoc, ← Nat.pow_add, Nat.add_assoc, Nat.mul_comm (lo.toNat / 2 ^ 32), this]
   clear hN
   -- the root `t` of `hi`
-  have hx0 : ∀ x : UInt64, x = (if hi ≥ 0x8000000000000000 then (0x80000000 : UInt64) + (hi >>> 33)
-      else (0x40000000 : UInt64) + (hi >>> 32)) →
-      Nat.sqrt hi.toNat ≤ x.toNat ∧ x.toNat + 2 < 2 ^ 63 := by
-    intro x hx
-    subst hx
-    split
-    · rw [toNat_add_of_lt' _ _ (by rw [toNat_shiftRight' _ _ (by decide)]; simp; omega),
-        toNat_shiftRight' _ _ (by decide)]
-      simp only [UInt64.reduceToNat]
-      refine ⟨?_, by omega⟩
-      have := le_newton (x := 2 ^ 32) (N := hi.toNat) (by decide) (Nat.sqrt_le _)
-      have e : hi.toNat / 8589934592 = hi.toNat / 2 ^ 32 / 2 := by
-        rw [Nat.div_div_eq_div_mul]
-      omega
-    · rw [toNat_add_of_lt' _ _ (by rw [toNat_shiftRight' _ _ (by decide)]; simp; omega),
-        toNat_shiftRight' _ _ (by decide)]
-      simp only [UInt64.reduceToNat]
-      refine ⟨?_, by omega⟩
-      have := le_newton (x := 2 ^ 31) (N := hi.toNat) (by decide) (Nat.sqrt_le _)
-      omega
   unfold sqrtRem2
   dsimp only
   generalize hX0 : (if hi ≥ 0x8000000000000000 then (0x80000000 : UInt64) + (hi >>> 33)
       else (0x40000000 : UInt64) + (hi >>> 32)) = x0
-  obtain ⟨hx1, hx2⟩ := hx0 x0 hX0.symm
+  obtain ⟨hx1, hx2⟩ := sqrtRem2_start_spec hi x0 hX0.symm
   have ht := isqrtLoop_spec hi x0 hx1 hx2
-  clear hx0 hX0 hx1 hx2
+  clear hX0 hx1 hx2
   generalize isqrtLoop hi x0 = t at ht
   have htl : 2 ^ 31 ≤ t.toNat := by rw [ht]; exact le_sqrt_of (by simpa using h)
   have htu : t.toNat < 2 ^ 32 := by rw [ht]; exact sqrt_lt_of (by simpa using hhi)
@@ -478,32 +509,10 @@ public theorem sqrtRem2_spec (hi lo : UInt64) (h : 2 ^ 62 ≤ hi.toNat) :
       have hq' : q.toNat < 2 ^ 32 := by
         have : q.toNat ≠ 2 ^ 32 := fun e => hqe (by simp [UInt64.toNat_inj.mp (by rw [e]; rfl : q.toNat = (0x100000000 : UInt64).toNat)])
         omega
-      have hqq : (q * q).toNat = q.toNat * q.toNat := toNat_mul_of_lt _ _ (by
-        have := Nat.mul_lt_mul'' hq' hq'; simpa using this)
       have hs0 : ((t <<< 32) + q).toNat = t.toNat * 2 ^ 32 + q.toNat :=
         by rw [toNat_add_of_lt' _ _ (by rw [htB]; omega), htB]
       have hu2 : u.toNat < 2 ^ 33 := by rw [hu]; exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)
-      have hcond : (u >>> 32 != 0 || q * q ≤ (u <<< 32) ||| (lo &&& 0xFFFFFFFF)) = true ↔
-          q.toNat * q.toNat ≤ u.toNat * 2 ^ 32 + lo.toNat % 2 ^ 32 := by
-        have hand : (lo &&& 0xFFFFFFFF).toNat = lo.toNat % 2 ^ 32 := by
-          rw [UInt64.toNat_and]
-          have : (0xFFFFFFFF : UInt64).toNat = 2 ^ 32 - 1 := rfl
-          rw [this, Nat.and_two_pow_sub_one_eq_mod]
-        have hush := toNat_shiftRight' u 32 (by decide)
-        simp only [UInt64.reduceToNat] at hush
-        by_cases hbig : 2 ^ 32 ≤ u.toNat
-        · have h1 : (u >>> 32 != 0) = true := by
-            simp only [bne_iff_ne, ne_eq]
-            intro e; rw [e] at hush; simp at hush; omega
-          simp only [h1, Bool.true_or, true_iff]
-          have := Nat.mul_lt_mul'' hq' hq'
-          have : 2 ^ 32 * 2 ^ 32 ≤ u.toNat * 2 ^ 32 := Nat.mul_le_mul_right _ hbig
-          omega
-        · have h1 : (u >>> 32 != 0) = false := by
-            simp only [bne_eq_false_iff_eq]
-            apply UInt64.toNat_inj.mp; rw [hush]; simp; omega
-          rw [h1, Bool.false_or, decide_eq_true_iff, UInt64.le_iff_toNat_le, hqq,
-            or_shift32 _ _ (by rw [hand]; omega), hand, Nat.mod_eq_of_lt (by omega)]
+      have hcond := sqrtRem2_test_iff q u lo hq' hu2
       split
       · next hc => rw [hs0]; exact ((k₁ (hcond.mp hc)).1).symm
       · next hc =>
@@ -732,6 +741,39 @@ public theorem sq_test_iff (q ulo n0 : UInt64) (uhi : UInt64) (hu : uhi.toNat �
         · subst h'; exact ⟨rfl, by lia⟩
     · exact Or.inl (Or.inl hV)
 
+/--
+The remainder by `2 t` in `sqrtRem4`, from the remainder `R` by `t` and the parity of `q0`, as
+the two words `uhi, ulo` of `R + (q0 % 2) t`.
+-/
+public theorem sqrtRem4_addBack_spec (q0 R t ulo uhi : UInt64)
+    (hulo : ulo = (if (q0 &&& 1 == 1) = true then R + t else R))
+    (huhi : uhi = (if ((q0 &&& 1 == 1) && decide (ulo < t)) = true then 1 else 0)) :
+    uhi.toNat ≤ 1 ∧ uhi.toNat * 2 ^ 64 + ulo.toNat = R.toNat + q0.toNat % 2 * t.toNat := by
+  have hodd := and1_eq_one q0
+  have hRl := R.toNat_lt; have htl := t.toNat_lt
+  by_cases ho : (q0 &&& 1 == 1) = true
+  · have ho' := hodd.mp ho
+    simp only [ho, ↓reduceIte] at hulo
+    subst hulo
+    rw [ho'] at *
+    have hs := UInt64.toNat_add R t
+    by_cases hc : R.toNat + t.toNat < 2 ^ 64
+    · have hge : ¬ (R + t < t) := by
+        rw [UInt64.lt_iff_toNat_lt, hs, Nat.mod_eq_of_lt hc]; lia
+      simp only [ho, hge, decide_false, Bool.and_false, Bool.false_eq_true, ite_false] at huhi
+      subst huhi; simp only [UInt64.toNat_zero]; rw [hs, Nat.mod_eq_of_lt hc]; lia
+    · have hv : (R + t).toNat = R.toNat + t.toNat - 2 ^ 64 := by rw [hs]; lia
+      have hlt' : R + t < t := by rw [UInt64.lt_iff_toNat_lt, hv]; lia
+      simp only [ho, hlt', decide_true, Bool.and_self, ite_true] at huhi
+      subst huhi; simp only [UInt64.toNat_one]; rw [hv]; lia
+  · have ho' : q0.toNat % 2 = 0 := by
+      have : ¬ q0.toNat % 2 = 1 := fun e => ho (hodd.mpr e)
+      lia
+    simp only [ho, Bool.false_eq_true, ↓reduceIte] at hulo
+    simp only [ho, Bool.false_and, Bool.false_eq_true, ite_false] at huhi
+    subst hulo huhi
+    rw [ho']; simp
+
 public theorem sqrtRem4Root_spec (t rlo rhi n1 n0 : UInt64) {N' N : Nat} (hN'l : 2 ^ 126 ≤ N')
     (hp1 : t.toNat = Nat.sqrt N') (hp2 : rlo.toNat + rhi.toNat * 2 ^ 64 = N' - t.toNat * t.toNat)
     (hsplit : N = N' * 2 ^ 64 * 2 ^ 64 + n1.toNat * 2 ^ 64 + n0.toNat) :
@@ -804,40 +846,13 @@ public theorem sqrtRem4Root_spec (t rlo rhi n1 n0 : UInt64) {N' N : Nat} (hN'l :
     rw [hqv] at hq
     generalize (q1 <<< 63) ||| (q0 >>> 1) = q at hq ⊢
     have hqlt : q.toNat < 2 ^ 64 := q.toNat_lt
-    have hodd := and1_eq_one q0
     have hpar : (q1.toNat * 2 ^ 64 + q0.toNat) % 2 = q0.toNat % 2 := by lia
     rw [hpar] at k₁ k₂
     rw [← hq] at k₁ k₂
     -- `u = uhi * 2^64 + ulo`
-    have hu : ∀ ulo uhi : UInt64, ulo = (if (q0 &&& 1 == 1) = true then R + t else R) →
-        uhi = (if ((q0 &&& 1 == 1) && decide (ulo < t)) = true then 1 else 0) →
-        uhi.toNat ≤ 1 ∧ uhi.toNat * 2 ^ 64 + ulo.toNat = R.toNat + q0.toNat % 2 * t.toNat := by
-      intro ulo uhi hulo huhi
-      by_cases ho : (q0 &&& 1 == 1) = true
-      · have ho' := hodd.mp ho
-        simp only [ho, ↓reduceIte] at hulo
-        subst hulo
-        rw [ho'] at *
-        have hs := UInt64.toNat_add R t
-        by_cases hc : R.toNat + t.toNat < 2 ^ 64
-        · have hge : ¬ (R + t < t) := by
-            rw [UInt64.lt_iff_toNat_lt, hs, Nat.mod_eq_of_lt hc]; lia
-          simp only [ho, hge, decide_false, Bool.and_false, Bool.false_eq_true, ite_false] at huhi
-          subst huhi; simp only [UInt64.toNat_zero]; rw [hs, Nat.mod_eq_of_lt hc]; lia
-        · have hv : (R + t).toNat = R.toNat + t.toNat - 2 ^ 64 := by rw [hs]; lia
-          have hlt' : R + t < t := by rw [UInt64.lt_iff_toNat_lt, hv]; lia
-          simp only [ho, hlt', decide_true, Bool.and_self, ite_true] at huhi
-          subst huhi; simp only [UInt64.toNat_one]; rw [hv]; lia
-      · have ho' : q0.toNat % 2 = 0 := by
-          have : ¬ q0.toNat % 2 = 1 := fun e => ho (hodd.mpr e)
-          lia
-        simp only [ho, Bool.false_eq_true, ↓reduceIte] at hulo
-        simp only [ho, Bool.false_and, Bool.false_eq_true, ite_false] at huhi
-        subst hulo huhi
-        rw [ho']; simp
     generalize hUlo : (if (q0 &&& 1 == 1) = true then R + t else R) = ulo
     generalize hUhi : (if ((q0 &&& 1 == 1) && decide (ulo < t)) = true then (1 : UInt64) else 0) = uhi
-    obtain ⟨hu1, hu2⟩ := hu ulo uhi hUlo.symm hUhi.symm
+    obtain ⟨hu1, hu2⟩ := sqrtRem4_addBack_spec q0 R t ulo uhi hUlo.symm hUhi.symm
     rw [← hu2] at k₁ k₂
     have ht := sq_test_iff q ulo n0 uhi hu1
     split

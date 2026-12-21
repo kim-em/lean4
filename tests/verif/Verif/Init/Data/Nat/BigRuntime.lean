@@ -2014,6 +2014,48 @@ public theorem eq_two_pow_of_trailingZeros (m : BigNat) (hm : m.IsNorm) (hu : m.
   rw [hq, Nat.mul_one] at this
   exact this.symm
 
+/-- Shifting one by zero does not run out of memory. -/
+public theorem shiftLeft_one_zero_ok (k : USize) (hk : k.toNat = 0) :
+    (shiftLeft (one ()) k).ok := by
+  obtain ⟨v1, n1⟩ := val_one
+  have s1 : (ofUInt64 1).n ≤ 1 := (ofUInt64 1).n_le_of_val_lt n1 1 (by rw [v1]; decide)
+  have := eight_le_maxBytes
+  have := maxBytes_mod_eight
+  have : 24 ≤ maxBytes := by
+    rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, h]
+  apply shiftLeft_ok
+  rw [hk]
+  simp only [one] at s1 ⊢
+  lia
+
+/-- A power of zero does not run out of memory. -/
+public theorem pow_ok_of_val_zero (x : BigNat) (hx : x.IsNorm) (h0 : x.val = 0) (e : USize) :
+    (pow x e).ok := by
+  have hn : x.n = 0 :=
+    Nat.le_zero.mp (by have := x.n_le_of_val_lt hx 0 (by rw [h0]; decide); lia)
+  apply pow_ok _ _ hx
+  rw [hn, Nat.zero_mul, Nat.zero_add]
+  have : 16 ≤ maxBytes := by
+    rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, h]
+  lia
+
+/-- One is a power of two in the test of `natPow`. -/
+public theorem trailingZeros_eq_log2_of_val_one (x : BigNat) (hx : x.IsNorm) (h1 : x.val = 1) :
+    (x.usize != 0 && trailingZeros x == log2 x) = true := by
+  have hn : x.n = 1 := by
+    have h := x.n_le_of_val_lt hx 1 (by rw [h1]; decide)
+    rcases (by lia : x.n = 0 ∨ x.n = 1) with h | h
+    · rw [BigNat.val, h] at h1; simp [BigNat.valUpTo] at h1
+    · exact h
+  have hu1 : x.usize ≠ 0 := fun h' => by
+    have := x.usize_toNat; rw [h', hn] at this; simp at this
+  have ht := trailingZeros_toNat' x (by lia)
+  have hl := log2_spec x hx
+  rw [h1] at ht hl
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]
+  refine ⟨hu1, USize.toNat_inj.mp ?_⟩
+  rw [ht, hl]; decide
+
 /--
 `natPow` computes `a ^ b` unless it aborts, which it does exactly if `a ≥ 2` and `b` exceeds
 `LEAN_MAX_SMALL_NAT` or `2^32 - 1`, or if `a` is a power of two `2^k` with `k * b` overflowing
@@ -2034,20 +2076,20 @@ public theorem natPow_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap)
       have hu := hR.unbox_toNat b hb1
       simp only [hs, Bool.not_true, Bool.false_or, decide_eq_true_eq, gt_iff_lt,
         USize.lt_iff_toNat_lt, hu, uintMax_toNat] at h
-      omega
+      lia
     have ha1 : a ≤ 1 := by
       rcases hno with h' | h'
       · exact h'
       · exact absurd ⟨h'.1, h'.2.1⟩ hb
     have hb0 : 0 < b := by
-      have := sixtyfour_le_maxSmallNat; omega
+      have := sixtyfour_le_maxSmallNat; lia
     have hs : (R.isScalar a && decide (R.unbox a ≤ 1)) = true := by
       rw [Bool.and_eq_true, hR.isScalar_iff, decide_eq_true_eq, USize.le_iff_toNat_le,
-        hR.unbox_toNat a (by have := sixtyfour_le_maxSmallNat; omega), USize.toNat_one]
+        hR.unbox_toNat a (by have := sixtyfour_le_maxSmallNat; lia), USize.toNat_one]
       have := sixtyfour_le_maxSmallNat
-      omega
+      lia
     simp only [hs, ↓reduceIte]
-    rcases (by omega : a = 0 ∨ a = 1) with h0 | h0 <;> subst h0
+    rcases (by lia : a = 0 ∨ a = 1) with h0 | h0 <;> subst h0
     · rw [Nat.zero_pow hb0]
     · rw [Nat.one_pow]
   · next h =>
@@ -2058,7 +2100,7 @@ public theorem natPow_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap)
       have hu := hR.unbox_toNat b hb1
       have := (not_congr USize.lt_iff_toNat_lt).mp h.2
       rw [hu, uintMax_toNat] at this
-      omega
+      lia
     have hu := hR.unbox_toNat b hb.1
     simp only
     split
@@ -2072,12 +2114,12 @@ public theorem natPow_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap)
       have hkb : Nat.log2 a * b < USize.size := by
         rcases hno with h' | h'
         · have : Nat.log2 a = 0 := by
-            rcases (by omega : a = 0 ∨ a = 1) with h0 | h0 <;> subst h0 <;> simp
+            rcases (by lia : a = 0 ∨ a = 1) with h0 | h0 <;> subst h0 <;> simp
           rw [this, Nat.zero_mul]; exact USize.size_pos
         · exact h'.2.2
       have hmax : ((0 : USize) - 1).toNat = USize.size - 1 := by
         rw [USize.toNat_sub, USize.toNat_zero, USize.toNat_one, Nat.add_zero,
-          Nat.mod_eq_of_lt (by have := USize.size_pos; omega)]
+          Nat.mod_eq_of_lt (by have := USize.size_pos; lia)]
       split
       · next habort =>
         exfalso
@@ -2085,9 +2127,9 @@ public theorem natPow_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap)
           USize.lt_iff_toNat_lt, USize.toNat_div, hmax, hl, hu] at habort
         obtain ⟨hk0, hlt⟩ := habort
         have hk0' : Nat.log2 a ≠ 0 := fun h' => hk0 (USize.toNat_inj.mp (by rw [hl, h']; rfl))
-        have := (Nat.div_lt_iff_lt_mul (by omega)).mp hlt
+        have := (Nat.div_lt_iff_lt_mul (by lia)).mp hlt
         rw [Nat.mul_comm] at this
-        omega
+        lia
       · next habort =>
         have hke : (log2 (R.toBigNat a) * R.unbox b).toNat = Nat.log2 a * b := by
           rw [USize.toNat_mul, hl, hu, Nat.mod_eq_of_lt hkb]
@@ -2100,17 +2142,8 @@ public theorem natPow_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap)
               simp [hp.1, hp.2]
             simpa only [hc, ↓reduceIte] using this
           · have hk0 : Nat.log2 a = 0 := by
-              rcases (by omega : a = 0 ∨ a = 1) with h0 | h0 <;> subst h0 <;> simp
-            obtain ⟨v1, n1⟩ := val_one
-            have s1 : (ofUInt64 1).n ≤ 1 := (ofUInt64 1).n_le_of_val_lt n1 1 (by rw [v1]; decide)
-            have := eight_le_maxBytes
-            have := maxBytes_mod_eight
-            have : 24 ≤ maxBytes := by
-              rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, h]
-            apply shiftLeft_ok
-            rw [hke, hk0]
-            simp only [one] at s1 ⊢
-            omega
+              rcases (by lia : a = 0 ∨ a = 1) with h0 | h0 <;> subst h0 <;> simp
+            exact shiftLeft_one_zero_ok _ (by rw [hke, hk0, Nat.zero_mul])
         obtain ⟨v, n⟩ := val_shiftLeft _ _ hok'
         rw [ofBigNat_spec hR _ n (size_shiftLeft _ _), v, hke, one, (val_ofUInt64 1).1]
         conv => rhs; rw [ha2]
@@ -2123,31 +2156,10 @@ public theorem natPow_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap)
           unfold natPowOk at this
           simpa only [hp, Bool.false_eq_true, ↓reduceIte] using this
         · have ha0 : a = 0 := by
-            rcases (by omega : a = 0 ∨ a = 1) with h0 | h0
+            rcases (by lia : a = 0 ∨ a = 1) with h0 | h0
             · exact h0
-            · exfalso; apply hp
-              have hn : (R.toBigNat a).n = 1 := by
-                have h1 := (R.toBigNat a).n_le_of_val_lt na 1 (by rw [va, h0]; decide)
-                rcases (by omega : (R.toBigNat a).n = 0 ∨ (R.toBigNat a).n = 1) with h | h
-                · rw [BigNat.val, h] at va; simp [BigNat.valUpTo] at va; omega
-                · exact h
-              have hu1 : (R.toBigNat a).usize ≠ 0 := fun h' => by
-                have := (R.toBigNat a).usize_toNat; rw [h', hn] at this; simp at this
-              have ht := trailingZeros_toNat' (R.toBigNat a) (by omega)
-              have hl := log2_spec (R.toBigNat a) na
-              have hv1 : (R.toBigNat a).val = 1 := by rw [va, h0]
-              rw [hv1] at ht hl
-              simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]
-              refine ⟨hu1, USize.toNat_inj.mp ?_⟩
-              rw [ht, hl]; decide
-          have hn : (R.toBigNat a).n = 0 :=
-            Nat.le_zero.mp (by
-              have := (R.toBigNat a).n_le_of_val_lt na 0 (by rw [va, ha0]; decide); omega)
-          apply pow_ok _ _ na
-          rw [hn, Nat.zero_mul, Nat.zero_add]
-          have : 16 ≤ maxBytes := by
-            rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, h]
-          omega
+            · exact absurd (trailingZeros_eq_log2_of_val_one _ na (by rw [va, h0])) hp
+          exact pow_ok_of_val_zero _ na (by rw [va, ha0]) _
       obtain ⟨v, n⟩ := pow_spec _ _ na hok'
       rw [ofBigNat_spec hR _ n (size_pow _ _), v, va, hu]
 
