@@ -158,9 +158,6 @@ digits only; `none` if a result would be negative.
   let Y' ← mulO M.u10 al
   if cmp X X' == .lt || cmp Y Y' == .lt then none else some (sub X X', sub Y Y')
 
-/-- The size up to which half-gcd takes Lehmer steps. -/
-@[inline, expose] public def hgcdBaseSize : USize := 128
-
 /--
 Half-gcd: a matrix `M` of determinant `1` and `(x, y) = M⁻¹ (a, b)` with both of more than `s`
 digits for `s = ⌊n / 2⌋ + 1`, where `n` is the larger digit count. Above `hgcdBaseSize` digits,

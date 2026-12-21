@@ -9,6 +9,7 @@ prelude
 public import Init.Data.Nat.Big.Mul.Basecase
 public import Init.Data.Nat.Big.Mul.Toom
 public import Init.Data.Nat.Big.Ntt
+public import Init.Data.Nat.Big.Tuning
 import all Init.Data.ByteArray.Extra
 
 /-!
@@ -27,43 +28,6 @@ namespace Lean.Runtime.Big
 open BigNat
 
 /-! ## Multiplication -/
-
-/-- The size from which `mulInto` multiplies balanced operands by Karatsuba. -/
-@[inline, expose] public def karatsubaThreshold : USize := 32
-
-/-- The size from which `mulInto` multiplies balanced operands by Toom-3. -/
-@[inline, expose] public def toom3Threshold : USize := 250
-
-/-- The size from which `mulInto` multiplies balanced operands by Toom-4. -/
-@[inline, expose] public def toom4Threshold : USize := 600
-
-/-- The size from which `mulInto` squares by Toom-4. -/
-@[inline, expose] public def sqrToom4Threshold : USize := 700
-
-/-- The size from which `mulInto` squares by Karatsuba. -/
-@[inline, expose] public def sqrKaratsubaThreshold : USize := 80
-
-/-- The size from which `mulInto` squares by Toom-3. -/
-@[inline, expose] public def sqrToom3Threshold : USize := 450
-
-/-- Products with both operands of at least this many digits use the transforms. -/
-@[inline, expose] public def nttThreshold : USize := 1150
-
-/-- Squares of at least this many digits use the transforms. -/
-@[inline, expose] public def sqrNttThreshold : USize := 1200
-
-public theorem karatsubaThreshold_toNat : karatsubaThreshold.toNat = 32 := usize_lit_toNat 32 (by decide)
-
-public theorem toom3Threshold_toNat : toom3Threshold.toNat = 250 := usize_lit_toNat 250 (by decide)
-
-public theorem sqrKaratsubaThreshold_toNat : sqrKaratsubaThreshold.toNat = 80 :=
-  usize_lit_toNat 80 (by decide)
-
-public theorem toom4Threshold_toNat : toom4Threshold.toNat = 600 := usize_lit_toNat 600 (by decide)
-
-public theorem sqrToom4Threshold_toNat : sqrToom4Threshold.toNat = 700 := usize_lit_toNat 700 (by decide)
-
-public theorem sqrToom3Threshold_toNat : sqrToom3Threshold.toNat = 450 := usize_lit_toNat 450 (by decide)
 
 /--
 `c[co, co + na + nb) := a[ao, ao + na) * b[bo, bo + nb)` by the transforms (`a[ao, ao + na)`
@@ -102,21 +66,19 @@ multiplication or the transforms; the other digits of `c` are unchanged.
           if hs : na < sqrKaratsubaThreshold then
             ⟨sqrBaseInto a ao na ha (by omega) c co (by omega), by simp⟩
           else
-            have hk' : 80 ≤ na.toNat := by
-              have := not_lt_toNat hs
-              rwa [sqrKaratsubaThreshold_toNat] at this
+            have hk' : 4 ≤ na.toNat := Nat.le_trans sqrKaratsubaThreshold_le (not_lt_toNat hs)
             -- `a` for `b`, so that the compiler shares the evaluations of the two operands
-            if na < sqrToom3Threshold then
+            if hs3 : na < sqrToom3Threshold then
               karaInto (n := na)
                 (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
                 a ao ha a ao ha c co (by omega) (by omega)
             else if hs4 : na < sqrToom4Threshold then
               toom3Into (n := na)
                 (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-                a ao ha a ao ha c co (by omega) (by omega)
+                a ao ha a ao ha c co (by omega)
+                (Nat.le_trans sqrToom3Threshold_le (not_lt_toNat hs3))
             else
-              have : 64 ≤ na.toNat := by
-                have := not_lt_toNat hs4; rw [sqrToom4Threshold_toNat] at this; omega
+              have : 64 ≤ na.toNat := Nat.le_trans sqrToom4Threshold_le (not_lt_toNat hs4)
               match (if na < sqrNttThreshold then none
                   else nttInto a ao na ha a ao na ha true c co (by omega)) with
               | some r => r
@@ -127,19 +89,17 @@ multiplication or the transforms; the other digits of `c` are unchanged.
         else if hk : nb < karatsubaThreshold then
           ⟨mulBaseInto a ao na ha b bo nb hb h0' c co hc, by simp⟩
         else
-          have hk' : 32 ≤ nb.toNat := by
-            have := not_lt_toNat hk; rwa [karatsubaThreshold_toNat] at this
-          if na < toom3Threshold then
+          have hk' : 4 ≤ nb.toNat := Nat.le_trans karatsubaThreshold_le (not_lt_toNat hk)
+          if hs3 : na < toom3Threshold then
             karaInto (n := na)
               (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
               a ao ha b bo (by omega) c co (by omega) (by omega)
           else if hs4 : na < toom4Threshold then
             toom3Into (n := na)
               (fun x xo nx hx y yo ny hy c co hc _ => mulInto x xo nx hx y yo ny hy c co hc)
-              a ao ha b bo (by omega) c co (by omega) (by omega)
+              a ao ha b bo (by omega) c co (by omega) (Nat.le_trans toom3Threshold_le (not_lt_toNat hs3))
           else
-            have : 64 ≤ na.toNat := by
-              have := not_lt_toNat hs4; rw [toom4Threshold_toNat] at this; omega
+            have : 64 ≤ na.toNat := Nat.le_trans toom4Threshold_le (not_lt_toNat hs4)
             match (if nb < nttThreshold then none
                 else nttInto a ao na ha b bo nb hb false c co hc) with
             | some r => r

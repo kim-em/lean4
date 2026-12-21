@@ -58,11 +58,11 @@ cyclic transforms if they are shorter than the product, else the product itself.
   let p := nttCycParams N0
   let N := nttCycWords p.2.2 p.2.1
   if N0 ≤ N ∧ N ≤ 2 * N0 + 64 ∧ N < a.n + b.n then do
-    let a' ← foldW a N 3
-    let b' ← foldW b N 3
+    let a' ← foldW a N foldWFuel
+    let b' ← foldW b N foldWFuel
     match nttMulCyc a' b' p.1 p.2.1 p.2.2 with
     | some c =>
-      let c ← foldW c N 3
+      let c ← foldW c N foldWFuel
       if c.n ≤ N then pure (N, c) else mulWExact a b N0
     | none => mulWExact a b N0
   else mulWExact a b N0
@@ -95,19 +95,16 @@ The quotient and remainder of `blk < v 2^(64 h)` by `v` of `n` digits with its t
   let rt := digitsBetween blk (n - 1) blk.n
   let qq := digitsBetween (← mul rt x) (h + 1) (rt.n + x.n)
   let w ← mulW qq v (n + 2)
-  let A ← foldW blk w.1 3
+  let A ← foldW blk w.1 foldWFuel
   if A.n ≤ w.1 then
     let s ← signedDiff A w.2 w.1
     if s.1 then
       -- `blk = qq v - s.2`
-      match ← dcFix v s.2 qq empty 6 with
+      match ← dcFix v s.2 qq empty muFixFuel with
       | some (q, t) => pure (some (q, sub t s.2))
       | none => pure none
-    else muFix v qq s.2 6
+    else muFix v qq s.2 muFixFuel
   else pure none
-
-/-- The number of divisor digits up to which `muRecip` divides directly. -/
-@[expose] public def muRecipDigits : Nat := 300
 
 /--
 An approximation of `⌊2^(128 n) / v⌋` for `v` of `n` digits with its top bit set, of at most `n + 2`
@@ -134,7 +131,7 @@ by `v` modulo `2^(64 N) - 1`. It is within `2` of `2^(128 n) / v` (`muRecip_appr
     return (if x.n ≤ n + 2 then x else empty)
 termination_by n
 decreasing_by
-  have : muRecipDigits = 300 := rfl
+  have := muRecipDigits_le
   omega
 
 /--

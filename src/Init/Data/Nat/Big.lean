@@ -7,6 +7,7 @@ module
 
 prelude
 public import Init.Data.Nat.Big.Basic
+public import Init.Data.Nat.Big.Tuning
 public import Init.Data.Nat.Big.Mul
 public import Init.Data.Nat.Big.Div
 public import Init.Data.Nat.Big.Decimal

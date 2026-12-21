@@ -26,13 +26,6 @@ open BigNat
 /-! ## The algorithm -/
 
 /--
-The digit count from which `gcd` reduces by half-gcd rather than by Lehmer's steps: about the
-break-even point with Toom multiplication, measured on random inputs and inputs with a common
-factor.
--/
-@[inline, expose] public def hgcdThreshold : USize := 600
-
-/--
 A reduction of `a` and `b` with at least two digits whose digit counts differ by at most one: a
 step of half-gcd from `hgcdThreshold` digits on, and Lehmer's step below it or if that fails.
 -/
@@ -284,7 +277,7 @@ not `0`, and otherwise by `gcdLoop`.
 -/
 @[expose] public def gcd (a b : BigNat) : Res BigNat :=
   if a.usize ≤ 2 && b.usize ≤ 2 then
-    let g := gcd21 400 (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0)
+    let g := gcd21 gcd21Fuel (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0)
     if g != 0 then pure (ofUInt64 g) else gcdLoop a b
   else gcdLoop a b
 

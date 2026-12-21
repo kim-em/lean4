@@ -27,15 +27,6 @@ open BigNat
 
 /-! ## Divide-and-conquer division -/
 
-/-- The number of divisor digits from which `divMod` divides by divide and conquer. -/
-@[expose] public def dcDigits : Nat := 400
-
-/-- The number of divisor digits below which `divDC` uses long division. -/
-@[expose] public def dcBaseDigits : Nat := 128
-
-/-- The number of quotient digits below which `divDC` uses long division. -/
-@[expose] public def dcQuotDigits : Nat := 64
-
 /--
 Adds `v` to `t` and decrements `q` while `t < p`, at most `fuel` times; `none` if `t < p` still
 holds then.
@@ -66,7 +57,7 @@ top digits of `w` by those of `v`, the quotient and remainder of `w` by `v`.
   -- `w - e.1 * v = t - p`
   let p ← mul e.1 (digitsBetween v 0 (n - s))
   let t ← concatDigits (digitsBetween u j (j + n - s)) (n - s) e.2
-  match ← dcFix v p e.1 t 4 with
+  match ← dcFix v p e.1 t dcFixFuel with
   | some (q, t) => pure (q, sub t p)
   | none => divModBasecase (digitsBetween u j (u.n)) v
 
@@ -96,8 +87,8 @@ and the rest is divided recursively. Long division takes over below `dcBaseDigit
 termination_by (n, k)
 decreasing_by
   all_goals
-    have h2 : 2 ≤ dcBaseDigits := by decide
-    have h1 : 1 ≤ dcQuotDigits := by decide
+    have h2 : 2 ≤ dcBaseDigits := dcBaseDigits_le
+    have h1 : 1 ≤ dcQuotDigits := dcQuotDigits_le
     have hm : 0 < n / 2 := by omega
     have := Nat.mod_lt k hm
     have := Nat.mod_le k (n / 2)
@@ -149,7 +140,7 @@ of `v`, where `dcCorrect` decides them.
     let L ← shiftLeft (← mul e.1 (digitsBetween v m (n - s))) (64 * m).toUSize
     let H ← add L (← shiftLeft e.1 (64 * m).toUSize)
     let t ← concatDigits (digitsBetween u 0 (n - s)) (n - s) e.2
-    match ← dcFixQ v L H e.1 t 4 with
+    match ← dcFixQ v L H e.1 t dcFixQFuel with
     | some q => pure q
     | none => (·.1) <$> dcCorrect u v n s 0 e
 
@@ -174,8 +165,8 @@ quotient digits decided by `dcCorrectQ`.
       concatDigits r j d.1
 termination_by k
 decreasing_by
-  have h2 : 2 ≤ dcBaseDigits := by decide
-  have h1 : 1 ≤ dcQuotDigits := by decide
+  have h2 : 2 ≤ dcBaseDigits := dcBaseDigits_le
+  have h1 : 1 ≤ dcQuotDigits := dcQuotDigits_le
   have hm : 0 < n / 2 := by omega
   have := Nat.mod_lt k hm
   have := Nat.mod_le k (n / 2)

@@ -7,6 +7,7 @@ module
 
 prelude
 public import Init.Data.Nat.Big.Kernel
+public import Init.Data.Nat.Big.Tuning
 import all Init.Data.ByteArray.Extra
 
 /-!
@@ -107,9 +108,6 @@ for a normalized divisor, so two corrections suffice.
 
 @[simp] public theorem n_fixStep_snd (v n j q0 q1 q u hq hu) :
     (fixStep v n j q0 q1 q u hq hu).2.n = u.n := by simp only [fixStep, n_fixup2]
-
-/-- The number of divisor digits from which `divNLoop2` takes two quotient digits per pass. -/
-@[expose] public def div2Digits : Nat := 16
 
 /--
 Knuth's algorithm D taking two quotient digits per pass while at least two remain, as

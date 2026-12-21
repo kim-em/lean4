@@ -156,11 +156,11 @@ public theorem mulW_spec (a b : BigNat) (N0 : Nat) (ha : a.IsNorm) (hb : b.IsNor
     have hN1 : 1 ≤ N := by lia
     refine Res.bind_spec (P := fun y : BigNat =>
       y.val % (2 ^ (64 * N) - 1) = a.val % (2 ^ (64 * N) - 1) ∧ y.IsNorm ∧ y.n ≤ a.n)
-      (Q := MulWSpec a b N0) (foldW_spec N hN1 F 3 a ha (fun h => by have := hF h; lia)) ?_
+      (Q := MulWSpec a b N0) (foldW_spec N hN1 F foldWFuel a ha (fun h => by have := hF h; lia)) ?_
     intro a' ⟨av, an, as⟩
     refine Res.bind_spec (P := fun y : BigNat =>
       y.val % (2 ^ (64 * N) - 1) = b.val % (2 ^ (64 * N) - 1) ∧ y.IsNorm ∧ y.n ≤ b.n)
-      (Q := MulWSpec a b N0) (foldW_spec N hN1 F 3 b hb (fun h => by have := hF h; lia)) ?_
+      (Q := MulWSpec a b N0) (foldW_spec N hN1 F foldWFuel b hb (fun h => by have := hF h; lia)) ?_
     intro b' ⟨bv, bn, bs⟩
     split
     · next c hcyc =>
@@ -170,7 +170,7 @@ public theorem mulW_spec (a b : BigNat) (N0 : Nat) (ha : a.IsNorm) (hb : b.IsNor
       rw [← nttCycWords_eq hfit, hN] at hcn
       refine Res.bind_spec (P := fun y : BigNat =>
         y.val % (2 ^ (64 * N) - 1) = c.val % (2 ^ (64 * N) - 1) ∧ y.IsNorm ∧ y.n ≤ c.n)
-        (Q := MulWSpec a b N0) (foldW_spec N hN1 F 3 c cn (fun h => by have := hF h; lia)) ?_
+        (Q := MulWSpec a b N0) (foldW_spec N hN1 F foldWFuel c cn (fun h => by have := hF h; lia)) ?_
       intro c' ⟨c'v, c'n, c's⟩
       split
       · next hc' =>
@@ -426,7 +426,7 @@ public theorem muBlock_spec (v x blk : BigNat) (n h : Nat) (hv : v.IsNorm) (hx :
     lia
   refine Res.bind_spec (F := True) (P := fun y : BigNat =>
       y.val % (2 ^ (64 * w.1) - 1) = blk.val % (2 ^ (64 * w.1) - 1) ∧ y.IsNorm ∧ y.n ≤ blk.n)
-    (Q := fun o => DivOpt blk.val v.val o) (foldW_spec w.1 hN1 True 3 blk hb (fun _ => by lia)) ?_ (Or.inr trivial)
+    (Q := fun o => DivOpt blk.val v.val o) (foldW_spec w.1 hN1 True foldWFuel blk hb (fun _ => by lia)) ?_ (Or.inr trivial)
   intro A ⟨Av, An, As⟩ _
   split
   · next hAN =>
@@ -455,7 +455,7 @@ public theorem muBlock_spec (v x blk : BigNat) (n h : Nat) (hv : v.IsNorm) (hx :
       refine Res.bind_spec (F := True) (P := fun o : Option (BigNat × BigNat) => ∀ y, o = some y →
           y.1.val = blk.val / v.val ∧ y.2.val = blk.val % v.val + sd.2.val ∧ y.1.IsNorm ∧ y.2.IsNorm)
         (Q := fun o => DivOpt blk.val v.val o) ?_ ?_ (Or.inr trivial)
-      · have hd := dcFix_spec v sd.2 hv sn hvpos blk.val w.1 True (fun _ => ⟨slt, by lia, by lia⟩) 6
+      · have hd := dcFix_spec v sd.2 hv sn hvpos blk.val w.1 True (fun _ => ⟨slt, by lia, by lia⟩) muFixFuel
           qq BigNat.empty qn BigNat.isNorm_empty (by rw [BigNat.val_empty, Nat.zero_add]; lia)
           ((Nat.div_le_iff_le_mul_add_pred hvpos).mpr (by lia)) (Or.inr trivial)
         exact fun _ => hd
@@ -471,7 +471,8 @@ public theorem muBlock_spec (v x blk : BigNat) (n h : Nat) (hv : v.IsNorm) (hx :
       · simp at hy
     · next hs1 =>
       have e := sf (by simpa using hs1)
-      exact muFix_spec v hv hvpos blk.val 6 qq sd.2 qn sn (by lia) (by lia)
+      have := muFixFuel_le
+      exact muFix_spec v hv hvpos blk.val muFixFuel qq sd.2 qn sn (by lia) (by lia)
   · exact ⟨trivial, fun y hy => by simp at hy⟩
 
 /-! ## The reciprocal -/
@@ -570,11 +571,11 @@ public theorem muRecip_spec : ∀ (n : Nat) (v : BigNat), v.IsNorm → v.n ≤ n
       have := Nat.two_pow_pos (64 * n - 1)
       lia
   · next hbig =>
-    have h300 : muRecipDigits = 300 := rfl
-    have hn : 300 < n := by lia
+    have hmr := muRecipDigits_le
+    have hn : 15 ≤ n := by lia
     dsimp only
     generalize hh : n / 2 + 1 = h
-    have hh1 : 151 ≤ h := by lia
+    have hh1 : 8 ≤ h := by lia
     have hhn : h < n := by lia
     have hnh : n - h < h := by lia
     obtain ⟨dv, dn⟩ := val_digitsBetween v (n - h) n (by lia) (by lia)
@@ -1039,7 +1040,7 @@ memory.
 public theorem divMod_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (divMod a b).ok) :
     (divMod a b).get.1.val = a.val / b.val ∧ (divMod a b).get.2.val = a.val % b.val ∧
       (divMod a b).get.1.IsNorm ∧ (divMod a b).get.2.IsNorm := by
-  have hmu : muDigits = 2500 := rfl
+  have hmu := muDigits_le
   revert hok
   unfold divMod
   split
@@ -1051,7 +1052,7 @@ public theorem divMod_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok :
 /-- `divMod` does not run out of memory if twice the dividend fits into `maxBytes`. -/
 public theorem divMod_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) : (divMod a b).ok := by
-  have hmu : muDigits = 2500 := rfl
+  have hmu := muDigits_le
   unfold divMod
   split
   · next h => exact (divModMu_spec a b _ ha hb (by lia) (by lia) h.2.2).1
@@ -1071,7 +1072,7 @@ public theorem divMod_triple (x y : BigNat) (E : Unit → Prop) :
 /-- `div` computes the quotient (with `a / 0 = 0`) unless it runs out of memory. -/
 public theorem div_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (div a b).ok) :
     (div a b).get.val = a.val / b.val ∧ (div a b).get.IsNorm := by
-  have hmu : muDigits = 2500 := rfl
+  have hmu := muDigits_le
   revert hok
   unfold div
   split
@@ -1090,7 +1091,7 @@ public theorem div_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (d
 /-- `div` does not run out of memory if twice the dividend fits into `maxBytes`. -/
 public theorem div_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (hfit : (2 * a.n + 8) * 8 ≤ maxBytes) : (div a b).ok := by
-  have hmu : muDigits = 2500 := rfl
+  have hmu := muDigits_le
   unfold div
   split
   · next h =>
@@ -1103,7 +1104,7 @@ public theorem div_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
 /-- `div` does not run out of memory when `divMod` does not. -/
 public theorem div_ok_of_divMod_ok (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     (hok : (divMod a b).ok) : (div a b).ok := by
-  have hmu : muDigits = 2500 := rfl
+  have hmu := muDigits_le
   unfold div
   split
   · next h =>

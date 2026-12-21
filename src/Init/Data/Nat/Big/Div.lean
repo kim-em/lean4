@@ -27,36 +27,18 @@ open BigNat
 /-! ## Quotient and remainder -/
 
 /--
-The number of divisor digits from which `divMod` uses Barrett's division, for quotients of at least
-`3 / 5` as many digits, and `div` for quotients of at least twice as many digits.
--/
-@[expose] public def muDigits : Nat := 2500
-
-/--
-The number of divisor digits from which `div` uses Barrett's division for quotients of at least as
-many digits; below, divide and conquer without the last remainder is as fast.
--/
-@[expose] public def muQDigits : Nat := 4000
-
-/--
 Quotient and remainder. Uses Barrett's division if `b` has at least `muDigits` digits and `a` at least
 `8 / 5` as many, divide and conquer if `b` has at least `dcDigits` digits and the quotient at
 least `dcQuotDigits`, and long division otherwise.
 -/
 @[expose] public def divMod (a b : BigNat) : Res (BigNat × BigNat) :=
   if h : muDigits ≤ b.n ∧ 8 * b.n ≤ 5 * a.n ∧ (4 * a.n + 64) * 8 ≤ maxBytes then
-    divModMu a b (by have : 1 ≤ muDigits := by decide
+    divModMu a b (by have : 22 ≤ muDigits := muDigits_le
                      omega)
   else if h : dcDigits ≤ b.n ∧ b.n + dcQuotDigits ≤ a.n then
-    divModDC a b (by have : 1 ≤ dcDigits := by decide
+    divModDC a b (by have : 1 ≤ dcDigits := dcDigits_le
                      omega)
   else divModBasecase a b
-
-/--
-The number of divisor digits from which `div` divides by divide and conquer, below `dcDigits` as
-the quotient alone saves the last correction.
--/
-@[expose] public def divQDigits : Nat := 160
 
 /--
 The quotient `(divMod a b).1`: by Barrett's division from `muDigits` divisor digits if `a` has at least
@@ -66,10 +48,10 @@ divisor and `dcQuotDigits` quotient digits if twice the dividend fits into `maxB
 @[expose] public def div (a b : BigNat) : Res BigNat :=
   if h : muDigits ≤ b.n ∧ (3 * b.n ≤ a.n ∨ muQDigits ≤ b.n ∧ 2 * b.n ≤ a.n) ∧
       (4 * a.n + 64) * 8 ≤ maxBytes then
-    (·.1) <$> divModMu a b (by have : 1 ≤ muDigits := by decide
+    (·.1) <$> divModMu a b (by have : 22 ≤ muDigits := muDigits_le
                                omega)
   else if h : divQDigits ≤ b.n ∧ b.n + dcQuotDigits ≤ a.n ∧ (2 * a.n + 8) * 8 ≤ maxBytes then
-    divQ a b (by have : 1 ≤ divQDigits := by decide
+    divQ a b (by have : 1 ≤ divQDigits := divQDigits_le
                  omega)
   else (·.1) <$> divMod a b
 

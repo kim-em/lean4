@@ -584,13 +584,13 @@ public theorem mulInto_spec_aux (S : Nat) : ∀ (a : BigNat) (ao na : USize)
           split
           · rw [← hab']; exact sqrBaseInto_spec _ _ _ _ (by omega) _ _ (by omega)
           · next hs =>
-            have := not_lt_toNat hs
-            rw [sqrKaratsubaThreshold_toNat] at this
+            have := Nat.le_trans sqrKaratsubaThreshold_le (not_lt_toNat hs)
             rw [← hab']
             split
             · exact karaInto_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
             · split
-              · exact toom3Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
+              · exact toom3Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega)
+                  (Nat.le_trans sqrToom3Threshold_le (not_lt_toNat ‹¬na < sqrToom3Threshold›))
               · split
                 · next r hr =>
                   split at hr
@@ -602,12 +602,12 @@ public theorem mulInto_spec_aux (S : Nat) : ∀ (a : BigNat) (ao na : USize)
           · rw [← show na.toNat + na.toNat = 2 * na.toNat by omega]
             exact mulBaseInto_spec _ _ _ _ _ _ _ _ (by omega) _ _ (by omega)
           · next hs =>
-            have := not_lt_toNat hs
-            rw [karatsubaThreshold_toNat] at this
+            have := Nat.le_trans karatsubaThreshold_le (not_lt_toNat hs)
             split
             · exact karaInto_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
             · split
-              · exact toom3Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega) (by omega)
+              · exact toom3Into_spec _ (hrec _ (by omega)) _ _ _ _ _ (by omega) _ _ (by omega)
+                  (Nat.le_trans toom3Threshold_le (not_lt_toNat ‹¬na < toom3Threshold›))
               · split
                 · next r hr =>
                   split at hr

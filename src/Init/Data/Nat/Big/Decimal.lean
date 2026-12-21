@@ -287,9 +287,6 @@ digit `sc` holds each remainder.
 termination_by pos.toNat
 decreasing_by omega
 
-/-- Below this many digits, `toDecimalRec` converts by `toDecimalBase`. -/
-@[expose] public def decimalSplitDigits : Nat := 20
-
 /--
 Writes the digits of `a`, zero-padded, ending before `pos`, by `toDecimalBase` on a copy of `a` with a
 spare digit for the remainders.
@@ -352,9 +349,6 @@ zero, at level `k` ending `19 * 2^k` digits further left.
     return s.toString (s.firstNonzero 0)
 
 /-! ## Divide-and-conquer parsing -/
-
-/-- Below this many digits, `ofDigitsRec` parses by `ofDigitsFast`. -/
-@[expose] public def parseBasecaseDigits : Nat := 1000
 
 /-- `5^k`, for `k ≤ 27`, below `2^64`. -/
 @[expose] public def pow5Word : Nat → UInt64

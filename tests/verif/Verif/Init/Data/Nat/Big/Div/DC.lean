@@ -535,7 +535,7 @@ public theorem dcCorrect_spec (u v : BigNat) (n s j : Nat) (e : BigNat × BigNat
   refine Res.bind_spec (P := fun f => ∀ x, f = some x →
       x.1.val = W / v.val ∧ x.2.val = W % v.val + p.val ∧ x.1.IsNorm ∧ x.2.IsNorm)
     (Q := DivSpec W v.val)
-    (dcFix_spec v p hv pn hvpos W n F (fun h => ⟨hp, hvn, by have := hF h; omega⟩) 4 e.1 t hn1 tn
+    (dcFix_spec v p hv pn hvpos W n F (fun h => ⟨hp, hvn, by have := hF h; omega⟩) dcFixFuel e.1 t hn1 tn
       hinv hle) ?_
   intro f hf hok
   cases f with
@@ -667,8 +667,8 @@ public theorem divDC_spec : ∀ (n k : Nat) (u v : BigNat), u.IsNorm → v.IsNor
     exact Res.spec_of (P := DivSpec u.val v.val) (fun _ => divModBasecase_ok u v (by omega))
       (divModBasecase_spec u v hu hv) hok
   rw [divDC, dite_eq_right hb] at hok ⊢
-  have hn : 128 ≤ n := by simp only [dcBaseDigits, dcQuotDigits] at hb; omega
-  have hk : 64 ≤ k := by simp only [dcBaseDigits, dcQuotDigits] at hb; omega
+  have hn : 2 ≤ n := by have := dcBaseDigits_le; omega
+  have hk : 1 ≤ k := by have := dcQuotDigits_le; omega
   dsimp only at hok ⊢
   obtain ⟨hs1, hs2, hs3⟩ : 1 ≤ (if k % (n / 2) = 0 then n / 2 else k % (n / 2)) ∧
       (if k % (n / 2) = 0 then n / 2 else k % (n / 2)) ≤ n / 2 ∧
@@ -1012,7 +1012,7 @@ public theorem dcCorrectQ_spec (u v : BigNat) (n s : Nat) (e : BigNat × BigNat)
     (Q := fun r : BigNat => r.val = u.val / v.val ∧ r.IsNorm)
     (dcFixQ_spec v L H hv Ln Hn hvpos u.val (e.1.val * (v.val % 2 ^ (64 * (n - s)))) n
       (by rw [Lv]; exact bL) (by rw [Hv, Lv, yv]; exact bH) F
-      (fun h => ⟨hP, hvn, by have := hF h; lia⟩) 4 e.1 t hn1 tn (by rw [tv]; exact hinv) hle) ?_
+      (fun h => ⟨hP, hvn, by have := hF h; lia⟩) dcFixQFuel e.1 t hn1 tn (by rw [tv]; exact hinv) hle) ?_
   intro f hf hok
   cases f with
   | none =>
@@ -1044,8 +1044,8 @@ public theorem divQDC_spec (n : Nat) : ∀ (k : Nat) (u v : BigNat), u.IsNorm �
     obtain ⟨q, -, qn, -⟩ := divModBasecase_spec u v hu hv hok'
     exact ⟨hok', q, qn⟩
   rw [divQDC, dite_eq_right hb] at hok ⊢
-  have hn : 128 ≤ n := by simp only [dcBaseDigits, dcQuotDigits] at hb; lia
-  have hk : 64 ≤ k := by simp only [dcBaseDigits, dcQuotDigits] at hb; lia
+  have hn : 2 ≤ n := by have := dcBaseDigits_le; lia
+  have hk : 1 ≤ k := by have := dcQuotDigits_le; lia
   dsimp only at hok ⊢
   obtain ⟨hs1, hs2, hs3⟩ : 1 ≤ (if k % (n / 2) = 0 then n / 2 else k % (n / 2)) ∧
       (if k % (n / 2) = 0 then n / 2 else k % (n / 2)) ≤ n / 2 ∧

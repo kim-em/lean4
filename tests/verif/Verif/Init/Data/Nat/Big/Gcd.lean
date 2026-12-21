@@ -1185,9 +1185,9 @@ public theorem gcd_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (g
     split
     · next hg =>
       intro _
-      have hg' : gcd21 400 (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0) ≠ 0 := by
+      have hg' : gcd21 gcd21Fuel (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0) ≠ 0 := by
         simpa using hg
-      obtain ⟨v, n⟩ := val_ofUInt64 (gcd21 400 (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0))
+      obtain ⟨v, n⟩ := val_ofUInt64 (gcd21 gcd21Fuel (getOr0 a 1) (getOr0 a 0) (getOr0 b 1) (getOr0 b 0))
       refine ⟨?_, n⟩
       rw [Res.pure_get, v, gcd21_spec _ _ _ _ _ hg', val21_getOr0 a (n_le_two a h.1),
         val21_getOr0 b (n_le_two b h.2)]
