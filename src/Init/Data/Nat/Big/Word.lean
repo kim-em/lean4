@@ -325,13 +325,19 @@ remainder, corrected by adding `t` back if it is negative.
   let e1 := addc d1.1 t1 e0.2
   (if neg then q - 1 else q, if neg then e1.1 else d1.1, if neg then e0.1 else d0.1)
 
+/-- A quotient digit `q` and a remainder `r2 * 2^128 + r1 * 2^64 + r0`. -/
+public structure Div4by3Result where
+  q : UInt64
+  r2 : UInt64
+  r1 : UInt64
+  r0 : UInt64
+
 /--
-`(q, r2, r1, r0)`, the quotient and remainder of `x3 * 2^192 + x2 * 2^128 + x1 * 2^64 + x0` by the
-three words `t = t2 * 2^128 + t1 * 2^64 + t0`, for `x3 * 2^128 + x2 * 2^64 + x1 < t` with
-`2^63 ≤ t2`, as `div3by2`.
+The quotient and remainder of `x3 * 2^192 + x2 * 2^128 + x1 * 2^64 + x0` by the three words
+`t = t2 * 2^128 + t1 * 2^64 + t0`, for `x3 * 2^128 + x2 * 2^64 + x1 < t` with `2^63 ≤ t2`, as
+`div3by2`.
 -/
-@[inline, expose] public def div4by3 (x3 x2 x1 x0 t2 t1 t0 : UInt64) :
-    UInt64 × UInt64 × UInt64 × UInt64 :=
+@[inline, expose] public def div4by3 (x3 x2 x1 x0 t2 t1 t0 : UInt64) : Div4by3Result :=
   let q := trial x3 x2 x1 t2 t1
   let p0 := mulAdd q t0 0 0
   let p1 := mulAdd q t1 p0.2 0
@@ -344,15 +350,33 @@ three words `t = t2 * 2^128 + t1 * 2^64 + t0`, for `x3 * 2^128 + x2 * 2^64 + x1 
   let e0 := addc d0.1 t0 0
   let e1 := addc d1.1 t1 e0.2
   let e2 := addc d2.1 t2 e1.2
-  (if neg then q - 1 else q, if neg then e2.1 else d2.1, if neg then e1.1 else d1.1,
-    if neg then e0.1 else d0.1)
+  ⟨if neg then q - 1 else q, if neg then e2.1 else d2.1, if neg then e1.1 else d1.1,
+    if neg then e0.1 else d0.1⟩
 
 /--
-`(ge, bad, b1, b0)` for the remainder `r = r2 * 2^128 + r1 * 2^64 + r0` of a root
-`t = t1 * 2^64 + t0`: whether `t ≤ r`, whether also `t ≤ r - t`, and `r - t` or `r`, whichever
-`ge` says is below `t` unless `bad`.
+What `reduce2` returns for a remainder `r` and a root `t`: whether `t ≤ r` (`ge`), whether also
+`t ≤ r - t` (`bad`), and the two words `b1 * 2^64 + b0` of `r - t` or `r`, whichever `ge` says is
+below `t` unless `bad`.
 -/
-@[inline, expose] public def reduce2 (r2 r1 r0 t1 t0 : UInt64) : Bool × Bool × UInt64 × UInt64 :=
+public structure Reduce2Result where
+  ge : Bool
+  bad : Bool
+  b1 : UInt64
+  b0 : UInt64
+
+/-- What `reduce3` returns: as `Reduce2Result`, with the three words `b2 * 2^128 + b1 * 2^64 + b0`. -/
+public structure Reduce3Result where
+  ge : Bool
+  bad : Bool
+  b2 : UInt64
+  b1 : UInt64
+  b0 : UInt64
+
+/--
+The reduction of the remainder `r = r2 * 2^128 + r1 * 2^64 + r0` of a root `t = t1 * 2^64 + t0`
+below `t`, as `Reduce2Result` describes.
+-/
+@[inline, expose] public def reduce2 (r2 r1 r0 t1 t0 : UInt64) : Reduce2Result :=
   let s0 := subb r0 t0 0
   let s1 := subb r1 t1 s0.2
   let s2 := subb r2 0 s1.2
@@ -361,11 +385,10 @@ three words `t = t2 * 2^128 + t1 * 2^64 + t0`, for `x3 * 2^128 + x2 * 2^64 + x1 
   let b1 := if ge then s1.1 else r1
   let w0 := subb b0 t0 0
   let w1 := subb b1 t1 w0.2
-  (ge, ge && w1.2 == 0, b1, b0)
+  ⟨ge, ge && w1.2 == 0, b1, b0⟩
 
 /-- `reduce2` for a remainder of four words and a root of three. -/
-@[inline, expose] public def reduce3 (r3 r2 r1 r0 t2 t1 t0 : UInt64) :
-    Bool × Bool × UInt64 × UInt64 × UInt64 :=
+@[inline, expose] public def reduce3 (r3 r2 r1 r0 t2 t1 t0 : UInt64) : Reduce3Result :=
   let s0 := subb r0 t0 0
   let s1 := subb r1 t1 s0.2
   let s2 := subb r2 t2 s1.2
@@ -377,7 +400,7 @@ three words `t = t2 * 2^128 + t1 * 2^64 + t0`, for `x3 * 2^128 + x2 * 2^64 + x1 
   let w0 := subb b0 t0 0
   let w1 := subb b1 t1 w0.2
   let w2 := subb b2 t2 w1.2
-  (ge, ge && w2.2 == 0, b2, b1, b0)
+  ⟨ge, ge && w2.2 == 0, b2, b1, b0⟩
 
 /-- The top bit `1` if `b`, as a digit. -/
 @[inline, expose] public def topBit (b : Bool) : UInt64 := (if b then 1 else 0 : UInt64) <<< 63

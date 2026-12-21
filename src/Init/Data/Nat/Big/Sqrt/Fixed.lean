@@ -132,17 +132,24 @@ root, with the quotient and remainder by `2 t` from those by `t`.
   let b1 : UInt64 := (if n1 < y1 then 1 else 0) + (if d1 < b0 then 1 else 0)
   (n2 - p2 - b1, d1 - b0, n0 - a0)
 
+/-- A root `s1 * 2^64 + s0` and a remainder `r2 * 2^128 + r1 * 2^64 + r0`. -/
+public structure SqrtRem4Result where
+  s1 : UInt64
+  s0 : UInt64
+  r2 : UInt64
+  r1 : UInt64
+  r0 : UInt64
+
 /--
-`(s1, s0, r2, r1, r0)` with `s1 * 2^64 + s0 = ⌊√N⌋` and `N - ⌊√N⌋² = r2 * 2^128 + r1 * 2^64 + r0`
-for `N = n3 * 2^192 + n2 * 2^128 + n1 * 2^64 + n0` with `2^62 ≤ n3`: one step of Zimmermann's square
-root on `sqrtRem2`.
+The root `s1 * 2^64 + s0 = ⌊√N⌋` and the remainder `N - ⌊√N⌋² = r2 * 2^128 + r1 * 2^64 + r0` of
+`N = n3 * 2^192 + n2 * 2^128 + n1 * 2^64 + n0` with `2^62 ≤ n3`: one step of Zimmermann's square root
+on `sqrtRem2`.
 -/
-@[inline, expose] public def sqrtRem4 (n3 n2 n1 n0 : UInt64) :
-    UInt64 × UInt64 × UInt64 × UInt64 × UInt64 :=
+@[inline, expose] public def sqrtRem4 (n3 n2 n1 n0 : UInt64) : SqrtRem4Result :=
   let p := sqrtRem2 n3 n2
   let s := sqrtRem4Root p.1 p.2.1 p.2.2 n1 n0
   let r := subSq4 n2 n1 n0 s.1 s.2
-  (s.1, s.2, r.1, r.2.1, r.2.2)
+  ⟨s.1, s.2, r.1, r.2.1, r.2.2⟩
 
 /--
 `⌊√a⌋` for `a = a1 * 2^64 + a0` with `a1 ≠ 0`: `sqrtRem2` on `a * 4^c` for the `c` that sets one of
@@ -162,17 +169,29 @@ times the digit base, and, where the remainder is needed, a root that is one too
 -/
 
 /--
-`(ok, s2, s1, s0, r3, r2, r1, r0)` with `s2 * 2^128 + s1 * 2^64 + s0 = ⌊√N⌋` and
-`r3 * 2^192 + r2 * 2^128 + r1 * 2^64 + r0 = N - ⌊√N⌋²` if `ok`, for the six words `N` with
-`2^62 ≤ n5`: one step of Zimmermann's square root on `sqrtRem4`, with one-word digits.
+A root `s2 * 2^128 + s1 * 2^64 + s0` and a remainder `r3 * 2^192 + r2 * 2^128 + r1 * 2^64 + r0`,
+which are correct if `ok`.
 -/
-@[inline, expose] public def sqrtRem6 (n5 n4 n3 n2 n1 n0 : UInt64) :
-    Bool × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 :=
+public structure SqrtRem6Result where
+  ok : Bool
+  s2 : UInt64
+  s1 : UInt64
+  s0 : UInt64
+  r3 : UInt64
+  r2 : UInt64
+  r1 : UInt64
+  r0 : UInt64
+
+/--
+The root `⌊√N⌋` and the remainder `N - ⌊√N⌋²` of the six words `N` with `2^62 ≤ n5`, if `ok`: one
+step of Zimmermann's square root on `sqrtRem4`, with one-word digits.
+-/
+@[inline, expose] public def sqrtRem6 (n5 n4 n3 n2 n1 n0 : UInt64) : SqrtRem6Result :=
   let p := sqrtRem4 n5 n4 n3 n2
-  let t1 := p.1; let t0 := p.2.1
-  let b := reduce2 p.2.2.1 p.2.2.2.1 p.2.2.2.2 t1 t0
-  let d := div3by2 b.2.2.1 b.2.2.2 n1 t1 t0
-  let q := topBit b.1 ||| (d.1 >>> 1)
+  let t1 := p.s1; let t0 := p.s0
+  let b := reduce2 p.r2 p.r1 p.r0 t1 t0
+  let d := div3by2 b.b1 b.b0 n1 t1 t0
+  let q := topBit b.ge ||| (d.1 >>> 1)
   -- the remainder by `2 t`
   let odd := d.1 &&& 1 == 1
   let u0' := addc d.2.2 t0 0
@@ -186,21 +205,28 @@ times the digit base, and, where the remainder is needed, a root that is one too
   let e1 := subb u0 qq.2 e0.2
   let e2 := subb u1 0 e1.2
   let e3 := subb u2 0 e2.2
-  (!b.2.1 && e3.2 == 0, t1, t0, q, e3.1, e2.1, e1.1, e0.1)
+  ⟨!b.bad && e3.2 == 0, t1, t0, q, e3.1, e2.1, e1.1, e0.1⟩
+
+/-- A root `s3 * 2^192 + s2 * 2^128 + s1 * 2^64 + s0`, which is correct if `ok`. -/
+public structure Sqrt8Result where
+  ok : Bool
+  s3 : UInt64
+  s2 : UInt64
+  s1 : UInt64
+  s0 : UInt64
 
 /--
-`(ok, s3, s2, s1, s0)` with `s3 * 2^192 + s2 * 2^128 + s1 * 2^64 + s0 = ⌊√N⌋` if `ok`, for the eight
-words `N` with `2^62 ≤ n7`: one step of Zimmermann's square root on `sqrtRem6`, with one-word digits.
+The root `⌊√N⌋` of the eight words `N` with `2^62 ≤ n7`, if `ok`: one step of Zimmermann's square
+root on `sqrtRem6`, with one-word digits.
 -/
-@[inline, expose] public def sqrt8 (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) :
-    Bool × UInt64 × UInt64 × UInt64 × UInt64 :=
+@[inline, expose] public def sqrt8 (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) : Sqrt8Result :=
   let p := sqrtRem6 n7 n6 n5 n4 n3 n2
-  let t2 := p.2.1; let t1 := p.2.2.1; let t0 := p.2.2.2.1
-  let b := reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2 t2 t1 t0
-  let d := div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n1 t2 t1 t0
-  let q := topBit b.1 ||| (d.1 >>> 1)
-  let odd := d.1 &&& 1 == 1
-  let c2 := d.2.1; let c1 := d.2.2.1; let c0 := d.2.2.2
+  let t2 := p.s2; let t1 := p.s1; let t0 := p.s0
+  let b := reduce3 p.r3 p.r2 p.r1 p.r0 t2 t1 t0
+  let d := div4by3 b.b2 b.b1 b.b0 n1 t2 t1 t0
+  let q := topBit b.ge ||| (d.q >>> 1)
+  let odd := d.q &&& 1 == 1
+  let c2 := d.r2; let c1 := d.r1; let c0 := d.r0
   let u0' := addc c0 t0 0
   let u1' := addc c1 t1 u0'.2
   let u2' := addc c2 t2 u1'.2
@@ -210,25 +236,38 @@ words `N` with `2^62 ≤ n7`: one step of Zimmermann's square root on `sqrtRem6`
   let qq := mulAdd q q 0 0
   let f0 := subb n0 qq.1 0
   let f1 := subb u0 qq.2 f0.2
-  (p.1 && !b.2.1, t2, t1, t0, if !big && f1.2 != 0 then q - 1 else q)
+  ⟨p.ok && !b.bad, t2, t1, t0, if !big && f1.2 != 0 then q - 1 else q⟩
+
+/-- A root of the five words `s4, …, s0` and a remainder of the six words `r5, …, r0`, which are
+correct if `ok`. -/
+public structure SqrtRem10Result where
+  ok : Bool
+  s4 : UInt64
+  s3 : UInt64
+  s2 : UInt64
+  s1 : UInt64
+  s0 : UInt64
+  r5 : UInt64
+  r4 : UInt64
+  r3 : UInt64
+  r2 : UInt64
+  r1 : UInt64
+  r0 : UInt64
 
 /--
-`(ok, s4, s3, s2, s1, s0, r5, r4, r3, r2, r1, r0)` with the five words `s` of `⌊√N⌋` and the six
-words `r` of `N - ⌊√N⌋²` if `ok`, for the ten words `N` with `2^62 ≤ n9`: one step of Zimmermann's
-square root on `sqrtRem6`, with two-word digits.
+The root `⌊√N⌋` and the remainder `N - ⌊√N⌋²` of the ten words `N` with `2^62 ≤ n9`, if `ok`: one
+step of Zimmermann's square root on `sqrtRem6`, with two-word digits.
 -/
-@[inline, expose] public def sqrtRem10 (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) :
-    Bool × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
-      UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 :=
+@[inline, expose] public def sqrtRem10 (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) : SqrtRem10Result :=
   let p := sqrtRem6 n9 n8 n7 n6 n5 n4
-  let t2 := p.2.1; let t1 := p.2.2.1; let t0 := p.2.2.2.1
-  let b := reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2 t2 t1 t0
-  let d := div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n3 t2 t1 t0
-  let e := div4by3 d.2.1 d.2.2.1 d.2.2.2 n2 t2 t1 t0
-  let q1 := topBit b.1 ||| (d.1 >>> 1)
-  let q0 := ((d.1 &&& 1) <<< 63) ||| (e.1 >>> 1)
-  let odd := e.1 &&& 1 == 1
-  let c2 := e.2.1; let c1 := e.2.2.1; let c0 := e.2.2.2
+  let t2 := p.s2; let t1 := p.s1; let t0 := p.s0
+  let b := reduce3 p.r3 p.r2 p.r1 p.r0 t2 t1 t0
+  let d := div4by3 b.b2 b.b1 b.b0 n3 t2 t1 t0
+  let e := div4by3 d.r2 d.r1 d.r0 n2 t2 t1 t0
+  let q1 := topBit b.ge ||| (d.q >>> 1)
+  let q0 := ((d.q &&& 1) <<< 63) ||| (e.q >>> 1)
+  let odd := e.q &&& 1 == 1
+  let c2 := e.r2; let c1 := e.r1; let c0 := e.r0
   let u0' := addc c0 t0 0
   let u1' := addc c1 t1 u0'.2
   let u2' := addc c2 t2 u1'.2
@@ -249,7 +288,7 @@ square root on `sqrtRem6`, with two-word digits.
   let f3 := subb u1 (a2.2 + x2.2) f2.2
   let f4 := subb u2 0 f3.2
   let f5 := subb u3 0 f4.2
-  (p.1 && !b.2.1 && f5.2 == 0, t2, t1, t0, q1, q0, f5.1, f4.1, f3.1, f2.1, f1.1, f0.1)
+  ⟨p.ok && !b.bad && f5.2 == 0, t2, t1, t0, q1, q0, f5.1, f4.1, f3.1, f2.1, f1.1, f0.1⟩
 
 /-! ## Small constructors -/
 
@@ -291,17 +330,12 @@ The root and remainder of `N < 2^(128 n)` with `2^(128 n) ≤ 4 N` by `sqrtRem6`
 @[inline, expose] public def sqrtRemFast (N : BigNat) (n : USize) : Option (BigNat × BigNat) :=
   if n == 3 then
     let p := sqrtRem6 (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
-    if p.1 then
-      some (ofWords3 p.2.2.2.1 p.2.2.1 p.2.1,
-        ofWords4 p.2.2.2.2.2.2.2 p.2.2.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.1)
-    else none
+    if p.ok then some (ofWords3 p.s0 p.s1 p.s2, ofWords4 p.r0 p.r1 p.r2 p.r3) else none
   else if n == 5 then
     let p := sqrtRem10 (getOr0 N 9) (getOr0 N 8) (getOr0 N 7) (getOr0 N 6) (getOr0 N 5)
       (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
-    if p.1 then
-      some (ofWords5 p.2.2.2.2.2.1 p.2.2.2.2.1 p.2.2.2.1 p.2.2.1 p.2.1,
-        ofWords6 p.2.2.2.2.2.2.2.2.2.2.2 p.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.1
-          p.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.1)
+    if p.ok then
+      some (ofWords5 p.s0 p.s1 p.s2 p.s3 p.s4, ofWords6 p.r0 p.r1 p.r2 p.r3 p.r4 p.r5)
     else none
   else none
 
@@ -312,11 +346,11 @@ The root of `N < 2^(128 n)` with `2^(128 n) ≤ 4 N` by `sqrtRem6` for `n = 3` a
 @[inline, expose] public def sqrtTopFast (N : BigNat) (n : USize) : Option BigNat :=
   if n == 3 then
     let p := sqrtRem6 (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
-    if p.1 then some (ofWords3 p.2.2.2.1 p.2.2.1 p.2.1) else none
+    if p.ok then some (ofWords3 p.s0 p.s1 p.s2) else none
   else if n == 4 then
     let p := sqrt8 (getOr0 N 7) (getOr0 N 6) (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2)
       (getOr0 N 1) (getOr0 N 0)
-    if p.1 then some (ofWords4 p.2.2.2.2 p.2.2.2.1 p.2.2.1 p.2.1) else none
+    if p.ok then some (ofWords4 p.s0 p.s1 p.s2 p.s3) else none
   else none
 
 end Lean.Runtime.Big

@@ -100,14 +100,14 @@ public theorem div3by2_spec (x2 x1 x0 t1 t0 : UInt64) (ht : 2 ^ 63 ≤ t1.toNat)
 public theorem div4by3_spec (x3 x2 x1 x0 t2 t1 t0 : UInt64) (ht : 2 ^ 63 ≤ t2.toNat)
     (hx : x3.toNat * 2 ^ 128 + x2.toNat * 2 ^ 64 + x1.toNat <
       t2.toNat * 2 ^ 128 + t1.toNat * 2 ^ 64 + t0.toNat) :
-    (div4by3 x3 x2 x1 x0 t2 t1 t0).1.toNat * (t2.toNat * 2 ^ 128 + t1.toNat * 2 ^ 64 + t0.toNat) +
-        ((div4by3 x3 x2 x1 x0 t2 t1 t0).2.1.toNat * 2 ^ 128 +
-          (div4by3 x3 x2 x1 x0 t2 t1 t0).2.2.1.toNat * 2 ^ 64 +
-          (div4by3 x3 x2 x1 x0 t2 t1 t0).2.2.2.toNat) =
+    (div4by3 x3 x2 x1 x0 t2 t1 t0).q.toNat * (t2.toNat * 2 ^ 128 + t1.toNat * 2 ^ 64 + t0.toNat) +
+        ((div4by3 x3 x2 x1 x0 t2 t1 t0).r2.toNat * 2 ^ 128 +
+          (div4by3 x3 x2 x1 x0 t2 t1 t0).r1.toNat * 2 ^ 64 +
+          (div4by3 x3 x2 x1 x0 t2 t1 t0).r0.toNat) =
       x3.toNat * 2 ^ 192 + x2.toNat * 2 ^ 128 + x1.toNat * 2 ^ 64 + x0.toNat ∧
-    (div4by3 x3 x2 x1 x0 t2 t1 t0).2.1.toNat * 2 ^ 128 +
-        (div4by3 x3 x2 x1 x0 t2 t1 t0).2.2.1.toNat * 2 ^ 64 +
-        (div4by3 x3 x2 x1 x0 t2 t1 t0).2.2.2.toNat <
+    (div4by3 x3 x2 x1 x0 t2 t1 t0).r2.toNat * 2 ^ 128 +
+        (div4by3 x3 x2 x1 x0 t2 t1 t0).r1.toNat * 2 ^ 64 +
+        (div4by3 x3 x2 x1 x0 t2 t1 t0).r0.toNat <
       t2.toNat * 2 ^ 128 + t1.toNat * 2 ^ 64 + t0.toNat := by
   have hx0 := x0.toNat_lt; have hx1 := x1.toNat_lt; have hx2 := x2.toNat_lt
   have hx3 := x3.toNat_lt
@@ -179,12 +179,12 @@ public theorem div4by3_spec (x3 x2 x1 x0 t2 t1 t0 : UInt64) (ht : 2 ^ 63 ≤ t2.
 
 public theorem reduce2_spec (r2 r1 r0 t1 t0 : UInt64)
     (hr : r2.toNat * 2 ^ 128 + r1.toNat * 2 ^ 64 + r0.toNat ≤ 2 * (t1.toNat * 2 ^ 64 + t0.toNat))
-    (hbad : (reduce2 r2 r1 r0 t1 t0).2.1 = false) :
-    (reduce2 r2 r1 r0 t1 t0).2.2.1.toNat * 2 ^ 64 + (reduce2 r2 r1 r0 t1 t0).2.2.2.toNat <
+    (hbad : (reduce2 r2 r1 r0 t1 t0).bad = false) :
+    (reduce2 r2 r1 r0 t1 t0).b1.toNat * 2 ^ 64 + (reduce2 r2 r1 r0 t1 t0).b0.toNat <
         t1.toNat * 2 ^ 64 + t0.toNat ∧
       r2.toNat * 2 ^ 128 + r1.toNat * 2 ^ 64 + r0.toNat =
-        (if (reduce2 r2 r1 r0 t1 t0).1 = true then t1.toNat * 2 ^ 64 + t0.toNat else 0) +
-          ((reduce2 r2 r1 r0 t1 t0).2.2.1.toNat * 2 ^ 64 + (reduce2 r2 r1 r0 t1 t0).2.2.2.toNat) := by
+        (if (reduce2 r2 r1 r0 t1 t0).ge = true then t1.toNat * 2 ^ 64 + t0.toNat else 0) +
+          ((reduce2 r2 r1 r0 t1 t0).b1.toNat * 2 ^ 64 + (reduce2 r2 r1 r0 t1 t0).b0.toNat) := by
   have := r0.toNat_lt; have := r1.toNat_lt; have := r2.toNat_lt
   have := t0.toNat_lt; have := t1.toNat_lt
   unfold reduce2 at hbad ⊢
@@ -212,17 +212,17 @@ public theorem reduce2_spec (r2 r1 r0 t1 t0 : UInt64)
 public theorem reduce3_spec (r3 r2 r1 r0 t2 t1 t0 : UInt64)
     (hr : r3.toNat * 2 ^ 192 + r2.toNat * 2 ^ 128 + r1.toNat * 2 ^ 64 + r0.toNat ≤
       2 * (t2.toNat * 2 ^ 128 + t1.toNat * 2 ^ 64 + t0.toNat))
-    (hbad : (reduce3 r3 r2 r1 r0 t2 t1 t0).2.1 = false) :
-    (reduce3 r3 r2 r1 r0 t2 t1 t0).2.2.1.toNat * 2 ^ 128 +
-        (reduce3 r3 r2 r1 r0 t2 t1 t0).2.2.2.1.toNat * 2 ^ 64 +
-        (reduce3 r3 r2 r1 r0 t2 t1 t0).2.2.2.2.toNat <
+    (hbad : (reduce3 r3 r2 r1 r0 t2 t1 t0).bad = false) :
+    (reduce3 r3 r2 r1 r0 t2 t1 t0).b2.toNat * 2 ^ 128 +
+        (reduce3 r3 r2 r1 r0 t2 t1 t0).b1.toNat * 2 ^ 64 +
+        (reduce3 r3 r2 r1 r0 t2 t1 t0).b0.toNat <
         t2.toNat * 2 ^ 128 + t1.toNat * 2 ^ 64 + t0.toNat ∧
       r3.toNat * 2 ^ 192 + r2.toNat * 2 ^ 128 + r1.toNat * 2 ^ 64 + r0.toNat =
-        (if (reduce3 r3 r2 r1 r0 t2 t1 t0).1 = true then
+        (if (reduce3 r3 r2 r1 r0 t2 t1 t0).ge = true then
           t2.toNat * 2 ^ 128 + t1.toNat * 2 ^ 64 + t0.toNat else 0) +
-          ((reduce3 r3 r2 r1 r0 t2 t1 t0).2.2.1.toNat * 2 ^ 128 +
-            (reduce3 r3 r2 r1 r0 t2 t1 t0).2.2.2.1.toNat * 2 ^ 64 +
-            (reduce3 r3 r2 r1 r0 t2 t1 t0).2.2.2.2.toNat) := by
+          ((reduce3 r3 r2 r1 r0 t2 t1 t0).b2.toNat * 2 ^ 128 +
+            (reduce3 r3 r2 r1 r0 t2 t1 t0).b1.toNat * 2 ^ 64 +
+            (reduce3 r3 r2 r1 r0 t2 t1 t0).b0.toNat) := by
   have := r0.toNat_lt; have := r1.toNat_lt; have := r2.toNat_lt; have := r3.toNat_lt
   have := t0.toNat_lt; have := t1.toNat_lt; have := t2.toNat_lt
   unfold reduce3 at hbad ⊢
@@ -281,30 +281,30 @@ public theorem zstep_arith {N' t B H a₁ b Q c : Nat} (g : Bool) (htpos : 0 < t
     cases g <;> simp only [↓reduceIte, Bool.false_eq_true] <;> lia
   rw [e1, e2]; exact ⟨rfl, rfl⟩
 
-theorem sqrtRem6_eq (n5 n4 n3 n2 n1 n0 : UInt64) {p : UInt64 × UInt64 × UInt64 × UInt64 × UInt64}
-    {b : Bool × Bool × UInt64 × UInt64} {d : UInt64 × UInt64 × UInt64} {q : UInt64} {odd : Bool}
+theorem sqrtRem6_eq (n5 n4 n3 n2 n1 n0 : UInt64) {p : SqrtRem4Result}
+    {b : Reduce2Result} {d : UInt64 × UInt64 × UInt64} {q : UInt64} {odd : Bool}
     {u0' u1' qq e0 e1 e2 e3 : UInt64 × UInt64} {u0 u1 u2 : UInt64}
-    (hp : sqrtRem4 n5 n4 n3 n2 = p) (hb : reduce2 p.2.2.1 p.2.2.2.1 p.2.2.2.2 p.1 p.2.1 = b)
-    (hd : div3by2 b.2.2.1 b.2.2.2 n1 p.1 p.2.1 = d) (hq : topBit b.1 ||| (d.1 >>> 1) = q)
-    (hodd : (d.1 &&& 1 == 1) = odd) (hu0' : addc d.2.2 p.2.1 0 = u0')
-    (hu1' : addc d.2.1 p.1 u0'.2 = u1') (hu0 : (if odd then u0'.1 else d.2.2) = u0)
+    (hp : sqrtRem4 n5 n4 n3 n2 = p) (hb : reduce2 p.r2 p.r1 p.r0 p.s1 p.s0 = b)
+    (hd : div3by2 b.b1 b.b0 n1 p.s1 p.s0 = d) (hq : topBit b.ge ||| (d.1 >>> 1) = q)
+    (hodd : (d.1 &&& 1 == 1) = odd) (hu0' : addc d.2.2 p.s0 0 = u0')
+    (hu1' : addc d.2.1 p.s1 u0'.2 = u1') (hu0 : (if odd then u0'.1 else d.2.2) = u0)
     (hu1 : (if odd then u1'.1 else d.2.1) = u1) (hu2 : (if odd then u1'.2 else 0) = u2)
     (hqq : mulAdd q q 0 0 = qq) (he0 : subb n0 qq.1 0 = e0) (he1 : subb u0 qq.2 e0.2 = e1)
     (he2 : subb u1 0 e1.2 = e2) (he3 : subb u2 0 e2.2 = e3) :
-    sqrtRem6 n5 n4 n3 n2 n1 n0 = (!b.2.1 && e3.2 == 0, p.1, p.2.1, q, e3.1, e2.1, e1.1, e0.1) := by
+    sqrtRem6 n5 n4 n3 n2 n1 n0 = ⟨!b.bad && e3.2 == 0, p.s1, p.s0, q, e3.1, e2.1, e1.1, e0.1⟩ := by
   subst_vars; rfl
 
 public theorem sqrtRem6_spec (n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n5.toNat)
-    (hok : (sqrtRem6 n5 n4 n3 n2 n1 n0).1 = true) {N : Nat}
+    (hok : (sqrtRem6 n5 n4 n3 n2 n1 n0).ok = true) {N : Nat}
     (hN : (n5.toNat * 2 ^ 192 + n4.toNat * 2 ^ 128 + n3.toNat * 2 ^ 64 + n2.toNat) * 2 ^ 128 +
       n1.toNat * 2 ^ 64 + n0.toNat = N) :
-    (sqrtRem6 n5 n4 n3 n2 n1 n0).2.1.toNat * 2 ^ 128 +
-        (sqrtRem6 n5 n4 n3 n2 n1 n0).2.2.1.toNat * 2 ^ 64 +
-        (sqrtRem6 n5 n4 n3 n2 n1 n0).2.2.2.1.toNat = Nat.sqrt N ∧
-    (sqrtRem6 n5 n4 n3 n2 n1 n0).2.2.2.2.1.toNat * 2 ^ 192 +
-        (sqrtRem6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.1.toNat * 2 ^ 128 +
-        (sqrtRem6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.1.toNat * 2 ^ 64 +
-        (sqrtRem6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.2.toNat = N - Nat.sqrt N * Nat.sqrt N := by
+    (sqrtRem6 n5 n4 n3 n2 n1 n0).s2.toNat * 2 ^ 128 +
+        (sqrtRem6 n5 n4 n3 n2 n1 n0).s1.toNat * 2 ^ 64 +
+        (sqrtRem6 n5 n4 n3 n2 n1 n0).s0.toNat = Nat.sqrt N ∧
+    (sqrtRem6 n5 n4 n3 n2 n1 n0).r3.toNat * 2 ^ 192 +
+        (sqrtRem6 n5 n4 n3 n2 n1 n0).r2.toNat * 2 ^ 128 +
+        (sqrtRem6 n5 n4 n3 n2 n1 n0).r1.toNat * 2 ^ 64 +
+        (sqrtRem6 n5 n4 n3 n2 n1 n0).r0.toNat = N - Nat.sqrt N * Nat.sqrt N := by
   have hn5 := n5.toNat_lt; have hn4 := n4.toNat_lt; have hn3 := n3.toNat_lt
   have hn2 := n2.toNat_lt; have hn1 := n1.toNat_lt; have hn0 := n0.toNat_lt
   obtain ⟨N', hN'⟩ : ∃ N', n5.toNat * 2 ^ 192 + n4.toNat * 2 ^ 128 + n3.toNat * 2 ^ 64 +
@@ -312,12 +312,12 @@ public theorem sqrtRem6_spec (n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n5.toN
   have hsplit : N = N' * 2 ^ 64 * 2 ^ 64 + n1.toNat * 2 ^ 64 + n0.toNat := by
     rw [← hN, hN', Nat.mul_assoc N']
   obtain ⟨p, hp⟩ : ∃ p, sqrtRem4 n5 n4 n3 n2 = p := ⟨_, rfl⟩
-  obtain ⟨b, hb⟩ : ∃ b, reduce2 p.2.2.1 p.2.2.2.1 p.2.2.2.2 p.1 p.2.1 = b := ⟨_, rfl⟩
-  obtain ⟨d, hd⟩ : ∃ d, div3by2 b.2.2.1 b.2.2.2 n1 p.1 p.2.1 = d := ⟨_, rfl⟩
-  obtain ⟨q, hq⟩ : ∃ q, topBit b.1 ||| (d.1 >>> 1) = q := ⟨_, rfl⟩
+  obtain ⟨b, hb⟩ : ∃ b, reduce2 p.r2 p.r1 p.r0 p.s1 p.s0 = b := ⟨_, rfl⟩
+  obtain ⟨d, hd⟩ : ∃ d, div3by2 b.b1 b.b0 n1 p.s1 p.s0 = d := ⟨_, rfl⟩
+  obtain ⟨q, hq⟩ : ∃ q, topBit b.ge ||| (d.1 >>> 1) = q := ⟨_, rfl⟩
   obtain ⟨odd, hodd⟩ : ∃ odd, (d.1 &&& 1 == 1) = odd := ⟨_, rfl⟩
-  obtain ⟨u0', hu0'⟩ : ∃ u, addc d.2.2 p.2.1 0 = u := ⟨_, rfl⟩
-  obtain ⟨u1', hu1'⟩ : ∃ u, addc d.2.1 p.1 u0'.2 = u := ⟨_, rfl⟩
+  obtain ⟨u0', hu0'⟩ : ∃ u, addc d.2.2 p.s0 0 = u := ⟨_, rfl⟩
+  obtain ⟨u1', hu1'⟩ : ∃ u, addc d.2.1 p.s1 u0'.2 = u := ⟨_, rfl⟩
   obtain ⟨u0, hu0⟩ : ∃ u, (if odd then u0'.1 else d.2.2) = u := ⟨_, rfl⟩
   obtain ⟨u1, hu1⟩ : ∃ u, (if odd then u1'.1 else d.2.1) = u := ⟨_, rfl⟩
   obtain ⟨u2, hu2⟩ : ∃ u, (if odd then u1'.2 else 0) = u := ⟨_, rfl⟩
@@ -335,34 +335,34 @@ public theorem sqrtRem6_spec (n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n5.toN
   -- the top half
   obtain ⟨hs4, hr4⟩ := sqrtRem4_spec n5 n4 n3 n2 h hN'
   rw [hp] at hs4 hr4
-  obtain ⟨T, hT⟩ : ∃ T, p.1.toNat * 2 ^ 64 + p.2.1.toNat = T := ⟨_, rfl⟩
+  obtain ⟨T, hT⟩ : ∃ T, p.s1.toNat * 2 ^ 64 + p.s0.toNat = T := ⟨_, rfl⟩
   rw [hT] at hs4
   have hTlo : 2 ^ 127 ≤ T := by rw [hs4]; exact le_sqrt_of (by lia)
   have hThi : T < 2 ^ 128 := by rw [hs4]; exact sqrt_lt_of (by lia)
   have hRT := sqrt_rem_le N'
   rw [← hr4, ← hs4] at hRT
   rw [← hs4] at hr4
-  have hp1 := p.1.toNat_lt; have hp0 := p.2.1.toNat_lt
-  have ht1 : 2 ^ 63 ≤ p.1.toNat := by lia
+  have hp1 := p.s1.toNat_lt; have hp0 := p.s0.toNat_lt
+  have ht1 : 2 ^ 63 ≤ p.s1.toNat := by lia
   -- the remainder reduced below `T`
-  obtain ⟨hb1, hb2⟩ := reduce2_spec p.2.2.1 p.2.2.2.1 p.2.2.2.2 p.1 p.2.1 (by lia)
+  obtain ⟨hb1, hb2⟩ := reduce2_spec p.r2 p.r1 p.r0 p.s1 p.s0 (by lia)
     (by rw [hb]; exact hbad)
   rw [hb] at hb1 hb2
   -- the division by `T`
-  obtain ⟨hd1, hd2⟩ := div3by2_spec b.2.2.1 b.2.2.2 n1 p.1 p.2.1 ht1 (by lia)
+  obtain ⟨hd1, hd2⟩ := div3by2_spec b.b1 b.b0 n1 p.s1 p.s0 ht1 (by lia)
   rw [hd] at hd1 hd2
   obtain ⟨hz1, hz2⟩ := zstep_arith (N' := N') (t := T) (B := 2 ^ 64) (H := 2 ^ 63)
-    (a₁ := n1.toNat) (b := b.2.2.1.toNat * 2 ^ 64 + b.2.2.2.toNat) (Q := d.1.toNat)
-    (c := d.2.1.toNat * 2 ^ 64 + d.2.2.toNat) b.1 (by lia) (by decide) (by lia) (by lia) (by lia)
-  have hqv := toNat_topBit_or b.1 d.1
+    (a₁ := n1.toNat) (b := b.b1.toNat * 2 ^ 64 + b.b0.toNat) (Q := d.1.toNat)
+    (c := d.2.1.toNat * 2 ^ 64 + d.2.2.toNat) b.ge (by lia) (by decide) (by lia) (by lia) (by lia)
+  have hqv := toNat_topBit_or b.ge d.1
   rw [hq] at hqv
   rw [← hqv] at hz1
   -- the remainder by `2 T`
   obtain ⟨U, hU⟩ : ∃ U, u2.toNat * 2 ^ 128 + u1.toNat * 2 ^ 64 + u0.toNat = U := ⟨_, rfl⟩
   have hUv : U = d.2.1.toNat * 2 ^ 64 + d.2.2.toNat + d.1.toNat % 2 * T := by
-    obtain ⟨a0, a0b⟩ := addc_spec d.2.2 p.2.1 0 (by simp)
+    obtain ⟨a0, a0b⟩ := addc_spec d.2.2 p.s0 0 (by simp)
     rw [hu0'] at a0 a0b
-    obtain ⟨a1, -⟩ := addc_spec d.2.1 p.1 u0'.2 (by rw [hu0'] at *; exact a0b)
+    obtain ⟨a1, -⟩ := addc_spec d.2.1 p.s1 u0'.2 (by rw [hu0'] at *; exact a0b)
     rw [hu1'] at a1
     simp only [UInt64.toNat_zero, Nat.add_zero] at a0
     cases hodd' : odd
@@ -403,30 +403,29 @@ public theorem sqrtRem6_spec (n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n5.toN
   constructor <;> lia
 
 theorem sqrt8_eq (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64)
-    {p : Bool × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64}
-    {b : Bool × Bool × UInt64 × UInt64 × UInt64} {d : UInt64 × UInt64 × UInt64 × UInt64}
+    {p : SqrtRem6Result} {b : Reduce3Result} {d : Div4by3Result}
     {q : UInt64} {odd big : Bool} {u0' u1' u2' qq f0 f1 : UInt64 × UInt64} {u0 : UInt64}
     (hp : sqrtRem6 n7 n6 n5 n4 n3 n2 = p)
-    (hb : reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2 p.2.1 p.2.2.1 p.2.2.2.1 = b)
-    (hd : div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n1 p.2.1 p.2.2.1 p.2.2.2.1 = d)
-    (hq : topBit b.1 ||| (d.1 >>> 1) = q) (hodd : (d.1 &&& 1 == 1) = odd)
-    (hu0' : addc d.2.2.2 p.2.2.2.1 0 = u0') (hu1' : addc d.2.2.1 p.2.2.1 u0'.2 = u1')
-    (hu2' : addc d.2.1 p.2.1 u1'.2 = u2')
-    (hbig : (if odd then u2'.2 != 0 || u2'.1 != 0 || u1'.1 != 0 else d.2.1 != 0 || d.2.2.1 != 0) = big)
-    (hu0 : (if odd then u0'.1 else d.2.2.2) = u0)
+    (hb : reduce3 p.r3 p.r2 p.r1 p.r0 p.s2 p.s1 p.s0 = b)
+    (hd : div4by3 b.b2 b.b1 b.b0 n1 p.s2 p.s1 p.s0 = d)
+    (hq : topBit b.ge ||| (d.q >>> 1) = q) (hodd : (d.q &&& 1 == 1) = odd)
+    (hu0' : addc d.r0 p.s0 0 = u0') (hu1' : addc d.r1 p.s1 u0'.2 = u1')
+    (hu2' : addc d.r2 p.s2 u1'.2 = u2')
+    (hbig : (if odd then u2'.2 != 0 || u2'.1 != 0 || u1'.1 != 0 else d.r2 != 0 || d.r1 != 0) = big)
+    (hu0 : (if odd then u0'.1 else d.r0) = u0)
     (hqq : mulAdd q q 0 0 = qq) (hf0 : subb n0 qq.1 0 = f0) (hf1 : subb u0 qq.2 f0.2 = f1) :
     sqrt8 n7 n6 n5 n4 n3 n2 n1 n0 =
-      (p.1 && !b.2.1, p.2.1, p.2.2.1, p.2.2.2.1, if !big && f1.2 != 0 then q - 1 else q) := by
+      ⟨p.ok && !b.bad, p.s2, p.s1, p.s0, if !big && f1.2 != 0 then q - 1 else q⟩ := by
   subst_vars; rfl
 
 public theorem sqrt8_spec (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n7.toNat)
-    (hok : (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).1 = true) {N : Nat}
+    (hok : (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).ok = true) {N : Nat}
     (hN : ((n7.toNat * 2 ^ 192 + n6.toNat * 2 ^ 128 + n5.toNat * 2 ^ 64 + n4.toNat) * 2 ^ 128 +
       n3.toNat * 2 ^ 64 + n2.toNat) * 2 ^ 128 + n1.toNat * 2 ^ 64 + n0.toNat = N) :
-    (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).2.1.toNat * 2 ^ 192 +
-        (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.1.toNat * 2 ^ 128 +
-        (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.1.toNat * 2 ^ 64 +
-        (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.toNat = Nat.sqrt N := by
+    (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).s3.toNat * 2 ^ 192 +
+        (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).s2.toNat * 2 ^ 128 +
+        (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).s1.toNat * 2 ^ 64 +
+        (sqrt8 n7 n6 n5 n4 n3 n2 n1 n0).s0.toNat = Nat.sqrt N := by
   have hn1 := n1.toNat_lt; have hn0 := n0.toNat_lt
   obtain ⟨N', hN'⟩ : ∃ N', (n7.toNat * 2 ^ 192 + n6.toNat * 2 ^ 128 + n5.toNat * 2 ^ 64 +
       n4.toNat) * 2 ^ 128 + n3.toNat * 2 ^ 64 + n2.toNat = N' := ⟨_, rfl⟩
@@ -437,18 +436,18 @@ public theorem sqrt8_spec (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n7.
   have hsplit : N = N' * 2 ^ 64 * 2 ^ 64 + n1.toNat * 2 ^ 64 + n0.toNat := by
     rw [← hN, hN', Nat.mul_assoc N']
   obtain ⟨p, hp⟩ : ∃ p, sqrtRem6 n7 n6 n5 n4 n3 n2 = p := ⟨_, rfl⟩
-  obtain ⟨b, hb⟩ : ∃ b, reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2
-    p.2.1 p.2.2.1 p.2.2.2.1 = b := ⟨_, rfl⟩
-  obtain ⟨d, hd⟩ : ∃ d, div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n1 p.2.1 p.2.2.1 p.2.2.2.1 = d :=
+  obtain ⟨b, hb⟩ : ∃ b, reduce3 p.r3 p.r2 p.r1 p.r0
+    p.s2 p.s1 p.s0 = b := ⟨_, rfl⟩
+  obtain ⟨d, hd⟩ : ∃ d, div4by3 b.b2 b.b1 b.b0 n1 p.s2 p.s1 p.s0 = d :=
     ⟨_, rfl⟩
-  obtain ⟨q, hq⟩ : ∃ q, topBit b.1 ||| (d.1 >>> 1) = q := ⟨_, rfl⟩
-  obtain ⟨odd, hodd⟩ : ∃ odd, (d.1 &&& 1 == 1) = odd := ⟨_, rfl⟩
-  obtain ⟨u0', hu0'⟩ : ∃ u, addc d.2.2.2 p.2.2.2.1 0 = u := ⟨_, rfl⟩
-  obtain ⟨u1', hu1'⟩ : ∃ u, addc d.2.2.1 p.2.2.1 u0'.2 = u := ⟨_, rfl⟩
-  obtain ⟨u2', hu2'⟩ : ∃ u, addc d.2.1 p.2.1 u1'.2 = u := ⟨_, rfl⟩
+  obtain ⟨q, hq⟩ : ∃ q, topBit b.ge ||| (d.q >>> 1) = q := ⟨_, rfl⟩
+  obtain ⟨odd, hodd⟩ : ∃ odd, (d.q &&& 1 == 1) = odd := ⟨_, rfl⟩
+  obtain ⟨u0', hu0'⟩ : ∃ u, addc d.r0 p.s0 0 = u := ⟨_, rfl⟩
+  obtain ⟨u1', hu1'⟩ : ∃ u, addc d.r1 p.s1 u0'.2 = u := ⟨_, rfl⟩
+  obtain ⟨u2', hu2'⟩ : ∃ u, addc d.r2 p.s2 u1'.2 = u := ⟨_, rfl⟩
   obtain ⟨big, hbig⟩ : ∃ x, (if odd then u2'.2 != 0 || u2'.1 != 0 || u1'.1 != 0
-    else d.2.1 != 0 || d.2.2.1 != 0) = x := ⟨_, rfl⟩
-  obtain ⟨u0, hu0⟩ : ∃ u, (if odd then u0'.1 else d.2.2.2) = u := ⟨_, rfl⟩
+    else d.r2 != 0 || d.r1 != 0) = x := ⟨_, rfl⟩
+  obtain ⟨u0, hu0⟩ : ∃ u, (if odd then u0'.1 else d.r0) = u := ⟨_, rfl⟩
   obtain ⟨qq, hqq⟩ : ∃ x, mulAdd q q 0 0 = x := ⟨_, rfl⟩
   obtain ⟨f0, hf0⟩ : ∃ x, subb n0 qq.1 0 = x := ⟨_, rfl⟩
   obtain ⟨f1, hf1⟩ : ∃ x, subb u0 qq.2 f0.2 = x := ⟨_, rfl⟩
@@ -460,7 +459,7 @@ public theorem sqrt8_spec (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n7.
   -- the top half
   obtain ⟨hs6, hr6⟩ := sqrtRem6_spec n7 n6 n5 n4 n3 n2 h (by rw [hp]; exact hpok) hN'
   rw [hp] at hs6 hr6
-  obtain ⟨T, hT⟩ : ∃ T, p.2.1.toNat * 2 ^ 128 + p.2.2.1.toNat * 2 ^ 64 + p.2.2.2.1.toNat = T :=
+  obtain ⟨T, hT⟩ : ∃ T, p.s2.toNat * 2 ^ 128 + p.s1.toNat * 2 ^ 64 + p.s0.toNat = T :=
     ⟨_, rfl⟩
   rw [hT] at hs6
   have hTlo : 2 ^ 191 ≤ T := by rw [hs6]; exact le_sqrt_of hN'lo
@@ -468,39 +467,39 @@ public theorem sqrt8_spec (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n7.
   have hRT := sqrt_rem_le N'
   rw [← hr6, ← hs6] at hRT
   rw [← hs6] at hr6
-  have hp2 := p.2.1.toNat_lt; have hp1 := p.2.2.1.toNat_lt; have hp0 := p.2.2.2.1.toNat_lt
-  have ht2 : 2 ^ 63 ≤ p.2.1.toNat := by lia
+  have hp2 := p.s2.toNat_lt; have hp1 := p.s1.toNat_lt; have hp0 := p.s0.toNat_lt
+  have ht2 : 2 ^ 63 ≤ p.s2.toNat := by lia
   -- the remainder reduced below `T`
-  obtain ⟨hb1, hb2⟩ := reduce3_spec p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2
-    p.2.1 p.2.2.1 p.2.2.2.1 (by lia) (by rw [hb]; exact hbad)
+  obtain ⟨hb1, hb2⟩ := reduce3_spec p.r3 p.r2 p.r1 p.r0
+    p.s2 p.s1 p.s0 (by lia) (by rw [hb]; exact hbad)
   rw [hb] at hb1 hb2
   -- the division by `T`
-  obtain ⟨hd1, hd2⟩ := div4by3_spec b.2.2.1 b.2.2.2.1 b.2.2.2.2 n1 p.2.1 p.2.2.1 p.2.2.2.1 ht2
+  obtain ⟨hd1, hd2⟩ := div4by3_spec b.b2 b.b1 b.b0 n1 p.s2 p.s1 p.s0 ht2
     (by lia)
   rw [hd] at hd1 hd2
   obtain ⟨hz1, hz2⟩ := zstep_arith (N' := N') (t := T) (B := 2 ^ 64) (H := 2 ^ 63)
-    (a₁ := n1.toNat) (b := b.2.2.1.toNat * 2 ^ 128 + b.2.2.2.1.toNat * 2 ^ 64 + b.2.2.2.2.toNat)
-    (Q := d.1.toNat) (c := d.2.1.toNat * 2 ^ 128 + d.2.2.1.toNat * 2 ^ 64 + d.2.2.2.toNat)
-    b.1 (by lia) (by decide) (by lia) (by lia) (by lia)
-  have hqv := toNat_topBit_or b.1 d.1
+    (a₁ := n1.toNat) (b := b.b2.toNat * 2 ^ 128 + b.b1.toNat * 2 ^ 64 + b.b0.toNat)
+    (Q := d.q.toNat) (c := d.r2.toNat * 2 ^ 128 + d.r1.toNat * 2 ^ 64 + d.r0.toNat)
+    b.ge (by lia) (by decide) (by lia) (by lia) (by lia)
+  have hqv := toNat_topBit_or b.ge d.q
   rw [hq] at hqv
   rw [← hqv] at hz1
   -- the remainder `U` by `2 T`, and whether it has more than one word
-  obtain ⟨U, hU⟩ : ∃ U, d.2.1.toNat * 2 ^ 128 + d.2.2.1.toNat * 2 ^ 64 + d.2.2.2.toNat +
-      d.1.toNat % 2 * T = U := ⟨_, rfl⟩
+  obtain ⟨U, hU⟩ : ∃ U, d.r2.toNat * 2 ^ 128 + d.r1.toNat * 2 ^ 64 + d.r0.toNat +
+      d.q.toNat % 2 * T = U := ⟨_, rfl⟩
   have hUb : (big = true → 2 ^ 64 ≤ U) ∧ (big = false → U = u0.toNat) := by
-    obtain ⟨a0, a0b⟩ := addc_spec d.2.2.2 p.2.2.2.1 0 (by simp)
+    obtain ⟨a0, a0b⟩ := addc_spec d.r0 p.s0 0 (by simp)
     rw [hu0'] at a0 a0b
-    obtain ⟨a1, a1b⟩ := addc_spec d.2.2.1 p.2.2.1 u0'.2 (by rw [hu0'] at *; exact a0b)
+    obtain ⟨a1, a1b⟩ := addc_spec d.r1 p.s1 u0'.2 (by rw [hu0'] at *; exact a0b)
     rw [hu1'] at a1 a1b
-    obtain ⟨a2, -⟩ := addc_spec d.2.1 p.2.1 u1'.2 (by rw [hu1'] at *; exact a1b)
+    obtain ⟨a2, -⟩ := addc_spec d.r2 p.s2 u1'.2 (by rw [hu1'] at *; exact a1b)
     rw [hu2'] at a2
     simp only [UInt64.toNat_zero, Nat.add_zero] at a0
     cases hodd' : odd
-    · have : d.1.toNat % 2 = 0 := by
-        have h2 := Nat.mod_lt d.1.toNat (show 0 < 2 by decide)
+    · have : d.q.toNat % 2 = 0 := by
+        have h2 := Nat.mod_lt d.q.toNat (show 0 < 2 by decide)
         refine Nat.lt_one_iff.mp (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ h2) fun h' => ?_)
-        have := (and1_eq_one d.1).mpr h'
+        have := (and1_eq_one d.q).mpr h'
         rw [hodd, hodd'] at this; exact Bool.false_ne_true this
       simp only [hodd', Bool.false_eq_true, ↓reduceIte] at hu0 hbig
       subst hu0 hbig
@@ -510,7 +509,7 @@ public theorem sqrt8_spec (n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n7.
       constructor
       · intro h; rcases h with h | h <;> lia
       · intro h; lia
-    · have : d.1.toNat % 2 = 1 := (and1_eq_one d.1).mp (by rw [hodd, hodd'])
+    · have : d.q.toNat % 2 = 1 := (and1_eq_one d.q).mp (by rw [hodd, hodd'])
       simp only [hodd', ↓reduceIte] at hu0 hbig
       subst hu0 hbig
       rw [this] at hU
@@ -584,20 +583,19 @@ public theorem sq2_spec {q1 q0 : UInt64} {a0 m x0 x1 a2 x2 : UInt64 × UInt64}
   rw [hw]; lia
 
 theorem sqrtRem10_eq (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64)
-    {p : Bool × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64}
-    {b : Bool × Bool × UInt64 × UInt64 × UInt64} {d e : UInt64 × UInt64 × UInt64 × UInt64}
+    {p : SqrtRem6Result} {b : Reduce3Result} {d e : Div4by3Result}
     {q1 q0 : UInt64} {odd : Bool}
     {u0' u1' u2' a0 m x0 x1 a2 x2 f0 f1 f2 f3 f4 f5 : UInt64 × UInt64} {u0 u1 u2 u3 : UInt64}
     (hp : sqrtRem6 n9 n8 n7 n6 n5 n4 = p)
-    (hb : reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2 p.2.1 p.2.2.1 p.2.2.2.1 = b)
-    (hd : div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n3 p.2.1 p.2.2.1 p.2.2.2.1 = d)
-    (he : div4by3 d.2.1 d.2.2.1 d.2.2.2 n2 p.2.1 p.2.2.1 p.2.2.2.1 = e)
-    (hq1 : topBit b.1 ||| (d.1 >>> 1) = q1) (hq0 : ((d.1 &&& 1) <<< 63) ||| (e.1 >>> 1) = q0)
-    (hodd : (e.1 &&& 1 == 1) = odd)
-    (hu0' : addc e.2.2.2 p.2.2.2.1 0 = u0') (hu1' : addc e.2.2.1 p.2.2.1 u0'.2 = u1')
-    (hu2' : addc e.2.1 p.2.1 u1'.2 = u2')
-    (hu0 : (if odd then u0'.1 else e.2.2.2) = u0) (hu1 : (if odd then u1'.1 else e.2.2.1) = u1)
-    (hu2 : (if odd then u2'.1 else e.2.1) = u2) (hu3 : (if odd then u2'.2 else 0) = u3)
+    (hb : reduce3 p.r3 p.r2 p.r1 p.r0 p.s2 p.s1 p.s0 = b)
+    (hd : div4by3 b.b2 b.b1 b.b0 n3 p.s2 p.s1 p.s0 = d)
+    (he : div4by3 d.r2 d.r1 d.r0 n2 p.s2 p.s1 p.s0 = e)
+    (hq1 : topBit b.ge ||| (d.q >>> 1) = q1) (hq0 : ((d.q &&& 1) <<< 63) ||| (e.q >>> 1) = q0)
+    (hodd : (e.q &&& 1 == 1) = odd)
+    (hu0' : addc e.r0 p.s0 0 = u0') (hu1' : addc e.r1 p.s1 u0'.2 = u1')
+    (hu2' : addc e.r2 p.s2 u1'.2 = u2')
+    (hu0 : (if odd then u0'.1 else e.r0) = u0) (hu1 : (if odd then u1'.1 else e.r1) = u1)
+    (hu2 : (if odd then u2'.1 else e.r2) = u2) (hu3 : (if odd then u2'.2 else 0) = u3)
     (ha0 : mulAdd q0 q0 0 0 = a0) (hm : mulAdd q0 q1 0 0 = m) (hx0 : addc a0.2 m.1 0 = x0)
     (hx1 : addc x0.1 m.1 0 = x1) (ha2 : mulAdd q1 q1 m.2 (x0.2 + x1.2) = a2)
     (hx2 : addc a2.1 m.2 0 = x2)
@@ -605,26 +603,26 @@ theorem sqrtRem10_eq (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64)
     (hf3 : subb u1 (a2.2 + x2.2) f2.2 = f3) (hf4 : subb u2 0 f3.2 = f4)
     (hf5 : subb u3 0 f4.2 = f5) :
     sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 =
-      (p.1 && !b.2.1 && f5.2 == 0, p.2.1, p.2.2.1, p.2.2.2.1, q1, q0,
-        f5.1, f4.1, f3.1, f2.1, f1.1, f0.1) := by
+      ⟨p.ok && !b.bad && f5.2 == 0, p.s2, p.s1, p.s0, q1, q0,
+        f5.1, f4.1, f3.1, f2.1, f1.1, f0.1⟩ := by
   subst_vars; rfl
 
 public theorem sqrtRem10_spec (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n9.toNat)
-    (hok : (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).1 = true) {N : Nat}
+    (hok : (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).ok = true) {N : Nat}
     (hN : (((n9.toNat * 2 ^ 192 + n8.toNat * 2 ^ 128 + n7.toNat * 2 ^ 64 + n6.toNat) * 2 ^ 128 +
       n5.toNat * 2 ^ 64 + n4.toNat) * 2 ^ 128 + n3.toNat * 2 ^ 64 + n2.toNat) * 2 ^ 128 +
       n1.toNat * 2 ^ 64 + n0.toNat = N) :
-    ((sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.1.toNat * 2 ^ 128 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.1.toNat * 2 ^ 64 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.1.toNat) * 2 ^ 128 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.1.toNat * 2 ^ 64 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.1.toNat = Nat.sqrt N ∧
-    ((sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.1.toNat * 2 ^ 192 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.2.1.toNat * 2 ^ 128 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.2.2.1.toNat * 2 ^ 64 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.2.2.2.1.toNat) * 2 ^ 128 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.2.2.2.2.1.toNat * 2 ^ 64 +
-        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).2.2.2.2.2.2.2.2.2.2.2.toNat =
+    ((sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).s4.toNat * 2 ^ 128 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).s3.toNat * 2 ^ 64 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).s2.toNat) * 2 ^ 128 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).s1.toNat * 2 ^ 64 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).s0.toNat = Nat.sqrt N ∧
+    ((sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).r5.toNat * 2 ^ 192 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).r4.toNat * 2 ^ 128 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).r3.toNat * 2 ^ 64 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).r2.toNat) * 2 ^ 128 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).r1.toNat * 2 ^ 64 +
+        (sqrtRem10 n9 n8 n7 n6 n5 n4 n3 n2 n1 n0).r0.toNat =
       N - Nat.sqrt N * Nat.sqrt N := by
   have hn3 := n3.toNat_lt; have hn2 := n2.toNat_lt; have hn1 := n1.toNat_lt; have hn0 := n0.toNat_lt
   obtain ⟨N', hN'⟩ : ∃ N', (n9.toNat * 2 ^ 192 + n8.toNat * 2 ^ 128 + n7.toNat * 2 ^ 64 +
@@ -637,20 +635,20 @@ public theorem sqrtRem10_spec (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 
       (n1.toNat * 2 ^ 64 + n0.toNat) := by
     rw [← hN, hN']; lia
   obtain ⟨p, hp⟩ : ∃ p, sqrtRem6 n9 n8 n7 n6 n5 n4 = p := ⟨_, rfl⟩
-  obtain ⟨b, hb⟩ : ∃ b, reduce3 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2
-    p.2.1 p.2.2.1 p.2.2.2.1 = b := ⟨_, rfl⟩
-  obtain ⟨d, hd⟩ : ∃ d, div4by3 b.2.2.1 b.2.2.2.1 b.2.2.2.2 n3 p.2.1 p.2.2.1 p.2.2.2.1 = d :=
+  obtain ⟨b, hb⟩ : ∃ b, reduce3 p.r3 p.r2 p.r1 p.r0
+    p.s2 p.s1 p.s0 = b := ⟨_, rfl⟩
+  obtain ⟨d, hd⟩ : ∃ d, div4by3 b.b2 b.b1 b.b0 n3 p.s2 p.s1 p.s0 = d :=
     ⟨_, rfl⟩
-  obtain ⟨e, he⟩ : ∃ e, div4by3 d.2.1 d.2.2.1 d.2.2.2 n2 p.2.1 p.2.2.1 p.2.2.2.1 = e := ⟨_, rfl⟩
-  obtain ⟨q1, hq1⟩ : ∃ q, topBit b.1 ||| (d.1 >>> 1) = q := ⟨_, rfl⟩
-  obtain ⟨q0, hq0⟩ : ∃ q, ((d.1 &&& 1) <<< 63) ||| (e.1 >>> 1) = q := ⟨_, rfl⟩
-  obtain ⟨odd, hodd⟩ : ∃ odd, (e.1 &&& 1 == 1) = odd := ⟨_, rfl⟩
-  obtain ⟨u0', hu0'⟩ : ∃ u, addc e.2.2.2 p.2.2.2.1 0 = u := ⟨_, rfl⟩
-  obtain ⟨u1', hu1'⟩ : ∃ u, addc e.2.2.1 p.2.2.1 u0'.2 = u := ⟨_, rfl⟩
-  obtain ⟨u2', hu2'⟩ : ∃ u, addc e.2.1 p.2.1 u1'.2 = u := ⟨_, rfl⟩
-  obtain ⟨u0, hu0⟩ : ∃ u, (if odd then u0'.1 else e.2.2.2) = u := ⟨_, rfl⟩
-  obtain ⟨u1, hu1⟩ : ∃ u, (if odd then u1'.1 else e.2.2.1) = u := ⟨_, rfl⟩
-  obtain ⟨u2, hu2⟩ : ∃ u, (if odd then u2'.1 else e.2.1) = u := ⟨_, rfl⟩
+  obtain ⟨e, he⟩ : ∃ e, div4by3 d.r2 d.r1 d.r0 n2 p.s2 p.s1 p.s0 = e := ⟨_, rfl⟩
+  obtain ⟨q1, hq1⟩ : ∃ q, topBit b.ge ||| (d.q >>> 1) = q := ⟨_, rfl⟩
+  obtain ⟨q0, hq0⟩ : ∃ q, ((d.q &&& 1) <<< 63) ||| (e.q >>> 1) = q := ⟨_, rfl⟩
+  obtain ⟨odd, hodd⟩ : ∃ odd, (e.q &&& 1 == 1) = odd := ⟨_, rfl⟩
+  obtain ⟨u0', hu0'⟩ : ∃ u, addc e.r0 p.s0 0 = u := ⟨_, rfl⟩
+  obtain ⟨u1', hu1'⟩ : ∃ u, addc e.r1 p.s1 u0'.2 = u := ⟨_, rfl⟩
+  obtain ⟨u2', hu2'⟩ : ∃ u, addc e.r2 p.s2 u1'.2 = u := ⟨_, rfl⟩
+  obtain ⟨u0, hu0⟩ : ∃ u, (if odd then u0'.1 else e.r0) = u := ⟨_, rfl⟩
+  obtain ⟨u1, hu1⟩ : ∃ u, (if odd then u1'.1 else e.r1) = u := ⟨_, rfl⟩
+  obtain ⟨u2, hu2⟩ : ∃ u, (if odd then u2'.1 else e.r2) = u := ⟨_, rfl⟩
   obtain ⟨u3, hu3⟩ : ∃ u, (if odd then u2'.2 else 0) = u := ⟨_, rfl⟩
   obtain ⟨a0, ha0⟩ : ∃ x, mulAdd q0 q0 0 0 = x := ⟨_, rfl⟩
   obtain ⟨m, hm⟩ : ∃ x, mulAdd q0 q1 0 0 = x := ⟨_, rfl⟩
@@ -674,7 +672,7 @@ public theorem sqrtRem10_spec (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 
   -- the top half
   obtain ⟨hs6, hr6⟩ := sqrtRem6_spec n9 n8 n7 n6 n5 n4 h (by rw [hp]; exact hpok) hN'
   rw [hp] at hs6 hr6
-  obtain ⟨T, hT⟩ : ∃ T, p.2.1.toNat * 2 ^ 128 + p.2.2.1.toNat * 2 ^ 64 + p.2.2.2.1.toNat = T :=
+  obtain ⟨T, hT⟩ : ∃ T, p.s2.toNat * 2 ^ 128 + p.s1.toNat * 2 ^ 64 + p.s0.toNat = T :=
     ⟨_, rfl⟩
   rw [hT] at hs6
   have hTlo : 2 ^ 191 ≤ T := by rw [hs6]; exact le_sqrt_of hN'lo
@@ -682,60 +680,60 @@ public theorem sqrtRem10_spec (n9 n8 n7 n6 n5 n4 n3 n2 n1 n0 : UInt64) (h : 2 ^ 
   have hRT := sqrt_rem_le N'
   rw [← hr6, ← hs6] at hRT
   rw [← hs6] at hr6
-  have hp2 := p.2.1.toNat_lt; have hp1 := p.2.2.1.toNat_lt; have hp0 := p.2.2.2.1.toNat_lt
-  have ht2 : 2 ^ 63 ≤ p.2.1.toNat := by lia
-  obtain ⟨hb1, hb2⟩ := reduce3_spec p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2
-    p.2.1 p.2.2.1 p.2.2.2.1 (by lia) (by rw [hb]; exact hbad)
+  have hp2 := p.s2.toNat_lt; have hp1 := p.s1.toNat_lt; have hp0 := p.s0.toNat_lt
+  have ht2 : 2 ^ 63 ≤ p.s2.toNat := by lia
+  obtain ⟨hb1, hb2⟩ := reduce3_spec p.r3 p.r2 p.r1 p.r0
+    p.s2 p.s1 p.s0 (by lia) (by rw [hb]; exact hbad)
   rw [hb] at hb1 hb2
   -- two divisions by `T`
-  obtain ⟨hd1, hd2⟩ := div4by3_spec b.2.2.1 b.2.2.2.1 b.2.2.2.2 n3 p.2.1 p.2.2.1 p.2.2.2.1 ht2
+  obtain ⟨hd1, hd2⟩ := div4by3_spec b.b2 b.b1 b.b0 n3 p.s2 p.s1 p.s0 ht2
     (by lia)
   rw [hd] at hd1 hd2
-  obtain ⟨he1, he2⟩ := div4by3_spec d.2.1 d.2.2.1 d.2.2.2 n2 p.2.1 p.2.2.1 p.2.2.2.1 ht2
+  obtain ⟨he1, he2⟩ := div4by3_spec d.r2 d.r1 d.r0 n2 p.s2 p.s1 p.s0 ht2
     (by lia)
   rw [he] at he1 he2
   rw [hT] at hd1 hd2 he1 he2
-  have hd0 := d.1.toNat_lt; have he0 := e.1.toNat_lt
-  have hQT : (d.1.toNat * 2 ^ 64 + e.1.toNat) * T = d.1.toNat * T * 2 ^ 64 + e.1.toNat * T := by
+  have hd0 := d.q.toNat_lt; have he0 := e.q.toNat_lt
+  have hQT : (d.q.toNat * 2 ^ 64 + e.q.toNat) * T = d.q.toNat * T * 2 ^ 64 + e.q.toNat * T := by
     rw [Nat.add_mul, Nat.mul_right_comm]
   obtain ⟨hz1, hz2⟩ := zstep_arith (N' := N') (t := T) (B := 2 ^ 128) (H := 2 ^ 127)
     (a₁ := n3.toNat * 2 ^ 64 + n2.toNat)
-    (b := b.2.2.1.toNat * 2 ^ 128 + b.2.2.2.1.toNat * 2 ^ 64 + b.2.2.2.2.toNat)
-    (Q := d.1.toNat * 2 ^ 64 + e.1.toNat)
-    (c := e.2.1.toNat * 2 ^ 128 + e.2.2.1.toNat * 2 ^ 64 + e.2.2.2.toNat)
-    b.1 (by lia) (by decide) (by lia) (by rw [hQT]; lia) (by lia)
-  have hq1v := toNat_topBit_or b.1 d.1
+    (b := b.b2.toNat * 2 ^ 128 + b.b1.toNat * 2 ^ 64 + b.b0.toNat)
+    (Q := d.q.toNat * 2 ^ 64 + e.q.toNat)
+    (c := e.r2.toNat * 2 ^ 128 + e.r1.toNat * 2 ^ 64 + e.r0.toNat)
+    b.ge (by lia) (by decide) (by lia) (by rw [hQT]; lia) (by lia)
+  have hq1v := toNat_topBit_or b.ge d.q
   rw [hq1] at hq1v
-  have hq0v := toNat_low_or d.1 e.1
+  have hq0v := toNat_low_or d.q e.q
   rw [hq0] at hq0v
   have hQ : q1.toNat * 2 ^ 64 + q0.toNat =
-      (if b.1 = true then 2 ^ 127 else 0) + (d.1.toNat * 2 ^ 64 + e.1.toNat) / 2 := by
-    rw [hq1v, hq0v]; cases b.1 <;> simp only [↓reduceIte, Bool.false_eq_true] <;> lia
+      (if b.ge = true then 2 ^ 127 else 0) + (d.q.toNat * 2 ^ 64 + e.q.toNat) / 2 := by
+    rw [hq1v, hq0v]; cases b.ge <;> simp only [↓reduceIte, Bool.false_eq_true] <;> lia
   rw [← hQ] at hz1
-  have hQ2 : (d.1.toNat * 2 ^ 64 + e.1.toNat) % 2 = e.1.toNat % 2 := by lia
+  have hQ2 : (d.q.toNat * 2 ^ 64 + e.q.toNat) % 2 = e.q.toNat % 2 := by lia
   rw [hQ2] at hz2
   -- the remainder `U` by `2 T`
   obtain ⟨U, hU⟩ : ∃ U, u3.toNat * 2 ^ 192 + u2.toNat * 2 ^ 128 + u1.toNat * 2 ^ 64 + u0.toNat = U :=
     ⟨_, rfl⟩
-  have hUv : U = e.2.1.toNat * 2 ^ 128 + e.2.2.1.toNat * 2 ^ 64 + e.2.2.2.toNat +
-      e.1.toNat % 2 * T := by
-    obtain ⟨a0, a0b⟩ := addc_spec e.2.2.2 p.2.2.2.1 0 (by simp)
+  have hUv : U = e.r2.toNat * 2 ^ 128 + e.r1.toNat * 2 ^ 64 + e.r0.toNat +
+      e.q.toNat % 2 * T := by
+    obtain ⟨a0, a0b⟩ := addc_spec e.r0 p.s0 0 (by simp)
     rw [hu0'] at a0 a0b
-    obtain ⟨a1, a1b⟩ := addc_spec e.2.2.1 p.2.2.1 u0'.2 (by rw [hu0'] at *; exact a0b)
+    obtain ⟨a1, a1b⟩ := addc_spec e.r1 p.s1 u0'.2 (by rw [hu0'] at *; exact a0b)
     rw [hu1'] at a1 a1b
-    obtain ⟨a2, -⟩ := addc_spec e.2.1 p.2.1 u1'.2 (by rw [hu1'] at *; exact a1b)
+    obtain ⟨a2, -⟩ := addc_spec e.r2 p.s2 u1'.2 (by rw [hu1'] at *; exact a1b)
     rw [hu2'] at a2
     simp only [UInt64.toNat_zero, Nat.add_zero] at a0
     cases hodd' : odd
-    · have : e.1.toNat % 2 = 0 := by
-        have h2 := Nat.mod_lt e.1.toNat (show 0 < 2 by decide)
+    · have : e.q.toNat % 2 = 0 := by
+        have h2 := Nat.mod_lt e.q.toNat (show 0 < 2 by decide)
         refine Nat.lt_one_iff.mp (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ h2) fun h' => ?_)
-        have := (and1_eq_one e.1).mpr h'
+        have := (and1_eq_one e.q).mpr h'
         rw [hodd, hodd'] at this; exact Bool.false_ne_true this
       simp only [hodd', Bool.false_eq_true, ↓reduceIte] at hu0 hu1 hu2 hu3
       subst hu0 hu1 hu2 hu3
       rw [this]; simp only [UInt64.toNat_zero] at hU; lia
-    · have : e.1.toNat % 2 = 1 := (and1_eq_one e.1).mp (by rw [hodd, hodd'])
+    · have : e.q.toNat % 2 = 1 := (and1_eq_one e.q).mp (by rw [hodd, hodd'])
       simp only [hodd', ↓reduceIte] at hu0 hu1 hu2 hu3
       subst hu0 hu1 hu2 hu3
       rw [this]; lia
@@ -855,8 +853,8 @@ public theorem sqrtRemFast_spec (N : BigNat) (n : USize) (hN : N.IsNorm)
             two_usize_toNat, USize.toNat_one, USize.toNat_zero]; lia)
       generalize sqrtRem6 (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1)
         (getOr0 N 0) = p at s1 s2 ⊢
-      obtain ⟨v1, n1⟩ := val_ofWords3 p.2.2.2.1 p.2.2.1 p.2.1
-      obtain ⟨v2, n2⟩ := val_ofWords4 p.2.2.2.2.2.2.2 p.2.2.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.1
+      obtain ⟨v1, n1⟩ := val_ofWords3 p.s0 p.s1 p.s2
+      obtain ⟨v2, n2⟩ := val_ofWords4 p.r0 p.r1 p.r2 p.r3
       exact ⟨by rw [v1, ← s1]; lia, by rw [v2, ← s2]; lia, n1, n2⟩
     · cases h
   · split at h
@@ -878,9 +876,8 @@ public theorem sqrtRemFast_spec (N : BigNat) (n : USize) (hN : N.IsNorm)
               two_usize_toNat, USize.toNat_one, USize.toNat_zero]; lia)
         generalize sqrtRem10 (getOr0 N 9) (getOr0 N 8) (getOr0 N 7) (getOr0 N 6) (getOr0 N 5)
           (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0) = p at s1 s2 ⊢
-        obtain ⟨v1, n1⟩ := val_ofWords5 p.2.2.2.2.2.1 p.2.2.2.2.1 p.2.2.2.1 p.2.2.1 p.2.1
-        obtain ⟨v2, n2⟩ := val_ofWords6 p.2.2.2.2.2.2.2.2.2.2.2 p.2.2.2.2.2.2.2.2.2.2.1
-          p.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.1
+        obtain ⟨v1, n1⟩ := val_ofWords5 p.s0 p.s1 p.s2 p.s3 p.s4
+        obtain ⟨v2, n2⟩ := val_ofWords6 p.r0 p.r1 p.r2 p.r3 p.r4 p.r5
         exact ⟨by rw [v1, ← s1], by rw [v2, ← s2], n1, n2⟩
       · cases h
     · cases h
@@ -908,7 +905,7 @@ public theorem sqrtTopFast_spec (N : BigNat) (n : USize) (hN : N.IsNorm)
             two_usize_toNat, USize.toNat_one, USize.toNat_zero]; lia)
       generalize sqrtRem6 (getOr0 N 5) (getOr0 N 4) (getOr0 N 3) (getOr0 N 2) (getOr0 N 1)
         (getOr0 N 0) = p at s1 ⊢
-      obtain ⟨v1, n1⟩ := val_ofWords3 p.2.2.2.1 p.2.2.1 p.2.1
+      obtain ⟨v1, n1⟩ := val_ofWords3 p.s0 p.s1 p.s2
       exact ⟨by rw [v1, ← s1]; lia, n1⟩
     · cases h
   · split at h
@@ -930,7 +927,7 @@ public theorem sqrtTopFast_spec (N : BigNat) (n : USize) (hN : N.IsNorm)
               USize.toNat_zero]; lia)
         generalize sqrt8 (getOr0 N 7) (getOr0 N 6) (getOr0 N 5) (getOr0 N 4) (getOr0 N 3)
           (getOr0 N 2) (getOr0 N 1) (getOr0 N 0) = p at s1 ⊢
-        obtain ⟨v1, n1⟩ := val_ofWords4 p.2.2.2.2 p.2.2.2.1 p.2.2.1 p.2.1
+        obtain ⟨v1, n1⟩ := val_ofWords4 p.s0 p.s1 p.s2 p.s3
         exact ⟨by rw [v1, ← s1]; lia, n1⟩
       · cases h
     · cases h

@@ -327,12 +327,12 @@ public theorem toom3Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
   have eb := toom3Eval_spec b0 b1 b2 vb1.2 (k := k.toNat) (by omega) (by omega) (by omega) hsz
   -- the five products
   have q0 := MulRec.full_spec rec hrec a0 b0 (by omega) (by omega)
-  have q1 := MulRec.full_spec rec hrec pa.1 pb.1 (by omega) (by omega)
-  have qm := MulRec.full_spec rec hrec pa.2.1 pb.2.1 (by omega) (by omega)
-  have q2 := MulRec.full_spec rec hrec pa.2.2.2 pb.2.2.2 (by omega) (by omega)
+  have q1 := MulRec.full_spec rec hrec pa.v1 pb.v1 (by omega) (by omega)
+  have qm := MulRec.full_spec rec hrec pa.vm pb.vm (by omega) (by omega)
+  have q2 := MulRec.full_spec rec hrec pa.v2 pb.v2 (by omega) (by omega)
   have qi := MulRec.full_spec rec hrec a2 b2 (by omega) (by omega)
-  have l1 : r1.n ≤ pa.1.n + pb.1.n := rec.n_full_le pa.1 pb.1 (by omega) (by omega)
-  have lm : rm.n ≤ pa.2.1.n + pb.2.1.n := rec.n_full_le pa.2.1 pb.2.1 (by omega) (by omega)
+  have l1 : r1.n ≤ pa.v1.n + pb.v1.n := rec.n_full_le pa.v1 pb.v1 (by omega) (by omega)
+  have lm : rm.n ≤ pa.vm.n + pb.vm.n := rec.n_full_le pa.vm pb.vm (by omega) (by omega)
   have li : ri.n ≤ a2.n + b2.n := rec.n_full_le a2 b2 (by omega) (by omega)
   generalize a0.val = A0 at *
   generalize a1.val = A1 at *
@@ -342,8 +342,8 @@ public theorem toom3Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
   generalize b2.val = B2 at *
   obtain ⟨ea1, -, eam, -, ea2, -⟩ := ea
   obtain ⟨eb1, -, ebm, -, eb2, -⟩ := eb
-  have hneg := toom3_neg A0 A1 A2 B0 B1 B2 pa.2.2.1 pb.2.2.1 pa.2.1.val pb.2.1.val eam ebm
-  have he := toom3Interp_spec r0 r1 rm (pa.2.2.1 != pb.2.2.1) r2 ri q0.2 q1.2 qm.2 q2.2 qi.2
+  have hneg := toom3_neg A0 A1 A2 B0 B1 B2 pa.neg pb.neg pa.vm.val pb.vm.val eam ebm
+  have he := toom3Interp_spec r0 r1 rm (pa.neg != pb.neg) r2 ri q0.2 q1.2 qm.2 q2.2 qi.2
     (A0 * B0) (A0 * B1 + A1 * B0) (A0 * B2 + A1 * B1 + A2 * B0) (A1 * B2 + A2 * B1) (A2 * B2)
     q0.1 (by rw [q1.1, ea1, eb1, toom3_one]) (by rw [qm.1]; exact hneg)
     (by rw [q2.1, ea2, eb2, toom3_two]) qi.1 (L := 2 * n.toNat) (by omega) (by omega) (by omega)
@@ -476,18 +476,18 @@ public theorem toom4Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
   have ea := toom4Eval_spec a0 a1 a2 a3 (k := k.toNat) (by lia) (by lia) (by lia) (by lia) hsz
   have eb := toom4Eval_spec b0 b1 b2 b3 (k := k.toNat) (by lia) (by lia) (by lia) (by lia) hsz
   have q0 := MulRec.full_spec rec hrec a0 b0 (by lia) (by lia)
-  have q1 := MulRec.full_spec rec hrec pa.1 pb.1 (by lia) (by lia)
-  have qm1 := MulRec.full_spec rec hrec pa.2.1.1 pb.2.1.1 (by lia) (by lia)
-  have q2 := MulRec.full_spec rec hrec pa.2.2.1 pb.2.2.1 (by lia) (by lia)
-  have qm2 := MulRec.full_spec rec hrec pa.2.2.2.1.1 pb.2.2.2.1.1 (by lia) (by lia)
-  have qh := MulRec.full_spec rec hrec pa.2.2.2.2 pb.2.2.2.2 (by lia) (by lia)
+  have q1 := MulRec.full_spec rec hrec pa.v1 pb.v1 (by lia) (by lia)
+  have qm1 := MulRec.full_spec rec hrec pa.vm1.1 pb.vm1.1 (by lia) (by lia)
+  have q2 := MulRec.full_spec rec hrec pa.v2 pb.v2 (by lia) (by lia)
+  have qm2 := MulRec.full_spec rec hrec pa.vm2.1 pb.vm2.1 (by lia) (by lia)
+  have qh := MulRec.full_spec rec hrec pa.vh pb.vh (by lia) (by lia)
   have qi := MulRec.full_spec rec hrec a3 b3 (by lia) (by lia)
   have l0 : r0.n ≤ a0.n + b0.n := rec.n_full_le a0 b0 (by lia) (by lia)
-  have l1 : r1.n ≤ pa.1.n + pb.1.n := rec.n_full_le pa.1 pb.1 (by lia) (by lia)
-  have lm1 : rm1.n ≤ pa.2.1.1.n + pb.2.1.1.n := rec.n_full_le _ _ (by lia) (by lia)
-  have l2 : r2.n ≤ pa.2.2.1.n + pb.2.2.1.n := rec.n_full_le _ _ (by lia) (by lia)
-  have lm2 : rm2.n ≤ pa.2.2.2.1.1.n + pb.2.2.2.1.1.n := rec.n_full_le _ _ (by lia) (by lia)
-  have lh : rh.n ≤ pa.2.2.2.2.n + pb.2.2.2.2.n := rec.n_full_le _ _ (by lia) (by lia)
+  have l1 : r1.n ≤ pa.v1.n + pb.v1.n := rec.n_full_le pa.v1 pb.v1 (by lia) (by lia)
+  have lm1 : rm1.n ≤ pa.vm1.1.n + pb.vm1.1.n := rec.n_full_le _ _ (by lia) (by lia)
+  have l2 : r2.n ≤ pa.v2.n + pb.v2.n := rec.n_full_le _ _ (by lia) (by lia)
+  have lm2 : rm2.n ≤ pa.vm2.1.n + pb.vm2.1.n := rec.n_full_le _ _ (by lia) (by lia)
+  have lh : rh.n ≤ pa.vh.n + pb.vh.n := rec.n_full_le _ _ (by lia) (by lia)
   have li : ri.n ≤ a3.n + b3.n := rec.n_full_le a3 b3 (by lia) (by lia)
   generalize a0.val = A0 at *
   generalize a1.val = A1 at *
@@ -499,7 +499,7 @@ public theorem toom4Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
   generalize b3.val = B3 at *
   obtain ⟨ea1, -, eam1, -, ea2, -, eam2, -, eah, -⟩ := ea
   obtain ⟨eb1, -, ebm1, -, eb2, -, ebm2, -, ebh, -⟩ := eb
-  have he := toom4Interp_spec r0 r1 rm1 (pa.2.1.2 != pb.2.1.2) r2 rm2 (pa.2.2.2.1.2 != pb.2.2.2.1.2)
+  have he := toom4Interp_spec r0 r1 rm1 (pa.vm1.2 != pb.vm1.2) r2 rm2 (pa.vm2.2 != pb.vm2.2)
     rh ri q0.2 q1.2 qm1.2 q2.2 qm2.2 qh.2 qi.2
     (A0 * B0) (A0 * B1 + A1 * B0) (A0 * B2 + A1 * B1 + A2 * B0)
     (A0 * B3 + A1 * B2 + A2 * B1 + A3 * B0) (A1 * B3 + A2 * B2 + A3 * B1) (A2 * B3 + A3 * B2)
@@ -509,7 +509,7 @@ public theorem toom4Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
     (by rw [qm2.1, sign_mul, eam2, ebm2, toom4_m2])
     (by rw [qh.1, eah, ebh, toom4_half]) qi.1 (L := 2 * n.toNat) (by lia) (by lia) (by lia)
     (by lia) (by lia) (by lia) (by lia) (by lia)
-  have hco := toom4Compose_spec c co n k hc (by lia) r0 e.1 e.2.1 e.2.2.1 e.2.2.2.1 e.2.2.2.2 ri
+  have hco := toom4Compose_spec c co n k hc (by lia) r0 e.c1 e.c2 e.c3 e.c4 e.c5 ri
     hr0 hri
   obtain ⟨hco, fco⟩ := hco
   refine ⟨?_, fco⟩

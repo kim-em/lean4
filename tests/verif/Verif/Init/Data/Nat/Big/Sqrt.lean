@@ -237,8 +237,8 @@ public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N
         e3, two_usize_toNat]; lia
     obtain ⟨s1, s2⟩ := sqrtRem4_spec (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0) hg1 hv'
     simp only [Res.pure_get]
-    obtain ⟨v1, n1⟩ := val_ofWords2 p.2.1 p.1
-    obtain ⟨v2, n2⟩ := val_ofWords3 p.2.2.2.2 p.2.2.2.1 p.2.2.1
+    obtain ⟨v1, n1⟩ := val_ofWords2 p.s0 p.s1
+    obtain ⟨v2, n2⟩ := val_ofWords3 p.r0 p.r1 p.r2
     exact ⟨by rw [v1, ← s1]; lia, by rw [v2, ← s2], n1, n2⟩
   case case3 N n hn1 hn2 r hr =>
     simp only [Res.pure_get]
@@ -383,7 +383,7 @@ public theorem sqrtTop_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.va
       obtain ⟨s1, -⟩ := sqrtRem4_spec _ _ _ _ hg hv
       simp only [Res.pure_get]
       generalize sqrtRem4 (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0) = p at s1 ⊢
-      obtain ⟨v1, n1⟩ := val_ofWords2 p.2.1 p.1
+      obtain ⟨v1, n1⟩ := val_ofWords2 p.s0 p.s1
       exact ⟨by rw [v1, ← s1]; lia, n1⟩
     · next hn1 hn2 =>
       split

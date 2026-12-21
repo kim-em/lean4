@@ -73,7 +73,7 @@ top `2 (n - l)` digits, for `l = ⌊n / 2⌋`, by recursion, then `sqrtStep`, an
     pure (ofUInt64 p.1, ofWords2 p.2.1 p.2.2)
   else if _h : n ≤ 2 then
     let p := sqrtRem4 (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
-    pure (ofWords2 p.2.1 p.1, ofWords3 p.2.2.2.2 p.2.2.2.1 p.2.2.1)
+    pure (ofWords2 p.s0 p.s1, ofWords3 p.r0 p.r1 p.r2)
   else match sqrtRemFast N n with
   | some r => pure r
   | none => do
@@ -98,7 +98,7 @@ correction needs no square.
   if n ≤ 1 then pure (ofUInt64 (sqrtRem2 (getOr0 N 1) (getOr0 N 0)).1)
   else if n ≤ 2 then
     let p := sqrtRem4 (getOr0 N 3) (getOr0 N 2) (getOr0 N 1) (getOr0 N 0)
-    pure (ofWords2 p.2.1 p.1)
+    pure (ofWords2 p.s0 p.s1)
   else match sqrtTopFast N n with
   | some r => pure r
   | none => do

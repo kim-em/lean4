@@ -62,10 +62,15 @@ half is the smaller one.
 
 /-! ## Toom-3 evaluation and interpolation -/
 
-/--
-The values at `1`, `-1` (magnitude and whether it is negative) and `2` of `x0 + x1 X + x2 X^2`.
--/
-@[inline, expose] public def toom3Eval (x0 x1 x2 : BigNat) : BigNat × BigNat × Bool × BigNat :=
+/-- The values `v1` at `1`, `vm` at `-1` (`-vm` if `neg`) and `v2` at `2` of a polynomial. -/
+public structure Toom3Values where
+  v1 : BigNat
+  vm : BigNat
+  neg : Bool
+  v2 : BigNat
+
+/-- The values at `1`, `-1` and `2` of `x0 + x1 X + x2 X^2`. -/
+@[inline, expose] public def toom3Eval (x0 x1 x2 : BigNat) : Toom3Values :=
   let s := (add x0 x2).get
   let p1 := (add s x1).get
   let neg := cmp s x1 == .lt
@@ -74,12 +79,12 @@ The values at `1`, `-1` (magnitude and whether it is negative) and `2` of `x0 + 
   let t := (add t x1).get
   let t := (add t t).get
   let p2 := (add t x0).get
-  (p1, pm, neg, p2)
+  ⟨p1, pm, neg, p2⟩
 
 public theorem n_toom3Eval (x0 x1 x2 : BigNat) {k : Nat} (h0 : x0.n ≤ k) (h1 : x1.n ≤ k)
     (h2 : x2.n ≤ k) :
-    (toom3Eval x0 x1 x2).1.n ≤ k + 4 ∧ (toom3Eval x0 x1 x2).2.1.n ≤ k + 4 ∧
-      (toom3Eval x0 x1 x2).2.2.2.n ≤ k + 4 := by
+    (toom3Eval x0 x1 x2).v1.n ≤ k + 4 ∧ (toom3Eval x0 x1 x2).vm.n ≤ k + 4 ∧
+      (toom3Eval x0 x1 x2).v2.n ≤ k + 4 := by
   simp only [toom3Eval]
   have hs := n_get_add_le x0 x2 h0 h2
   have hp1 := n_get_add_le (add x0 x2).get x1 (k := k + 1) hs (by omega)
@@ -179,17 +184,25 @@ public theorem n_absSub_le (x y : BigNat) {k : Nat} (hx : x.n ≤ k) (hy : y.n �
 @[inline, expose] public def shl (x : BigNat) (s : USize) : BigNat := (shiftLeft x s).get
 
 /--
-The values at `1`, `-1`, `2`, `-2` and `8` times the value at `1/2` of `x0 + x1 X + x2 X^2 + x3 X^3`,
-the values at negative points as magnitude and whether they are negative.
+The values `v1` at `1`, `vm1` at `-1`, `v2` at `2`, `vm2` at `-2` and `vh`, `8` times the value at
+`1/2`, of a polynomial, the values at negative points as their magnitude and whether they are
+negative.
 -/
-@[inline, expose] public def toom4Eval (x0 x1 x2 x3 : BigNat) :
-    BigNat × (BigNat × Bool) × BigNat × (BigNat × Bool) × BigNat :=
+public structure Toom4Values where
+  v1 : BigNat
+  vm1 : BigNat × Bool
+  v2 : BigNat
+  vm2 : BigNat × Bool
+  vh : BigNat
+
+/-- The values at `1`, `-1`, `2`, `-2` and `8` times the value at `1/2` of `x0 + x1 X + x2 X^2 + x3 X^3`. -/
+@[inline, expose] public def toom4Eval (x0 x1 x2 x3 : BigNat) : Toom4Values :=
   let e := (add x0 x2).get
   let o := (add x1 x3).get
   let e2 := (add x0 (shl x2 2)).get
   let o2 := (add (shl x1 1) (shl x3 3)).get
-  ((add e o).get, absSub e o, (add e2 o2).get, absSub e2 o2,
-    (add (add (shl x0 3) (shl x1 2)).get (add (shl x2 1) x3).get).get)
+  ⟨(add e o).get, absSub e o, (add e2 o2).get, absSub e2 o2,
+    (add (add (shl x0 3) (shl x1 2)).get (add (shl x2 1) x3).get).get⟩
 
 public theorem n_shl_le (x : BigNat) (s : USize) (hs : s.toNat < 64) {k : Nat} (hx : x.n ≤ k) :
     (shl x s).n ≤ k + 1 := by
@@ -199,9 +212,9 @@ public theorem n_shl_le (x : BigNat) (s : USize) (hs : s.toNat < 64) {k : Nat} (
 
 public theorem n_toom4Eval (x0 x1 x2 x3 : BigNat) {k : Nat} (h0 : x0.n ≤ k) (h1 : x1.n ≤ k)
     (h2 : x2.n ≤ k) (h3 : x3.n ≤ k) :
-    (toom4Eval x0 x1 x2 x3).1.n ≤ k + 6 ∧ (toom4Eval x0 x1 x2 x3).2.1.1.n ≤ k + 6 ∧
-      (toom4Eval x0 x1 x2 x3).2.2.1.n ≤ k + 6 ∧ (toom4Eval x0 x1 x2 x3).2.2.2.1.1.n ≤ k + 6 ∧
-      (toom4Eval x0 x1 x2 x3).2.2.2.2.n ≤ k + 6 := by
+    (toom4Eval x0 x1 x2 x3).v1.n ≤ k + 6 ∧ (toom4Eval x0 x1 x2 x3).vm1.1.n ≤ k + 6 ∧
+      (toom4Eval x0 x1 x2 x3).v2.n ≤ k + 6 ∧ (toom4Eval x0 x1 x2 x3).vm2.1.n ≤ k + 6 ∧
+      (toom4Eval x0 x1 x2 x3).vh.n ≤ k + 6 := by
   have s0 := n_shl_le x0 3 (Nat.lt_of_le_of_lt (Nat.le_of_eq (usize_lit_toNat _ (by decide))) (by decide)) h0
   have s1 := n_shl_le x1 1 (Nat.lt_of_le_of_lt (Nat.le_of_eq (usize_lit_toNat _ (by decide))) (by decide)) h1
   have s1' := n_shl_le x1 2 (Nat.lt_of_le_of_lt (Nat.le_of_eq (usize_lit_toNat _ (by decide))) (by decide)) h1
@@ -222,13 +235,21 @@ public theorem n_toom4Eval (x0 x1 x2 x3 : BigNat) {k : Nat} (h0 : x0.n ≤ k) (h
   simp only [toom4Eval]
   omega
 
+/-- The coefficients `c1, …, c5` of a product `c0 + c1 X + … + c6 X^6`. -/
+public structure Toom4Coeffs where
+  c1 : BigNat
+  c2 : BigNat
+  c3 : BigNat
+  c4 : BigNat
+  c5 : BigNat
+
 /--
 The coefficients `c1, …, c5` of `c0 + c1 X + … + c6 X^6` from its values `r0 = c0`, `r1` at `1`, `rm1`
 at `-1` (`-rm1` if `neg1`), `r2` at `2`, `rm2` at `-2` (`-rm2` if `neg2`), `rh = 64 P(1/2)` and
 `ri = c6`.
 -/
 @[inline, expose] public def toom4Interp (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : BigNat)
-    (neg2 : Bool) (rh ri : BigNat) : BigNat × BigNat × BigNat × BigNat × BigNat :=
+    (neg2 : Bool) (rh ri : BigNat) : Toom4Coeffs :=
   let s1 := (add r1 rm1).get
   let d1 := sub r1 rm1
   let s2 := (add r2 rm2).get
@@ -248,7 +269,7 @@ at `-1` (`-rm1` if `neg1`), `r2` at `2`, `rm2` at `-2` (`-rm2` if `neg2`), `rh =
   let v := sub (shl o1 4) hh
   let c5 := divExact (sub (add (shl u 3) (shl u 2)).get v) 45 5738987045154082725
   let c3 := sub u (add (shl c5 2) c5).get
-  (sub (sub o1 c3) c5, c2, c3, c4, c5)
+  ⟨sub (sub o1 c3) c5, c2, c3, c4, c5⟩
 
 /--
 `c[co, co + 2 n) := r0 + c1 X + … + c5 X^5 + ri X^6` for `X = 2^(64 k)`, where `r0` and `ri` have at
@@ -468,21 +489,21 @@ evaluation points `0, 1, -1, 2, ∞`. -/
     have : b2.n ≤ (bo + n).toNat - (bo + (k + k)).toNat := (n_slice_le b _ _).1; omega
   let pa := toom3Eval a0 a1 a2
   let pb := toom3Eval b0 b1 b2
-  have hpa : pa.1.n ≤ k.toNat + 4 ∧ pa.2.1.n ≤ k.toNat + 4 ∧ pa.2.2.2.n ≤ k.toNat + 4 :=
+  have hpa : pa.v1.n ≤ k.toNat + 4 ∧ pa.vm.n ≤ k.toNat + 4 ∧ pa.v2.n ≤ k.toNat + 4 :=
     n_toom3Eval a0 a1 a2 (k := k.toNat) (by omega) (by omega) (by omega)
-  have hpb : pb.1.n ≤ k.toNat + 4 ∧ pb.2.1.n ≤ k.toNat + 4 ∧ pb.2.2.2.n ≤ k.toNat + 4 :=
+  have hpb : pb.v1.n ≤ k.toNat + 4 ∧ pb.vm.n ≤ k.toNat + 4 ∧ pb.v2.n ≤ k.toNat + 4 :=
     n_toom3Eval b0 b1 b2 (k := k.toNat) (by omega) (by omega) (by omega)
   have hcn := c.n_le
   let r0 := rec.full a0 b0 (by omega) (by omega)
-  let r1 := rec.full pa.1 pb.1 (by omega) (by omega)
-  let rm := rec.full pa.2.1 pb.2.1 (by omega) (by omega)
-  let r2 := rec.full pa.2.2.2 pb.2.2.2 (by omega) (by omega)
+  let r1 := rec.full pa.v1 pb.v1 (by omega) (by omega)
+  let rm := rec.full pa.vm pb.vm (by omega) (by omega)
+  let r2 := rec.full pa.v2 pb.v2 (by omega) (by omega)
   let ri := rec.full a2 b2 (by omega) (by omega)
   have hr0 : r0.n ≤ 2 * k.toNat := by
     have : r0.n ≤ a0.n + b0.n := rec.n_full_le a0 b0 (by omega) (by omega); omega
   have hri : ri.n + 4 * k.toNat ≤ 2 * n.toNat := by
     have : ri.n ≤ a2.n + b2.n := rec.n_full_le a2 b2 (by omega) (by omega); omega
-  let e := toom3Interp r0 r1 rm (pa.2.2.1 != pb.2.2.1) r2 ri
+  let e := toom3Interp r0 r1 rm (pa.neg != pb.neg) r2 ri
   ⟨toom3Compose c co n k hc (by omega) r0 e.1 e.2.1 e.2.2 ri hr0 hri, by simp⟩
 
 /-- The Toom-4 split `n = 3 k + l` with `k = ⌈n / 4⌉`. -/
@@ -543,26 +564,26 @@ evaluation points `0, 1, -1, 2, -2, 1/2, ∞`. -/
     have : b3.n ≤ (bo + n).toNat - (bo + (k + k + k)).toNat := (n_slice_le b _ _).1; omega
   let pa := toom4Eval a0 a1 a2 a3
   let pb := toom4Eval b0 b1 b2 b3
-  have hpa : pa.1.n ≤ k.toNat + 6 ∧ pa.2.1.1.n ≤ k.toNat + 6 ∧ pa.2.2.1.n ≤ k.toNat + 6 ∧
-      pa.2.2.2.1.1.n ≤ k.toNat + 6 ∧ pa.2.2.2.2.n ≤ k.toNat + 6 :=
+  have hpa : pa.v1.n ≤ k.toNat + 6 ∧ pa.vm1.1.n ≤ k.toNat + 6 ∧ pa.v2.n ≤ k.toNat + 6 ∧
+      pa.vm2.1.n ≤ k.toNat + 6 ∧ pa.vh.n ≤ k.toNat + 6 :=
     n_toom4Eval a0 a1 a2 a3 (k := k.toNat) (by omega) (by omega) (by omega) (by omega)
-  have hpb : pb.1.n ≤ k.toNat + 6 ∧ pb.2.1.1.n ≤ k.toNat + 6 ∧ pb.2.2.1.n ≤ k.toNat + 6 ∧
-      pb.2.2.2.1.1.n ≤ k.toNat + 6 ∧ pb.2.2.2.2.n ≤ k.toNat + 6 :=
+  have hpb : pb.v1.n ≤ k.toNat + 6 ∧ pb.vm1.1.n ≤ k.toNat + 6 ∧ pb.v2.n ≤ k.toNat + 6 ∧
+      pb.vm2.1.n ≤ k.toNat + 6 ∧ pb.vh.n ≤ k.toNat + 6 :=
     n_toom4Eval b0 b1 b2 b3 (k := k.toNat) (by omega) (by omega) (by omega) (by omega)
   have hcn := c.n_le
   let r0 := rec.full a0 b0 (by omega) (by omega)
-  let r1 := rec.full pa.1 pb.1 (by omega) (by omega)
-  let rm1 := rec.full pa.2.1.1 pb.2.1.1 (by omega) (by omega)
-  let r2 := rec.full pa.2.2.1 pb.2.2.1 (by omega) (by omega)
-  let rm2 := rec.full pa.2.2.2.1.1 pb.2.2.2.1.1 (by omega) (by omega)
-  let rh := rec.full pa.2.2.2.2 pb.2.2.2.2 (by omega) (by omega)
+  let r1 := rec.full pa.v1 pb.v1 (by omega) (by omega)
+  let rm1 := rec.full pa.vm1.1 pb.vm1.1 (by omega) (by omega)
+  let r2 := rec.full pa.v2 pb.v2 (by omega) (by omega)
+  let rm2 := rec.full pa.vm2.1 pb.vm2.1 (by omega) (by omega)
+  let rh := rec.full pa.vh pb.vh (by omega) (by omega)
   let ri := rec.full a3 b3 (by omega) (by omega)
   have hr0 : r0.n ≤ 2 * k.toNat := by
     have : r0.n ≤ a0.n + b0.n := rec.n_full_le a0 b0 (by omega) (by omega); omega
   have hri : ri.n + 6 * k.toNat ≤ 2 * n.toNat := by
     have : ri.n ≤ a3.n + b3.n := rec.n_full_le a3 b3 (by omega) (by omega); omega
-  let e := toom4Interp r0 r1 rm1 (pa.2.1.2 != pb.2.1.2) r2 rm2 (pa.2.2.2.1.2 != pb.2.2.2.1.2) rh ri
-  ⟨toom4Compose c co n k hc (by omega) r0 e.1 e.2.1 e.2.2.1 e.2.2.2.1 e.2.2.2.2 ri hr0 hri, by simp⟩
+  let e := toom4Interp r0 r1 rm1 (pa.vm1.2 != pb.vm1.2) r2 rm2 (pa.vm2.2 != pb.vm2.2) rh ri
+  ⟨toom4Compose c co n k hc (by omega) r0 e.c1 e.c2 e.c3 e.c4 e.c5 ri hr0 hri, by simp⟩
 
 /-- `a[ao, ao + na) * b[bo, bo + nb)` into `c[co, co + na + nb)` for `nb < na`: `a[ao, ao + nb) * b`,
 then the rest of `a` times `b`. -/

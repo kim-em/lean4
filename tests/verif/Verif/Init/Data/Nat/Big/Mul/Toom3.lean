@@ -14,11 +14,11 @@ open BigNat
 
 public theorem toom3Eval_spec (x0 x1 x2 : BigNat) (h1 : x1.IsNorm)
     {k : Nat} (hk0 : x0.n ≤ k) (hk1 : x1.n ≤ k) (hk2 : x2.n ≤ k) (hk : (k + 5) * 8 ≤ maxBytes) :
-    (toom3Eval x0 x1 x2).1.val = x0.val + x1.val + x2.val ∧ (toom3Eval x0 x1 x2).1.IsNorm ∧
-      (if (toom3Eval x0 x1 x2).2.2.1 then -1 else 1) * ((toom3Eval x0 x1 x2).2.1.val : Int) =
-        (x0.val : Int) - x1.val + x2.val ∧ (toom3Eval x0 x1 x2).2.1.IsNorm ∧
-      (toom3Eval x0 x1 x2).2.2.2.val = x0.val + 2 * x1.val + 4 * x2.val ∧
-        (toom3Eval x0 x1 x2).2.2.2.IsNorm := by
+    (toom3Eval x0 x1 x2).v1.val = x0.val + x1.val + x2.val ∧ (toom3Eval x0 x1 x2).v1.IsNorm ∧
+      (if (toom3Eval x0 x1 x2).neg then -1 else 1) * ((toom3Eval x0 x1 x2).vm.val : Int) =
+        (x0.val : Int) - x1.val + x2.val ∧ (toom3Eval x0 x1 x2).vm.IsNorm ∧
+      (toom3Eval x0 x1 x2).v2.val = x0.val + 2 * x1.val + 4 * x2.val ∧
+        (toom3Eval x0 x1 x2).v2.IsNorm := by
   have hs := n_get_add_le x0 x2 hk0 hk2
   obtain ⟨vs, ns⟩ := add_spec x0 x2 (add_ok x0 x2 (by omega))
   have hp := n_get_add_le (add x0 x2).get x1 (k := k + 1) hs (by omega)

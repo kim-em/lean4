@@ -832,9 +832,10 @@ the cyclic convolution of length `2^k` modulo `r` primes; `none` if the paramete
     have hkr : k ≤ 32 ∧ r ≤ 4 ∧ bits ≤ 124 := by
       have : nttPrimes = 4 := rfl
       simp only [nttCycFits, Bool.and_eq_true, decide_eq_true_eq] at h; omega
-    have hbuf : 2 ^ k * r * 16 ≤ maxBytes := (nttBufFits_iff k r hkr.1 hkr.2.1).mp h.2.2.2.2.2.1
-    have hwm : (bits * 2 ^ k / 64 + 4) * 8 ≤ maxBytes :=
-      (cycWordsFit_iff k bits hkr.1 hkr.2.2).mp h.2.2.2.2.2.2
+    have hbuf : 2 ^ k * r * 16 ≤ maxBytes := by
+      obtain ⟨-, -, -, -, -, hb, -⟩ := h; exact (nttBufFits_iff k r hkr.1 hkr.2.1).mp hb
+    have hwm : (bits * 2 ^ k / 64 + 4) * 8 ≤ maxBytes := by
+      obtain ⟨-, -, -, -, -, -, hw⟩ := h; exact (cycWordsFit_iff k bits hkr.1 hkr.2.2).mp hw
     have hk : 2 ^ (k - 1) * 16 ≤ maxBytes := by
       have : 2 ^ (k - 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
       have : 2 ^ k * 16 ≤ 2 ^ k * r * 16 := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (by

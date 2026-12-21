@@ -40,18 +40,18 @@ theorem toom4_absSub (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
 
 public theorem toom4Eval_spec (x0 x1 x2 x3 : BigNat) {k : Nat} (hk0 : x0.n ≤ k) (hk1 : x1.n ≤ k)
     (hk2 : x2.n ≤ k) (hk3 : x3.n ≤ k) (hk : (k + 8) * 8 ≤ maxBytes) :
-    (toom4Eval x0 x1 x2 x3).1.val = x0.val + x1.val + x2.val + x3.val ∧
-      (toom4Eval x0 x1 x2 x3).1.IsNorm ∧
-    (if (toom4Eval x0 x1 x2 x3).2.1.2 then -1 else 1) * ((toom4Eval x0 x1 x2 x3).2.1.1.val : Int) =
-        (x0.val : Int) - x1.val + x2.val - x3.val ∧ (toom4Eval x0 x1 x2 x3).2.1.1.IsNorm ∧
-    (toom4Eval x0 x1 x2 x3).2.2.1.val = x0.val + 2 * x1.val + 4 * x2.val + 8 * x3.val ∧
-      (toom4Eval x0 x1 x2 x3).2.2.1.IsNorm ∧
-    (if (toom4Eval x0 x1 x2 x3).2.2.2.1.2 then -1 else 1) *
-        ((toom4Eval x0 x1 x2 x3).2.2.2.1.1.val : Int) =
+    (toom4Eval x0 x1 x2 x3).v1.val = x0.val + x1.val + x2.val + x3.val ∧
+      (toom4Eval x0 x1 x2 x3).v1.IsNorm ∧
+    (if (toom4Eval x0 x1 x2 x3).vm1.2 then -1 else 1) * ((toom4Eval x0 x1 x2 x3).vm1.1.val : Int) =
+        (x0.val : Int) - x1.val + x2.val - x3.val ∧ (toom4Eval x0 x1 x2 x3).vm1.1.IsNorm ∧
+    (toom4Eval x0 x1 x2 x3).v2.val = x0.val + 2 * x1.val + 4 * x2.val + 8 * x3.val ∧
+      (toom4Eval x0 x1 x2 x3).v2.IsNorm ∧
+    (if (toom4Eval x0 x1 x2 x3).vm2.2 then -1 else 1) *
+        ((toom4Eval x0 x1 x2 x3).vm2.1.val : Int) =
         (x0.val : Int) - 2 * x1.val + 4 * x2.val - 8 * x3.val ∧
-      (toom4Eval x0 x1 x2 x3).2.2.2.1.1.IsNorm ∧
-    (toom4Eval x0 x1 x2 x3).2.2.2.2.val = 8 * x0.val + 4 * x1.val + 2 * x2.val + x3.val ∧
-      (toom4Eval x0 x1 x2 x3).2.2.2.2.IsNorm := by
+      (toom4Eval x0 x1 x2 x3).vm2.1.IsNorm ∧
+    (toom4Eval x0 x1 x2 x3).vh.val = 8 * x0.val + 4 * x1.val + 2 * x2.val + x3.val ∧
+      (toom4Eval x0 x1 x2 x3).vh.IsNorm := by
   have one : (1 : USize).toNat = 1 := usize_lit_toNat 1 (by decide)
   have two : (2 : USize).toNat = 2 := usize_lit_toNat 2 (by decide)
   have three : (3 : USize).toNat = 3 := usize_lit_toNat 3 (by decide)
@@ -97,11 +97,11 @@ public theorem toom4Interp_spec (r0 r1 rm1 : BigNat) (neg1 : Bool) (r2 rm2 : Big
     (eh : rh.val = 64 * c0 + 32 * c1 + 16 * c2 + 8 * c3 + 4 * c4 + 2 * c5 + c6) (ei : ri.val = c6)
     {L : Nat} (hL : L * 8 ≤ maxBytes) (s0 : r0.n + 3 ≤ L) (s1 : r1.n + 3 ≤ L) (sm1 : rm1.n + 3 ≤ L)
     (s2 : r2.n + 3 ≤ L) (sm2 : rm2.n + 3 ≤ L) (sh : rh.n + 3 ≤ L) (si : ri.n + 3 ≤ L) :
-    (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).1.val = c1 ∧
-      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.1.val = c2 ∧
-      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.2.1.val = c3 ∧
-      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.2.2.1.val = c4 ∧
-      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).2.2.2.2.val = c5 := by
+    (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).c1.val = c1 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).c2.val = c2 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).c3.val = c3 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).c4.val = c4 ∧
+      (toom4Interp r0 r1 rm1 neg1 r2 rm2 neg2 rh ri).c5.val = c5 := by
   have _ := sh  -- `rh` needs no size bound: only its value is used
   simp only [toom4Interp]
   have one : (1 : USize).toNat = 1 := usize_lit_toNat 1 (by decide)

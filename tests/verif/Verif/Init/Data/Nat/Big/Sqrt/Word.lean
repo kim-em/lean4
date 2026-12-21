@@ -855,9 +855,9 @@ public theorem sqrtRem4Root_spec (t rlo rhi n1 n0 : UInt64) {N' N : Nat} (hN'l :
 
 public theorem sqrtRem4_spec (n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n3.toNat) {N : Nat}
     (hN : n3.toNat * 2 ^ 192 + n2.toNat * 2 ^ 128 + n1.toNat * 2 ^ 64 + n0.toNat = N) :
-    (sqrtRem4 n3 n2 n1 n0).1.toNat * 2 ^ 64 + (sqrtRem4 n3 n2 n1 n0).2.1.toNat = Nat.sqrt N ∧
-    (sqrtRem4 n3 n2 n1 n0).2.2.2.2.toNat + (sqrtRem4 n3 n2 n1 n0).2.2.2.1.toNat * 2 ^ 64 +
-        (sqrtRem4 n3 n2 n1 n0).2.2.1.toNat * 2 ^ 128 = N - Nat.sqrt N * Nat.sqrt N := by
+    (sqrtRem4 n3 n2 n1 n0).s1.toNat * 2 ^ 64 + (sqrtRem4 n3 n2 n1 n0).s0.toNat = Nat.sqrt N ∧
+    (sqrtRem4 n3 n2 n1 n0).r0.toNat + (sqrtRem4 n3 n2 n1 n0).r1.toNat * 2 ^ 64 +
+        (sqrtRem4 n3 n2 n1 n0).r2.toNat * 2 ^ 128 = N - Nat.sqrt N * Nat.sqrt N := by
   have hn3 := n3.toNat_lt; have hn2 := n2.toNat_lt; have hn1 := n1.toNat_lt; have hn0 := n0.toNat_lt
   have hsplit : N = (n3.toNat * 2 ^ 64 + n2.toNat) * 2 ^ 64 * 2 ^ 64 + n1.toNat * 2 ^ 64 + n0.toNat := by
     subst hN; lia
@@ -873,7 +873,7 @@ public theorem sqrtRem4_spec (n3 n2 n1 n0 : UInt64) (h : 2 ^ 62 ≤ n3.toNat) {N
   unfold sqrtRem4 at hP
   dsimp only at hP
   generalize sqrtRem4Root (sqrtRem2 n3 n2).1 (sqrtRem2 n3 n2).2.1 (sqrtRem2 n3 n2).2.2 n1 n0 = s at hs hP
-  simp only [Prod.mk.injEq] at hP
+  simp only [SqrtRem4Result.mk.injEq] at hP
   obtain ⟨ha, hb, hc, hd, he⟩ := hP
   rw [← ha, ← hb, ← hc, ← hd, ← he]
   refine ⟨hs, ?_⟩
