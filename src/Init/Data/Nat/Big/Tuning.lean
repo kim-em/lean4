@@ -67,6 +67,12 @@ any value of at least `4`.
 -/
 @[inline, expose] public def sqrKaratsubaThreshold : USize := 80
 
+/--
+Squares of fewer than `karatsubaThreshold` digits from this many digits use the schoolbook square
+kernel instead of the product kernel. Correct for any value.
+-/
+@[inline, expose] public def sqrBasecaseThreshold : USize := 8
+
 /-- Squares from this many digits use Toom-3. Correct for any value of at least `16`. -/
 @[inline, expose] public def sqrToom3Threshold : USize := 450
 
@@ -227,7 +233,7 @@ public theorem muDigits_le : 22 ≤ muDigits := by decide
 /-- The one upper bound: the corrections of a Barrett block must fit into its scratch space. -/
 public theorem muFixFuel_le : muFixFuel ≤ 64 := by decide
 
-attribute [irreducible] karatsubaThreshold toom3Threshold toom4Threshold nttThreshold
+attribute [irreducible] karatsubaThreshold toom3Threshold toom4Threshold nttThreshold sqrBasecaseThreshold
   sqrKaratsubaThreshold sqrToom3Threshold sqrToom4Threshold sqrNttThreshold div2Digits dcDigits
   dcBaseDigits dcQuotDigits divQDigits muRecipDigits muDigits muQDigits decimalSplitDigits
   parseBasecaseDigits hgcdThreshold hgcdBaseSize dcFixFuel dcFixQFuel muFixFuel foldWFuel gcd21Fuel

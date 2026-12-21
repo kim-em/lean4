@@ -331,6 +331,23 @@ public theorem toNat_sub_two {i : USize} (h : 2 ≤ i.toNat) : (i - 2).toNat = i
 public theorem eight_le_maxBytes : 8 ≤ maxBytes := by
   rcases System.Platform.numBits_eq with h | h <;> simp [maxBytes, h]
 
+/-- `maxBytes / 8`, the most digits of a `BigNat`, as a `USize`. -/
+@[inline, expose] public def maxDigits : USize :=
+  if System.Platform.numBits = 64 then 144115188075855872 else 33554432
+
+public theorem maxDigits_toNat : maxDigits.toNat = maxBytes / 8 := by
+  unfold maxDigits maxBytes
+  rcases System.Platform.numBits_eq with h | h <;> simp [h, USize.toNat_ofNat]
+
+/-- The bound on the digits of a product in `USize`, which does not overflow. -/
+public theorem usize_add_le_maxDigits (a b : BigNat) :
+    a.usize + b.usize ≤ maxDigits ↔ (a.n + b.n) * 8 ≤ maxBytes := by
+  have := a.n_le; have := b.n_le; have := maxBytes_lt; have := maxBytes_mod_eight
+  rw [USize.le_iff_toNat_le, maxDigits_toNat,
+    toNat_add_of_lt_size (by rw [a.usize_toNat, b.usize_toNat]; omega), a.usize_toNat,
+    b.usize_toNat]
+  omega
+
 public theorem natToUSize_toNat_of_lt (k : Nat) (h : k < USize.size) : k.toUSize.toNat = k := by
   rw [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt h]
 

@@ -646,26 +646,94 @@ public theorem mulInto_spec (a : BigNat) (ao na : USize) (ha : ao.toNat + na.toN
       Frame c (mulInto a ao na ha b bo nb hb c co hc).1 co.toNat (na.toNat + nb.toNat) :=
   mulInto_spec_aux _ a ao na ha b bo nb hb c co hc rfl
 
+public theorem mulSmallBase_spec (a b : BigNat) (hb h) :
+    (mulSmallBase a b hb h).val = a.val * b.val ∧ (mulSmallBase a b hb h).IsNorm := by
+  unfold mulSmallBase
+  split
+  · refine ⟨?_, isNorm_normalize _⟩
+    have hs := (mulRows_spec a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
+      (prodBuf a b h) 0 (by simp [usize_toNat]) 0 (by simp) (by
+        simp only [prodBuf, BigNat.valFrom_zeros, USize.toNat_zero, BigNat.valFrom, Nat.mul_zero])).1
+    simp only [USize.toNat_zero, usize_toNat] at hs
+    exact val_normalize_prod _ a b (by rw [n_mulRows, n_prodBuf]) hs
+  · refine ⟨?_, isNorm_normalize _⟩
+    have hs := (mulBaseInto_spec a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
+      (by rw [usize_toNat]; exact hb) (prodBuf a b h) 0 (by simp [usize_toNat])).1
+    simp only [USize.toNat_zero, usize_toNat] at hs
+    exact val_normalize_prod _ a b (by rw [n_mulBaseInto, n_prodBuf]) hs
+
+public theorem mulSmall_spec (a b : BigNat) (hab h) :
+    (mulSmall a b hab h).val = a.val * b.val ∧ (mulSmall a b hab h).IsNorm := by
+  unfold mulSmall
+  split
+  · next hb0 =>
+    have : b.n = 0 := by rw [← usize_toNat, hb0]; simp
+    rw [BigNat.val_eq_zero_of_n b this, Nat.mul_zero]
+    exact ⟨BigNat.val_empty, BigNat.isNorm_empty⟩
+  · next hb0 =>
+    have hb : 0 < b.n := by
+      have : b.usize.toNat ≠ 0 := fun e => hb0 (USize.toNat_inj.mp (by simpa using e))
+      rw [usize_toNat] at this; omega
+    split
+    · next ha1 =>
+      have ha : a.n = 1 := by rw [← usize_toNat, ha1]; simp
+      have hb1 : b.n = 1 := by omega
+      obtain ⟨v, nm⟩ := val_ofWords2 (a.get 0 (by simp; omega) * b.get 0 (by simp; omega))
+        ((a.get 0 (by simp; omega)).mulHi (b.get 0 (by simp; omega)))
+      refine ⟨?_, nm⟩
+      rw [v, Nat.add_comm, UInt64.toNat_mulHi_mul_add, BigNat.get_toNat, BigNat.get_toNat,
+        BigNat.val_eq_valFrom a, BigNat.val_eq_valFrom b, ha, hb1]
+      simp [BigNat.valFrom]
+    · split
+      · next hn =>
+        have hn' : a.n = b.n := by rw [← usize_toNat, ← usize_toNat, hn]
+        split
+        · next hq =>
+          simp only [Bool.and_eq_true] at hq
+          have he := eqWin_spec a 0 b 0 a.usize _ _ a.usize _ hq.2
+          refine ⟨?_, isNorm_normalize _⟩
+          have hs := (sqrBaseInto_spec a 0 a.usize (by simp [usize_toNat]) (by rw [usize_toNat]; omega)
+            (prodBuf a b h) 0 (by simp only [n_prodBuf, usize_toNat, USize.toNat_zero]; omega)).1
+          simp only [USize.toNat_zero, usize_toNat] at hs he
+          refine val_normalize_prod _ a b (by rw [n_sqrBaseInto, n_prodBuf]) ?_
+          rw [← hn', ← he, show a.n + a.n = 2 * a.n by omega]
+          exact hs
+        · exact mulSmallBase_spec a b hb h
+      · exact mulSmallBase_spec a b hb h
+
 /-- Multiplication computes the product unless it runs out of memory. -/
 public theorem mul_spec (a b : BigNat) (_ha : a.IsNorm) (_hb : b.IsNorm) (hok : (mul a b).ok) :
     (mul a b).get.val = a.val * b.val ∧ (mul a b).get.IsNorm := by
   unfold mul at hok ⊢
   split
   · next h =>
-    refine ⟨?_, isNorm_normalize _⟩
-    have hs := (mulInto_spec a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
-      (prodBuf a b h) 0 (by simp [usize_toNat])).1
-    have hn := (mulInto a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
-      (prodBuf a b h) 0 (by simp [usize_toNat])).2
-    simp only [USize.toNat_zero, usize_toNat] at hs
-    exact val_normalize_prod _ a b (by rw [hn, n_prodBuf]) hs
+    have h' := (usize_add_le_maxDigits a b).mp h
+    dsimp only
+    split
+    · split
+      · next hab =>
+        have := USize.le_iff_toNat_le.mp hab
+        simp only [usize_toNat] at this
+        exact mulSmall_spec a b this h'
+      · next hab =>
+        have := not_le_toNat hab
+        simp only [usize_toNat] at this
+        obtain ⟨v, n⟩ := mulSmall_spec b a (by omega) (by omega)
+        exact ⟨v.trans (Nat.mul_comm _ _), n⟩
+    · refine ⟨?_, isNorm_normalize _⟩
+      have hs := (mulInto_spec a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
+        (prodBuf a b h') 0 (by simp [usize_toNat])).1
+      have hn := (mulInto a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
+        (prodBuf a b h') 0 (by simp [usize_toNat])).2
+      simp only [USize.toNat_zero, usize_toNat] at hs
+      exact val_normalize_prod _ a b (by rw [hn, n_prodBuf]) hs
   · next h => simp only [h, dite_false] at hok; exact hok.elim
 
 /-- Multiplication does not run out of memory if the product fits into `maxBytes`. -/
 public theorem mul_ok (a b : BigNat) (_ha : a.IsNorm) (_hb : b.IsNorm)
     (h : (a.n + b.n + 1) * 8 ≤ maxBytes) : (mul a b).ok := by
   unfold mul
-  rw [dite_eq_left (by omega)]
-  trivial
+  rw [dite_eq_left ((usize_add_le_maxDigits a b).mpr (by omega))]
+  split <;> (try split) <;> trivial
 
 end Lean.Runtime.Big

@@ -312,6 +312,11 @@ multiplication per digit rather than a division.
   have h1 : (1 : USize).toNat = 1 := by simp
   ((zeros 1 (by rw [h1]; have := eight_le_maxBytes; omega)).set 0 (by simp [h1]) x).normalize
 
+/-- The `BigNat` with the digits `lo, hi`. -/
+@[inline, expose] public def ofWords2 (lo hi : UInt64) : BigNat :=
+  (((zeros 2 (by rw [two_usize_toNat]; have := twentyfour_le_maxBytes; omega)).set 0
+    (by simp [two_usize_toNat]) lo).set 1 (by simp [two_usize_toNat]) hi).normalize
+
 @[simp] public theorem n_copyLoop (a la q i hla c hc hi) : (copyLoop a la q i hla c hc hi).n = c.n := by
   fun_induction copyLoop a la q i hla c hc hi <;> simp_all
 

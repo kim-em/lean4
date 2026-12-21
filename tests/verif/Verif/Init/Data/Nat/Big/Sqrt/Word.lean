@@ -951,13 +951,6 @@ public theorem sqrtWords2_spec (a1 a0 : UInt64) (h : a1 ≠ 0) :
   have hsh2 : (sh >>> 1).toNat = c := by rw [toNat_shiftRight' _ _ (by decide), hsh']; simp
   rw [toNat_shiftRight' _ _ (by lia), hsh2, hs, sqrt_mul_four_pow]
 
-public theorem val_ofWords2 (lo hi : UInt64) :
-    (ofWords2 lo hi).val = lo.toNat + hi.toNat * 2 ^ 64 ∧ (ofWords2 lo hi).IsNorm := by
-  refine ⟨?_, BigNat.isNorm_normalize _⟩
-  unfold ofWords2
-  rw [BigNat.val_normalize, BigNat.val]
-  simp [BigNat.valUpTo, BigNat.digit_set, two_usize_toNat]
-
 public theorem val_ofWords3 (d0 d1 d2 : UInt64) :
     (ofWords3 d0 d1 d2).val = d0.toNat + d1.toNat * 2 ^ 64 + d2.toNat * 2 ^ 128 ∧
       (ofWords3 d0 d1 d2).IsNorm := by

@@ -352,10 +352,30 @@ public theorem size_sub (a b : BigNat) : (sub a b).bytes.size % 8 = 0 := by
     · exact BigNat.size_normalize _
     · exact BigNat.size_empty
 
+public theorem size_mulSmall (a b : BigNat) (hab h) : (mulSmall a b hab h).bytes.size % 8 = 0 := by
+  unfold mulSmall mulSmallBase ofWords2
+  split
+  · exact BigNat.size_empty
+  · split
+    · exact BigNat.size_normalize _
+    · split
+      · split <;> (try split) <;> exact BigNat.size_normalize _
+      · split <;> exact BigNat.size_normalize _
+
 public theorem size_mul (a b : BigNat) : (mul a b).get.bytes.size % 8 = 0 := by
   unfold mul
   split
-  · exact BigNat.size_normalize _
+  · split
+    · split
+      · next hab =>
+        have := USize.le_iff_toNat_le.mp hab
+        simp only [BigNat.usize_toNat] at this
+        exact size_mulSmall a b this _
+      · next hab =>
+        have := not_le_toNat hab
+        simp only [BigNat.usize_toNat] at this
+        exact size_mulSmall b a (by omega) _
+    · exact BigNat.size_normalize _
   · exact size_outOfMemory
 
 /-! ## Sizes of results of division and its users -/

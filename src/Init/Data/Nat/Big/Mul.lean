@@ -17,8 +17,9 @@ import all Init.Data.ByteArray.Extra
 
 The choice of the multiplication algorithm by operand sizes, `mulInto`: schoolbook
 (`Init.Data.Nat.Big.Mul.Basecase`), Karatsuba, Toom-3 and Toom-4 (`Init.Data.Nat.Big.Mul.Toom`) or
-the transforms (`Init.Data.Nat.Big.Ntt`), with squares detected; and powers. The thresholds are in
-`Init.Data.Nat.Big.Tuning`.
+the transforms (`Init.Data.Nat.Big.Ntt`), with squares detected; `mulSmall`, the schoolbook
+products of operands below the Karatsuba threshold without that dispatch; and powers. The thresholds
+are in `Init.Data.Nat.Big.Tuning`.
 -/
 
 set_option compiler.extract_closed false
@@ -128,13 +129,62 @@ decreasing_by
   all_goals (apply Prod.Lex.left; omega)
 
 /--
+`a * b` by schoolbook into `prodBuf a b`, for `0 < b.n`. As the buffer is zero, the rows go two at a
+time from row `0` when `b` has an even number of digits; otherwise row `0` comes first by itself.
+-/
+@[inline, expose] public def mulSmallBase (a b : BigNat) (hb : 0 < b.n)
+    (h : (a.n + b.n) * 8 ≤ maxBytes) : BigNat :=
+  if b.usize &&& 1 == 0 then
+    (mulRows a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat]) (prodBuf a b h)
+      0 (by simp [usize_toNat]) 0 (by simp)).normalize
+  else
+    (mulBaseInto a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
+      (by rw [usize_toNat]; exact hb) (prodBuf a b h) 0 (by simp [usize_toNat])).normalize
+
+/--
+`a * b` for `b.n ≤ a.n`, by schoolbook without the dispatch of `mulInto`, for operands below
+`karatsubaThreshold` digits: one product of words for single digits, the square kernel for equal
+operands from `sqrBasecaseThreshold` digits, and `mulSmallBase` otherwise.
+-/
+@[expose] public def mulSmall (a b : BigNat) (_hab : b.n ≤ a.n) (h : (a.n + b.n) * 8 ≤ maxBytes) :
+    BigNat :=
+  if hb0 : b.usize = 0 then empty
+  else
+    have hb : 0 < b.n := by
+      have : b.usize.toNat ≠ 0 := fun e => hb0 (USize.toNat_inj.mp (by simpa using e))
+      rw [usize_toNat] at this; omega
+    if ha1 : a.usize = 1 then
+      have ha : a.n = 1 := by rw [← usize_toNat, ha1]; simp
+      let x := a.get 0 (by simp; omega)
+      let y := b.get 0 (by simp; omega)
+      ofWords2 (x * y) (x.mulHi y)
+    else if hn : a.usize = b.usize then
+      have hn' : a.n = b.n := by rw [← usize_toNat, ← usize_toNat, hn]
+      if sqrBasecaseThreshold ≤ a.usize &&
+          eqWin a 0 b 0 a.usize (by simp [usize_toNat]) (by rw [hn]; simp [usize_toNat]) a.usize
+            (Nat.le_refl _) then
+        (sqrBaseInto a 0 a.usize (by simp [usize_toNat]) (by rw [usize_toNat]; omega)
+          (prodBuf a b h) 0 (by simp only [n_prodBuf, usize_toNat, USize.toNat_zero]; omega)).normalize
+      else mulSmallBase a b hb h
+    else mulSmallBase a b hb h
+
+/--
 Multiplication: schoolbook, Karatsuba, Toom-3 or Toom-4 depending on the sizes, with squares
-detected; aborts if the result would exceed `maxBytes`.
+detected; aborts if the result would exceed `maxBytes`. Operands below `karatsubaThreshold` digits
+go to `mulSmall`, the others to `mulInto`.
 -/
 @[expose] public def mul (a b : BigNat) : Res BigNat :=
-  if h : (a.n + b.n) * 8 ≤ maxBytes then
-    pure (mulInto a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
-      (prodBuf a b h) 0 (by simp [usize_toNat])).1.normalize
+  if h : a.usize + b.usize ≤ maxDigits then
+    have h' := (usize_add_le_maxDigits a b).mp h
+    if a.usize < karatsubaThreshold && b.usize < karatsubaThreshold then
+      if hab : b.usize ≤ a.usize then
+        pure (mulSmall a b (by have := USize.le_iff_toNat_le.mp hab; simpa [usize_toNat] using this) h')
+      else
+        pure (mulSmall b a (by have := not_le_toNat hab; simp only [usize_toNat] at this; omega)
+          (by omega))
+    else
+      pure (mulInto a 0 a.usize (by simp [usize_toNat]) b 0 b.usize (by simp [usize_toNat])
+        (prodBuf a b h') 0 (by simp [usize_toNat])).1.normalize
   else Res.oom ()
 
 /-! ## Powers -/

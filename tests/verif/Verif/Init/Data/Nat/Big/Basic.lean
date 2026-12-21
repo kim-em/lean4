@@ -1360,4 +1360,11 @@ public theorem toNat_shift31 (x : UInt64) : (63 - x.log2).toNat = 63 - Nat.log2 
     UInt64.toNat_log2']
   simp
 
+public theorem val_ofWords2 (lo hi : UInt64) :
+    (ofWords2 lo hi).val = lo.toNat + hi.toNat * 2 ^ 64 ∧ (ofWords2 lo hi).IsNorm := by
+  refine ⟨?_, BigNat.isNorm_normalize _⟩
+  unfold ofWords2
+  rw [BigNat.val_normalize, BigNat.val]
+  simp [BigNat.valUpTo, BigNat.digit_set, two_usize_toNat]
+
 end Lean.Runtime.Big

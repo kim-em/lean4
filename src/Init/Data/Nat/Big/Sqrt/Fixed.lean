@@ -292,11 +292,6 @@ step of Zimmermann's square root on `sqrtRem6`, with two-word digits.
 
 /-! ## Small constructors -/
 
-/-- The `BigNat` with the digits `lo, hi`. -/
-@[inline, expose] public def ofWords2 (lo hi : UInt64) : BigNat :=
-  (((zeros 2 (by rw [two_usize_toNat]; have := twentyfour_le_maxBytes; omega)).set 0
-    (by simp [two_usize_toNat]) lo).set 1 (by simp [two_usize_toNat]) hi).normalize
-
 /-- The `BigNat` with the digits `d0, d1, d2`. -/
 @[inline, expose] public def ofWords3 (d0 d1 d2 : UInt64) : BigNat :=
   ((((zeros 3 (by rw [three_usize_toNat]; have := twentyfour_le_maxBytes; omega)).set 0
