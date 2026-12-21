@@ -4,9 +4,9 @@ import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
 import all Init.Data.UInt.Log2
 import all Init.Data.Fin.Log2
-public import Verif.Init.Data.Nat.Big.DivDC
-public import Verif.Init.Data.Nat.Big.NttCyc
-public import Verif.Init.Data.Nat.Big.Barrett
+public import Verif.Init.Data.Nat.Big.Div.DC
+public import Verif.Init.Data.Nat.Big.Ntt.Cyc
+public import Verif.Init.Data.Nat.Big.Div.BarrettBound
 
 /-! Correctness of Barrett division, and of `divMod` and `div`. -/
 

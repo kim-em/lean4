@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttWord
+public import Verif.Init.Data.Nat.Big.Ntt.Word
 
 /-! The forward transform loops compute the levels `lvlF`. -/
 

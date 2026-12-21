@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttFwd
+public import Verif.Init.Data.Nat.Big.Ntt.Fwd
 
 /-! The inverse transform loops compute the levels `ilvlF`. -/
 

@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttMul
+public import Verif.Init.Data.Nat.Big.Ntt.Mul
 import all Init.Data.Nat.Big.Ntt
 
 /-! Products modulo `2^(bits L) - 1` by the cyclic transforms (`nttMulCyc`). -/

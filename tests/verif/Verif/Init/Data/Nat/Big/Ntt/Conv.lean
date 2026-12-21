@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttPoint
+public import Verif.Init.Data.Nat.Big.Ntt.Point
 
 /-! The convolution modulo one prime. -/
 

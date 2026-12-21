@@ -6,7 +6,7 @@ Authors: Kim Morrison
 module
 
 public import Verif.Init.Data.Nat.Big.Bits
-public import Verif.Init.Data.Nat.Big.Sqrt
+public import Verif.Init.Data.Nat.Big.Div.Barrett
 
 /-!
 Correctness of `gcd`.

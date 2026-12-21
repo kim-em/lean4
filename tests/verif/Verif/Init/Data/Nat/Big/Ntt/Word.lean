@@ -1,7 +1,7 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttArith
-public import Verif.Init.Data.Nat.Big.NttAlg
+public import Verif.Init.Data.Nat.Big.Ntt.Arith
+public import Verif.Init.Data.Nat.Big.Ntt.Alg
 
 /-! The butterflies on words and the residue model of arrays. -/
 

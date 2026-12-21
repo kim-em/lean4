@@ -1,27 +1,13 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttPrimes
-public import Verif.Init.Data.Nat.Big.NttPoly
+public import Verif.Init.Data.Nat.Big.Ntt.Primes
+public import Verif.Init.Data.Nat.Big.Ntt.Poly
 
 /-! The coefficients of a window of words. -/
 
 namespace Lean.Runtime.Big
 
 open BigNat
-
-public theorem BigNat.valFrom_lt' (a : BigNat) (q i : Nat) : a.valFrom q i < 2 ^ (64 * i) := by
-  induction i with
-  | zero => simp [BigNat.valFrom]
-  | succ i ih =>
-    rw [BigNat.valFrom, show 64 * (i + 1) = 64 * i + 64 by lia, Nat.pow_add]
-    have hd := a.digit_lt (q + i)
-    have h1 : a.digit (q + i) * 2 ^ (64 * i) ≤ (2 ^ 64 - 1) * 2 ^ (64 * i) :=
-      Nat.mul_le_mul_right _ (by lia)
-    have h2 : (2 ^ 64 - 1) * 2 ^ (64 * i) + 2 ^ (64 * i) = 2 ^ (64 * i) * 2 ^ 64 := by
-      rw [Nat.sub_mul, Nat.one_mul, Nat.mul_comm (2 ^ (64 * i))]
-      have : 2 ^ (64 * i) ≤ 2 ^ 64 * 2 ^ (64 * i) := Nat.le_mul_of_pos_left _ (by simp)
-      lia
-    lia
 
 /-- The digits of a window: the value divided by `2^(64 w)` modulo `2^64`. -/
 public theorem valFrom_div_mod (x : BigNat) (q : Nat) : ∀ n w,
@@ -31,7 +17,7 @@ public theorem valFrom_div_mod (x : BigNat) (q : Nat) : ∀ n w,
   | zero => intro w; simp [BigNat.valFrom]
   | succ n ih =>
     intro w
-    have hV := x.valFrom_lt' q n
+    have hV := x.valFrom_lt q n
     have hd := x.digit_lt (q + n)
     rw [BigNat.valFrom]
     rcases Nat.lt_trichotomy w n with h | h | h
@@ -47,7 +33,7 @@ public theorem valFrom_div_mod (x : BigNat) (q : Nat) : ∀ n w,
         Nat.zero_add, Nat.mod_eq_of_lt hd]
     · rw [ite_eq_right (by lia)]
       have : x.valFrom q n + x.digit (q + n) * 2 ^ (64 * n) < 2 ^ (64 * w) := by
-        have := x.valFrom_lt' q (n + 1)
+        have := x.valFrom_lt q (n + 1)
         rw [BigNat.valFrom] at this
         exact Nat.lt_of_lt_of_le this (Nat.pow_le_pow_right (by decide) (by lia))
       rw [Nat.div_eq_of_lt this]

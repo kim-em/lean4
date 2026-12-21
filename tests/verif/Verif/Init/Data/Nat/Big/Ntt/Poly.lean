@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttAlg
+public import Verif.Init.Data.Nat.Big.Ntt.Alg
 
 /-! Polynomial evaluation and products in commutative semirings, and the coefficients of a number. -/
 

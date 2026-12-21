@@ -2,9 +2,9 @@ module
 
 import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
-public import Verif.Init.Data.Nat.Big.MulWin
+public import Verif.Init.Data.Nat.Big.Kernel.Window
 
-public import Verif.Init.Data.Nat.Big.MulAdd
+public import Verif.Init.Data.Nat.Big.Kernel.Add
 
 /-! Correctness of the Toom-3 evaluation, interpolation and recomposition. -/
 

@@ -4,7 +4,7 @@ import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
 import all Init.Data.UInt.Log2
 import all Init.Data.Fin.Log2
-public import Verif.Init.Data.Nat.Big.Algo
+public import Verif.Init.Data.Nat.Big.Pow
 
 /-! Correctness of decimal conversion. -/
 

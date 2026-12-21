@@ -2,7 +2,7 @@ module
 
 import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
-public import Verif.Init.Data.Nat.Big.MulToom
+public import Verif.Init.Data.Nat.Big.Mul.Toom3
 
 /-! Correctness of the Toom-4 evaluation and interpolation. -/
 

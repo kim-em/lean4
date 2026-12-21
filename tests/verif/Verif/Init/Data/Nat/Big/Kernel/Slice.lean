@@ -4,7 +4,7 @@ import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
 import all Init.Data.UInt.Log2
 import all Init.Data.Fin.Log2
-public import Verif.Init.Data.Nat.Big.Div
+public import Verif.Init.Data.Nat.Big.Basic
 
 /-! Digit slices, shifts by whole digits and bounds on products. -/
 
@@ -216,5 +216,48 @@ public theorem mul_lt_pow32 (x y m n : Nat) (hx : x < 2 ^ (64 * m)) (hy : y < 2 
 /-- A normalized product has at most as many digits as its factors together. -/
 public theorem n_le_of_mul (P x y : BigNat) (hP : P.IsNorm) (hv : P.val = x.val * y.val) : P.n ≤ x.n + y.n :=
   P.n_le_of_val_lt hP _ (by rw [hv]; exact mul_lt_pow32 _ _ _ _ x.val_lt y.val_lt)
+
+public theorem pow64_split (a b c : Nat) (h : a = b + c) : 2 ^ (64 * a) = 2 ^ (64 * b) * 2 ^ (64 * c) := by
+  rw [h, Nat.mul_add, Nat.pow_add]
+
+public theorem BigNat.valUpTo_eq_mod (a : BigNat) (m : Nat) : a.valUpTo m = a.val % 2 ^ (64 * m) := by
+  by_cases hm : m ≤ a.n
+  · rw [a.val_eq_valUpTo_add_valFrom m hm, Nat.add_mul_mod_self_left,
+      Nat.mod_eq_of_lt (a.valUpTo_lt m)]
+  · rw [a.valUpTo_of_n_le m (by omega), Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le a.val_lt
+      (Nat.pow_le_pow_right (by decide) (by omega)))]
+
+public theorem BigNat.valFrom_eq (a : BigNat) (m i : Nat) :
+    a.valFrom m i = a.val / 2 ^ (64 * m) % 2 ^ (64 * i) := by
+  have h := a.valUpTo_add m i
+  rw [a.valUpTo_eq_mod, a.valUpTo_eq_mod, pow64_split (m + i) m i rfl] at h
+  rw [← Nat.mod_mul_right_div_self, h, Nat.add_mul_div_left _ _ (Nat.two_pow_pos _),
+    Nat.div_eq_of_lt (Nat.mod_lt _ (Nat.two_pow_pos _)), Nat.zero_add]
+
+public theorem BigNat.val_eq_zero_of_n (a : BigNat) (h : a.n = 0) : a.val = 0 := by
+  rw [BigNat.val, h]; rfl
+
+public theorem val_slice' (a : BigNat) (lo hi : USize) (h : lo.toNat ≤ hi.toNat) :
+    (slice a lo hi).val = a.val / 2 ^ (64 * lo.toNat) % 2 ^ (64 * (hi.toNat - lo.toNat)) ∧
+      (slice a lo hi).IsNorm := by
+  by_cases hn : lo.toNat ≤ a.n
+  · obtain ⟨v, nm⟩ := val_slice a lo hi (by lia)
+    refine ⟨?_, nm⟩
+    rw [v, BigNat.valFrom_eq]
+    by_cases hh : hi.toNat ≤ a.n
+    · rw [Nat.min_eq_left hh]
+    · rw [Nat.min_eq_right (by lia)]
+      have : a.val / 2 ^ (64 * lo.toNat) < 2 ^ (64 * (a.n - lo.toNat)) := by
+        rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add]
+        exact Nat.lt_of_lt_of_le a.val_lt (Nat.pow_le_pow_right (by decide) (by lia))
+      rw [Nat.mod_eq_of_lt this, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le this
+        (Nat.pow_le_pow_right (by decide) (by lia)))]
+  · have hs := n_slice_le a lo hi
+    have h0 : (slice a lo hi).n = 0 := by lia
+    refine ⟨?_, Or.inl h0⟩
+    rw [BigNat.val_eq_zero_of_n _ h0]
+    have : a.val / 2 ^ (64 * lo.toNat) = 0 := Nat.div_eq_of_lt (Nat.lt_of_lt_of_le a.val_lt
+      (Nat.pow_le_pow_right (by decide) (by lia)))
+    rw [this, Nat.zero_mod]
 
 end Lean.Runtime.Big

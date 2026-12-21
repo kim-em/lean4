@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttArith
+public import Verif.Init.Data.Nat.Big.Ntt.Arith
 
 /-! The algebra of the transforms, on functions `Nat → Fin p`: the levels of butterflies, the
 evaluations that the forward transform computes, and the inverse levels that undo them. -/

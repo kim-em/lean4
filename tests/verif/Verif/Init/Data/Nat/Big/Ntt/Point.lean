@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttCoef
+public import Verif.Init.Data.Nat.Big.Ntt.Coef
 
 /-! The pointwise products. -/
 

@@ -2,7 +2,7 @@ module
 
 import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
-public import Verif.Init.Data.Nat.Big.Karatsuba
+public import Verif.Init.Data.Nat.Big.Kernel.Slice
 
 /-! Digit windows: the value `c.valFrom o l` of the digits `c[o, o + l)`, and how `set` and
 `copyWin` change it. -/

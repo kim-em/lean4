@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttTw
+public import Verif.Init.Data.Nat.Big.Ntt.Twiddle
 
 /-! The facts about the four transform primes, checked by evaluation. -/
 

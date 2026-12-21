@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttTrunc
+public import Verif.Init.Data.Nat.Big.Ntt.Trunc
 
 /-! The product by the transforms. -/
 
@@ -81,7 +81,7 @@ public theorem prod_pev (X Y b cx cy : Nat) (hX : X < 2 ^ (b * cx)) (hY : Y < 2 
 
 public theorem val_lt_of_count (x : BigNat) (xo nx b : Nat) (hb : 0 < b) :
     x.valFrom xo nx < 2 ^ (b * nttCount nx b) := by
-  have h1 := x.valFrom_lt' xo nx
+  have h1 := x.valFrom_lt xo nx
   have := (nttCount_spec nx b hb).1
   exact Nat.lt_of_lt_of_le h1 (Nat.pow_le_pow_right (by decide) (by rw [Nat.mul_comm b]; lia))
 
@@ -282,7 +282,7 @@ public theorem nttMul3_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo n
       lia
     · simp [BigNat.val, BigNat.valUpTo_zeros]
     · rw [n_zeros, hnn, Nat.mul_add, Nat.pow_add]
-      exact Nat.mul_lt_mul'' (x.valFrom_lt' _ _) (y.valFrom_lt' _ _)
+      exact Nat.mul_lt_mul'' (x.valFrom_lt _ _) (y.valFrom_lt _ _)
   · contradiction
 
 public theorem nttMul_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy)
@@ -368,7 +368,7 @@ public theorem nttMul_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny
       lia
     · simp [BigNat.val, BigNat.valUpTo_zeros]
     · rw [n_zeros, hnn, Nat.mul_add, Nat.pow_add]
-      exact Nat.mul_lt_mul'' (x.valFrom_lt' _ _) (y.valFrom_lt' _ _)
+      exact Nat.mul_lt_mul'' (x.valFrom_lt _ _) (y.valFrom_lt _ _)
   · contradiction
 
 public theorem nttInto_spec (a : BigNat) (ao na : USize) (ha) (b : BigNat) (bo nb : USize) (hb)

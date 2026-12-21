@@ -1300,4 +1300,64 @@ public theorem val_divExact (a : BigNat) (d dinv : UInt64) (hinv : d * dinv = 1)
   have := Nat.eq_zero_of_dvd_of_lt (hcop.dvd_of_dvd_mul_left hdvd) (by lia)
   lia
 
+public theorem BigNat.valFrom_lt (a : BigNat) (q i : Nat) : a.valFrom q i < 2 ^ (64 * i) := by
+  induction i with
+  | zero => simp [BigNat.valFrom]
+  | succ i ih =>
+    rw [BigNat.valFrom, show 64 * (i + 1) = 64 * i + 64 by omega, Nat.pow_add]
+    have hd := a.digit_lt (q + i)
+    have h1 : a.digit (q + i) * 2 ^ (64 * i) ≤ (2 ^ 64 - 1) * 2 ^ (64 * i) :=
+      Nat.mul_le_mul_right _ (by omega)
+    have h2 : (2 ^ 64 - 1) * 2 ^ (64 * i) + 2 ^ (64 * i) = 2 ^ (64 * i) * 2 ^ 64 := by
+      rw [Nat.sub_mul, Nat.one_mul, Nat.mul_comm (2 ^ (64 * i))]
+      have : 2 ^ (64 * i) ≤ 2 ^ 64 * 2 ^ (64 * i) := Nat.le_mul_of_pos_left _ (by simp)
+      omega
+    omega
+
+public theorem UInt64.toNat_log2' (a : UInt64) : a.log2.toNat = Nat.log2 a.toNat := by
+  unfold UInt64.log2 Fin.log2; rfl
+
+public theorem BigNat.n_pos_of_val_pos (b : BigNat) (hpos : 0 < b.val) : 0 < b.n := by
+  rcases Nat.eq_zero_or_pos b.n with h0 | h0
+  · rw [BigNat.val, h0] at hpos; exact absurd hpos (Nat.lt_irrefl 0)
+  · exact h0
+
+public theorem div_mod_of_eq {a b Q R : Nat} (hb : 0 < b) (h : a = Q * b + R) (hR : R < b) :
+    a / b = Q ∧ a % b = R := by
+  subst h
+  refine ⟨?_, ?_⟩
+  · rw [Nat.add_comm, Nat.add_mul_div_right _ _ hb, Nat.div_eq_of_lt hR, Nat.zero_add]
+  · rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hR]
+
+public theorem cmp_gt_iff (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
+    (cmp x y == .gt) = true ↔ y.val < x.val := by
+  rw [cmp_spec x y hx hy]
+  constructor
+  · intro h; exact Nat.compare_eq_gt.mp (by simpa using h)
+  · intro h; simp [Nat.compare_eq_gt.mpr h]
+
+public theorem cmp_ne_lt_iff (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
+    (cmp x y != .lt) = true ↔ y.val ≤ x.val := by
+  rw [cmp_spec x y hx hy]
+  constructor
+  · intro h
+    have : compare x.val y.val ≠ .lt := by simpa using h
+    exact Nat.not_lt.mp (fun h' => this (Nat.compare_eq_lt.mpr h'))
+  · intro h
+    have : compare x.val y.val ≠ .lt := fun h' => Nat.not_lt.mpr h (Nat.compare_eq_lt.mp h')
+    simpa using this
+
+public theorem div_mod_of_le_lt {a b q : Nat} (hb : 0 < b) (h1 : q * b ≤ a) (h2 : a < q * b + b) :
+    a / b = q ∧ a % b = a - q * b :=
+  div_mod_of_eq hb (by omega) (by omega)
+
+public theorem toNat_shift31 (x : UInt64) : (63 - x.log2).toNat = 63 - Nat.log2 x.toNat := by
+  have h : Nat.log2 x.toNat ≤ 63 := by
+    rcases Nat.eq_zero_or_pos x.toNat with h0 | h0
+    · rw [h0]; simp [Nat.log2_zero]
+    · have := (Nat.log2_lt (by omega)).mpr x.toNat_lt; omega
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [UInt64.toNat_log2']; simpa using h)),
+    UInt64.toNat_log2']
+  simp
+
 end Lean.Runtime.Big

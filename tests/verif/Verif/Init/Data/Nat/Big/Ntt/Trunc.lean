@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttHorner
+public import Verif.Init.Data.Nat.Big.Ntt.Horner
 import all Init.Data.Nat.Big.Ntt
 
 /-! The truncated transform of length `3 2^(k-2)`. -/

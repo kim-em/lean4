@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttConv
+public import Verif.Init.Data.Nat.Big.Ntt.Conv
 
 /-! Garner's algorithm: the residues become the mixed-radix digits. -/
 

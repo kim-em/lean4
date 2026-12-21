@@ -1,7 +1,7 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttCrt
-public import Verif.Init.Data.Nat.Big.MulWin
+public import Verif.Init.Data.Nat.Big.Ntt.Crt
+public import Verif.Init.Data.Nat.Big.Kernel.Window
 
 /-! Horner's rule over the primes: the product from the Garner digits. -/
 

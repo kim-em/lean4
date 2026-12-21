@@ -4,7 +4,8 @@ import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
 import all Init.Data.UInt.Log2
 import all Init.Data.Fin.Log2
-public import Verif.Init.Data.Nat.Big.MulTop
+public import Verif.Init.Data.Nat.Big.Mul
+public import Verif.Init.Data.Nat.Big.Div.Basecase
 import Init.Internal.Order.While
 public import Std.WP
 
@@ -119,35 +120,6 @@ public theorem add_one_triple (x : BigNat) (E : Unit → Prop) :
     ⦃ fun r => r.val = x.val + 1 ∧ r.IsNorm; E ⦄ :=
   ⟨fun hE => (Res.wp_apply_eq ..).mpr ⟨fun hok => val_one.1 ▸ val_add x _ hok, hE⟩⟩
 
-public theorem div_mod_of_eq {a b Q R : Nat} (hb : 0 < b) (h : a = Q * b + R) (hR : R < b) :
-    a / b = Q ∧ a % b = R := by
-  subst h
-  refine ⟨?_, ?_⟩
-  · rw [Nat.add_comm, Nat.add_mul_div_right _ _ hb, Nat.div_eq_of_lt hR, Nat.zero_add]
-  · rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hR]
-
-public theorem cmp_gt_iff (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
-    (cmp x y == .gt) = true ↔ y.val < x.val := by
-  rw [cmp_spec x y hx hy]
-  constructor
-  · intro h; exact Nat.compare_eq_gt.mp (by simpa using h)
-  · intro h; simp [Nat.compare_eq_gt.mpr h]
-
-public theorem cmp_ne_lt_iff (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
-    (cmp x y != .lt) = true ↔ y.val ≤ x.val := by
-  rw [cmp_spec x y hx hy]
-  constructor
-  · intro h
-    have : compare x.val y.val ≠ .lt := by simpa using h
-    exact Nat.not_lt.mp (fun h' => this (Nat.compare_eq_lt.mpr h'))
-  · intro h
-    have : compare x.val y.val ≠ .lt := fun h' => Nat.not_lt.mpr h (Nat.compare_eq_lt.mp h')
-    simpa using this
-
-public theorem div_mod_of_le_lt {a b q : Nat} (hb : 0 < b) (h1 : q * b ≤ a) (h2 : a < q * b + b) :
-    a / b = q ∧ a % b = a - q * b :=
-  div_mod_of_eq hb (by omega) (by omega)
-
 /-! ## Results that may run out of memory -/
 
 /-- The quotient and remainder of `a` by `b`, normalized. -/
@@ -170,23 +142,6 @@ public theorem Res.spec_of {α : Type} {x : Res α} {F : Prop} {P : α → Prop}
   ⟨hok, hP hok⟩
 
 /-! ## Digit ranges -/
-
-public theorem pow64_split (a b c : Nat) (h : a = b + c) : 2 ^ (64 * a) = 2 ^ (64 * b) * 2 ^ (64 * c) := by
-  rw [h, Nat.mul_add, Nat.pow_add]
-
-public theorem BigNat.valUpTo_eq_mod (a : BigNat) (m : Nat) : a.valUpTo m = a.val % 2 ^ (64 * m) := by
-  by_cases hm : m ≤ a.n
-  · rw [a.val_eq_valUpTo_add_valFrom m hm, Nat.add_mul_mod_self_left,
-      Nat.mod_eq_of_lt (a.valUpTo_lt m)]
-  · rw [a.valUpTo_of_n_le m (by omega), Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le a.val_lt
-      (Nat.pow_le_pow_right (by decide) (by omega)))]
-
-public theorem BigNat.valFrom_eq (a : BigNat) (m i : Nat) :
-    a.valFrom m i = a.val / 2 ^ (64 * m) % 2 ^ (64 * i) := by
-  have h := a.valUpTo_add m i
-  rw [a.valUpTo_eq_mod, a.valUpTo_eq_mod, pow64_split (m + i) m i rfl] at h
-  rw [← Nat.mod_mul_right_div_self, h, Nat.add_mul_div_left _ _ (Nat.two_pow_pos _),
-    Nat.div_eq_of_lt (Nat.mod_lt _ (Nat.two_pow_pos _)), Nat.zero_add]
 
 public theorem val_digitsBetween (a : BigNat) (lo hi : Nat) (hlo : lo < USize.size)
     (hhi : hi < USize.size) :
@@ -247,11 +202,6 @@ public theorem BigNat.isNorm_of_pow_le (x : BigNat) (h : 0 < x.n → 2 ^ (64 * (
     have hv : x.val = x.valUpTo m := by rw [BigNat.val, hm, BigNat.valUpTo, hd]; simp
     have := x.valUpTo_lt m
     omega
-
-public theorem BigNat.n_pos_of_val_pos (b : BigNat) (hpos : 0 < b.val) : 0 < b.n := by
-  rcases Nat.eq_zero_or_pos b.n with h0 | h0
-  · rw [BigNat.val, h0] at hpos; exact absurd hpos (Nat.lt_irrefl 0)
-  · exact h0
 
 public theorem cmp_eq_lt_iff (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
     (cmp x y == .lt) = true ↔ x.val < y.val := by

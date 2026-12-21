@@ -2,11 +2,11 @@ module
 
 import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
-public import Verif.Init.Data.Nat.Big.MulSqr
-public import Verif.Init.Data.Nat.Big.MulToom
-public import Verif.Init.Data.Nat.Big.MulToom4a
-public import Verif.Init.Data.Nat.Big.MulToom4b
-public import Verif.Init.Data.Nat.Big.NttMul
+public import Verif.Init.Data.Nat.Big.Mul.Sqr
+public import Verif.Init.Data.Nat.Big.Mul.Toom3
+public import Verif.Init.Data.Nat.Big.Mul.Toom4Interp
+public import Verif.Init.Data.Nat.Big.Mul.Toom4
+public import Verif.Init.Data.Nat.Big.Ntt.Mul
 
 /-!
 Correctness of Karatsuba, Toom-3, Toom-4, transform and unbalanced multiplication into a window,

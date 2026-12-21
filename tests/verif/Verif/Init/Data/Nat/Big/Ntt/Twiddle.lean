@@ -1,6 +1,6 @@
 module
 
-public import Verif.Init.Data.Nat.Big.NttInv
+public import Verif.Init.Data.Nat.Big.Ntt.Inv
 
 /-! The twiddle tables. -/
 

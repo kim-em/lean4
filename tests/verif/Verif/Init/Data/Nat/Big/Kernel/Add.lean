@@ -2,7 +2,7 @@ module
 
 import all Init.Data.ByteArray.Basic
 import all Init.Data.ByteArray.Extra
-public import Verif.Init.Data.Nat.Big.MulWin
+public import Verif.Init.Data.Nat.Big.Kernel.Window
 
 /-! Correctness of the window additions, subtractions and comparisons. -/
 
