@@ -535,10 +535,6 @@ public theorem toNat_add_eq (a b : UInt64) :
   · next h => have := UInt64.lt_iff_toNat_lt.mp h; omega
   · next h => have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp h); omega
 
-public theorem toNat_ite01 (c : Prop) [Decidable c] :
-    (if c then (1 : UInt64) else 0).toNat = if c then 1 else 0 := by
-  split <;> rfl
-
 public theorem sq3_carry {A0 A1 M0 M1 X1 Y1 P2 Q Q0 Q1 q k j c1 c2 : Nat}
     (ha : A1 * 2 ^ 64 + A0 = Q0) (hm : M1 * 2 ^ 64 + M0 = Q1) (hk : q + k * 2 ^ 64 = Q)
     (hx1 : X1 + c1 * 2 ^ 64 = A1 + M0) (hy1 : Y1 + c2 * 2 ^ 64 = X1 + M0)
@@ -604,14 +600,14 @@ public theorem sub_sq4_spec (n3 n2 n1 n0 s1 s0 : UInt64)
       (if x1 < a1 then 1 else 0) + (if y1 < x1 then 1 else 0) := by
     refine ⟨(m1.toNat + m1.toNat + (s1 * s1).toNat + (if x1 < a1 then 1 else 0) +
       (if y1 < x1 then 1 else 0)) / 2 ^ 64, ?_⟩
-    simp only [p2, UInt64.toNat_add, toNat_ite01]
+    simp only [p2, UInt64.toNat_add, toNat_ite_01]
     have := Nat.div_add_mod (m1.toNat + m1.toNat + (s1 * s1).toNat + (if x1 < a1 then 1 else 0) +
       (if y1 < x1 then 1 else 0)) (2 ^ 64)
     split <;> split <;> simp only [Nat.mod_add_mod] <;> omega
   obtain ⟨j, hj⟩ := hp2
-  have hb0 : b0.toNat = if n0 < a0 then 1 else 0 := toNat_ite01 _
+  have hb0 : b0.toNat = if n0 < a0 then 1 else 0 := toNat_ite_01 _
   have hb1 : b1.toNat = (if n1 < y1 then 1 else 0) + (if d1 < b0 then 1 else 0) := by
-    simp only [b1]; rw [UInt64.toNat_add, toNat_ite01, toNat_ite01]
+    simp only [b1]; rw [UInt64.toNat_add, toNat_ite_01, toNat_ite_01]
     split <;> split <;> rfl
   have hS : (s1.toNat * 2 ^ 64 + s0.toNat) * (s1.toNat * 2 ^ 64 + s0.toNat) =
       s1.toNat * s1.toNat * 2 ^ 128 + s0.toNat * s1.toNat * 2 * 2 ^ 64 + s0.toNat * s0.toNat := by

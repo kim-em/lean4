@@ -25,7 +25,7 @@ public theorem carry_toNat (a c : UInt64) :
   simp only [UInt64.lt_iff_toNat_lt, UInt64.toNat_add, toNat_ite_01, two_pow_64] at *
   split <;> lia
 
-public theorem carryLoop_val (out : BigNat) (o : USize) (carry : UInt64) :
+public theorem carryLoop_spec (out : BigNat) (o : USize) (carry : UInt64) :
     (carryLoop out o carry).val = (out.val + carry.toNat * 2 ^ (64 * o.toNat)) % 2 ^ (64 * out.n) := by
   fun_induction carryLoop out o carry with
   | case1 out o =>
@@ -65,7 +65,7 @@ public theorem arith2 {V2 V1 V0 d d1 lo hi s1 s2 c1 c2 B : Nat}
   have k2 : (2 ^ 64 * c2 + s2) * (B * 2 ^ 64) = (d1 + hi + c1) * (B * 2 ^ 64) := by rw [hd2]
   grind
 
-public theorem addTwo_val (out : BigNat) (w : USize) (lo hi : UInt64) :
+public theorem addTwo_spec (out : BigNat) (w : USize) (lo hi : UInt64) :
     (addTwo out w lo hi).val =
       (out.val + (lo.toNat + 2 ^ 64 * hi.toNat) * 2 ^ (64 * w.toNat)) % 2 ^ (64 * out.n) := by
   have hsz := out.n_lt_size'
@@ -89,7 +89,7 @@ public theorem addTwo_val (out : BigNat) (w : USize) (lo hi : UInt64) :
       simp only [n_set] at hw1
       rw [e1] at hw1
       have e2 := toNat_succ_of_lt_size (x := w + 1) (by lia)
-      rw [carryLoop_val, n_set, n_set, e2, e1]
+      rw [carryLoop_spec, n_set, n_set, e2, e1]
       have hw1' : (w + 1).toNat < (out.set w hw (addc (out.get w hw) lo 0).1).n := by
         rw [n_set, e1]; exact hw1
       have r1 := toNat_addc_fst ((out.set w hw (addc (out.get w hw) lo 0).1).get (w + 1) hw1') hi
@@ -177,7 +177,7 @@ public theorem tsum_zero (F : Nat → Nat) (x n : Nat) : tsum F x 0 n = pev F x 
 public theorem tsum_end (F : Nat → Nat) (x c n : Nat) (h : n ≤ c) : tsum F x c n = 0 := by
   simp [tsum, show n - c = 0 by lia, pev]
 
-public theorem packAdd_val (out a : BigNat) (o cnt bw : USize) (h) (c pos : USize)
+public theorem packAdd_spec (out a : BigNat) (o cnt bw : USize) (h) (c pos : USize)
     (hs : bw.toNat * cnt.toNat < USize.size) :
     c.toNat ≤ cnt.toNat → pos.toNat = bw.toNat * c.toNat →
       (packAdd out a o cnt bw h c pos).val =
@@ -191,7 +191,7 @@ public theorem packAdd_val (out a : BigNat) (o cnt bw : USize) (h) (c pos : USiz
     have ec : (c + 1).toNat = c.toNat + 1 := toNat_succ_of_lt hc
     have ep : (pos + bw).toNat = bw.toNat * (c.toNat + 1) := by
       rw [toNat_add_of_lt_size (by rw [hpos]; rw [Nat.mul_succ] at hc1; lia), hpos, Nat.mul_succ]
-    rw [ih (by lia) (by rw [ec, ep]), n_addTwo, addTwo_val, ec, Nat.mod_add_mod,
+    rw [ih (by lia) (by rw [ec, ep]), n_addTwo, addTwo_spec, ec, Nat.mod_add_mod,
       tsum_step _ _ _ _ hc', Nat.add_assoc]
     congr 2
     have hsh : sh.toNat = pos.toNat % 64 := and31_toNat pos
@@ -204,7 +204,7 @@ public theorem packAdd_val (out a : BigNat) (o cnt bw : USize) (h) (c pos : USiz
     rw [tsum_end _ _ _ _ (by have := mt USize.lt_iff_toNat_lt.mpr hc; lia), Nat.add_zero,
       Nat.mod_eq_of_lt out.val_lt]
 
-public theorem mulAddW_val (p : UInt64) (xw : BigNat) (j : USize) (carry : UInt64) :
+public theorem mulAddW_spec (p : UInt64) (xw : BigNat) (j : USize) (carry : UInt64) :
     j.toNat ≤ xw.n →
       (mulAddW p xw j carry).val =
         (xw.valUpTo j.toNat + 2 ^ (64 * j.toNat) *
@@ -244,7 +244,7 @@ public theorem mulAddW_val (p : UInt64) (xw : BigNat) (j : USize) (carry : UInt6
 
 public theorem mulAddW_zero (p : UInt64) (xw : BigNat) :
     (mulAddW p xw 0 0).val = xw.val * p.toNat % 2 ^ (64 * xw.n) := by
-  rw [mulAddW_val p xw 0 0 (by simp)]
+  rw [mulAddW_spec p xw 0 0 (by simp)]
   simp [BigNat.valUpTo, ← BigNat.val_eq_valFrom]
 
 /-- `Σ_{l < i} P_l V_l`. -/
@@ -252,7 +252,7 @@ public theorem mulAddW_zero (p : UInt64) (xw : BigNat) :
   | 0 => 0
   | i + 1 => hsum V i + nttPP i * V i
 
-public theorem hornerAll_val (a : BigNat) (L cnt bw : USize) (r : Nat) (hn : r * L.toNat ≤ a.n)
+public theorem hornerAll_spec (a : BigNat) (L cnt bw : USize) (r : Nat) (hn : r * L.toNat ≤ a.n)
     (hc : cnt.toNat ≤ L.toNat) (hs : bw.toNat * cnt.toNat < USize.size) (i : Nat) :
     ∀ out, i ≤ r → (hornerAll a L cnt bw out i).val =
       (out.val * nttPP i + hsum (fun l => pev (fun u => a.digit (l * L.toNat + u)) (2 ^ bw.toNat)
@@ -270,7 +270,7 @@ public theorem hornerAll_val (a : BigNat) (L cnt bw : USize) (r : Nat) (hn : r *
     have hh : (USize.ofNat i * L).toNat + cnt.toNat ≤ a.n := by lia
     simp only [hornerAll, dite_eq_left hh]
     rw [ih _ (by lia), n_packAdd, n_mulAddW,
-      packAdd_val _ _ _ _ _ _ _ _ hs (by simp) (by simp), n_mulAddW, mulAddW_zero, USize.toNat_zero,
+      packAdd_spec _ _ _ _ _ _ _ _ hs (by simp) (by simp), n_mulAddW, mulAddW_zero, USize.toNat_zero,
       tsum_zero, hd,
       Nat.mod_add_mod, Nat.add_mod, Nat.mod_mul_mod, ← Nat.add_mod, hsum, nttPP]
     apply congrArg (· % 2 ^ (64 * out.n))

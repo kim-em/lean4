@@ -45,7 +45,6 @@ public theorem fp_cycC (A B : Nat → Nat) (m L t : Nat) :
 
 end
 
-set_option maxHeartbeats 1000000 in
 public theorem convPrimeCyc_spec (i : Nat) (hi : i < 4) [NeZero (nttP i).toNat]
     (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy) (sq : Bool) (bits : UInt64)
     (bw cx cy : USize) (k : Nat) (half : USize) (hL h1)
@@ -282,7 +281,6 @@ public theorem mod_two_pow_fold (A B m : Nat) :
   rw [hW, Nat.add_sub_cancel, Nat.add_mul, Nat.one_mul,
     show A + (W * B + B) = (A + B) + W * B by lia, Nat.add_mul_mod_self_left]
 
-set_option maxHeartbeats 1000000 in
 public theorem nttMulCyc_core (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy)
     (sq : Bool) (bits : UInt64) (bw cx cy : USize) (k : Nat) (half : USize) (hL h1) (r : Nat)
     (z0 : BigNat) (out : BigNat)
@@ -340,7 +338,7 @@ public theorem nttMulCyc_core (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo
     have := nttPP_bound r hr3 hr4
     have : 2 ^ (2 * bits.toNat + k + 1) ≤ 2 ^ (62 * r - 1) := Nat.pow_le_pow_right (by decide) (by lia)
     lia
-  rw [hornerAll_val _ _ _ _ r (by rw [n_garnerAll, eL, hAn]; exact hz0) (Nat.le_refl _)
+  rw [hornerAll_spec _ _ _ _ r (by rw [n_garnerAll, eL, hAn]; exact hz0) (Nat.le_refl _)
     (by rw [eL]; exact hs) r out (Nat.le_refl _), hout, Nat.zero_mul, Nat.zero_add, eL]
   rw [hsum_congr r (V' := fun l => pev (fun u => gv (C u) l) (2 ^ bw.toNat) (2 * half.toNat)) (fun l hl =>
     pev_congr _ _ (fun u hu => hga l hl u hu)), hsum_gv,
@@ -409,7 +407,6 @@ public theorem nttCycParams_spec (n : Nat) : (nttCycParams n).1 ≠ 0 →
     nttCycFits (nttCycParams n).1 (nttCycParams n).2.1 (nttCycParams n).2.2 = true :=
   nttCycSearch_fits (64 * n.toUInt64) 6 (0, 0, 0) 0 (fun h => absurd rfl h)
 
-set_option maxHeartbeats 1000000 in
 /-- The cyclic product is congruent to the product modulo `2^(bits 2^k) - 1`. -/
 public theorem nttMulCyc_spec (x y : BigNat) (r k bits : Nat) (c : BigNat)
     (h : nttMulCyc x y r k bits = some c) :

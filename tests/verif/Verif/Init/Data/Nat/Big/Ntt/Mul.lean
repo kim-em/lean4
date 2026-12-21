@@ -142,7 +142,7 @@ public theorem nttMul_core (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny
   generalize convAll x xo nx hx y yo ny hy sq bits bw cx cy k half hL h1 r z0 r = A at hG hAn ⊢
   have hga := garnerAll_spec C (half + half) r hr4 A 0 (by rw [eL, hAn]; exact hz0) (by rw [eL]; exact hG)
   rw [eL] at hga
-  rw [hornerAll_val _ _ _ _ r (by rw [n_garnerAll, eL, hAn]; exact hz0) (by rw [hcnt, eL]; lia) hs r out
+  rw [hornerAll_spec _ _ _ _ r (by rw [n_garnerAll, eL, hAn]; exact hz0) (by rw [hcnt, eL]; lia) hs r out
     (Nat.le_refl _), hout, Nat.zero_mul, Nat.zero_add, eL]
   rw [hsum_congr r (V' := fun l => pev (fun u => gv (C u) l) (2 ^ bw.toNat) cnt.toNat) (fun l hl =>
     pev_congr _ _ (fun u hu => hga l hl u (by rw [hcnt] at hu; lia))), hsum_gv,
@@ -198,7 +198,7 @@ public theorem nttMul3_core (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo n
     n_convAll3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
   generalize convAll3 x xo nx hx y yo ny hy sq bits bw k half hL h1 r L3 z0 r = A at hG hAn ⊢
   have hga := garnerAll_spec C L3 r hr4 A 0 (by rw [hAn]; exact hz0) hG
-  rw [hornerAll_val _ _ _ _ r (by rw [n_garnerAll, hAn]; exact hz0) (by rw [hcnt, hL3]; lia) hs r out
+  rw [hornerAll_spec _ _ _ _ r (by rw [n_garnerAll, hAn]; exact hz0) (by rw [hcnt, hL3]; lia) hs r out
     (Nat.le_refl _), hout, Nat.zero_mul, Nat.zero_add]
   rw [hsum_congr r (V' := fun l => pev (fun u => gv (C u) l) (2 ^ bw.toNat) cnt.toNat) (fun l hl =>
     pev_congr _ _ (fun u hu => hga l hl u (by rw [hcnt] at hu; rw [hL3]; lia))), hsum_gv,

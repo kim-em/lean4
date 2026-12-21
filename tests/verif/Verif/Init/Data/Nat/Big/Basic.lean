@@ -356,7 +356,7 @@ public theorem val_addCore (a b : BigNat) (hab h) : (addCore a b hab h).val = a.
   exact h1
 
 /-- `add` computes `a + b` unless it runs out of memory. -/
-public theorem val_add (a b : BigNat) (hok : (add a b).ok) :
+public theorem add_spec (a b : BigNat) (hok : (add a b).ok) :
     (add a b).get.val = a.val + b.val ∧ (add a b).get.IsNorm := by
   revert hok
   unfold add
@@ -556,7 +556,7 @@ public theorem BigNat.n_le_of_val_le (a b : BigNat) (hb : b.IsNorm) (hle : b.val
     omega
 
 /-- `sub` computes truncated subtraction of normalized magnitudes. -/
-public theorem val_sub (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) :
+public theorem sub_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) :
     (sub a b).val = a.val - b.val ∧ (sub a b).IsNorm := by
   unfold sub
   rw [cmp_spec a b ha hb]

@@ -64,7 +64,7 @@ public theorem sqrtStep_tail (t q u : BigNat) (l : USize)
     exact Nat.lt_of_lt_of_le q.val_lt (Nat.pow_le_pow_right (by decide) (by lia))
   · simp only [h, ↓reduceIte, Res.bind_get, Res.bind_ok, Res.pure_get, Res.pure_ok, and_true] at hok ⊢
     obtain ⟨v1, -⟩ := val_shiftDigits t l hok.1
-    obtain ⟨v, n⟩ := val_add _ q hok.2
+    obtain ⟨v, n⟩ := add_spec _ q hok.2
     exact ⟨trivial, by rw [v, v1], n⟩
 
 public theorem sqrtStep_spec (N t r : BigNat) (l : USize) (ht : t.IsNorm)
@@ -103,7 +103,7 @@ public theorem sqrtStep_spec (N t r : BigNat) (l : USize) (ht : t.IsNorm)
     subst hu
     by_cases h : (low64 d.1 &&& 1 == 1) = true
     · simp only [h, ↓reduceIte] at hok ⊢
-      obtain ⟨v, n⟩ := val_add d.2 t hok
+      obtain ⟨v, n⟩ := add_spec d.2 t hok
       refine ⟨?_, n⟩
       rw [v, vr, e2, hodd.mp h]; lia
     · simp only [h, Bool.false_eq_true, ↓reduceIte] at hok ⊢
@@ -298,7 +298,7 @@ public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N
     generalize (sqrtStep N p.1 p.2 l).get = st at *
     obtain ⟨vU, nU⟩ := val_joinDigits st.2.2 N l hU
     generalize (joinDigits st.2.2 N l).get = U at *
-    obtain ⟨vq2, nq2⟩ := val_mul st.2.1 st.2.1 nq nq hq2
+    obtain ⟨vq2, nq2⟩ := mul_spec st.2.1 st.2.1 nq nq hq2
     generalize (mul st.2.1 st.2.1).get = q2 at *
     have hBB : 2 ^ (128 * l.toNat) = 2 ^ (64 * l.toNat) * 2 ^ (64 * l.toNat) := by
       rw [← Nat.pow_add]; congr 1; lia
@@ -311,7 +311,7 @@ public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N
     by_cases hc : (cmp q2 U != .gt) = true
     · simp only [hc, ↓reduceIte, Res.pure_get]
       obtain ⟨e1, e2⟩ := k₁ ((cmp_ne_gt_iff q2 U nq2 nU).mp hc)
-      obtain ⟨vs, nsub⟩ := val_sub U q2 nU nq2
+      obtain ⟨vs, nsub⟩ := sub_spec U q2 nU nq2
       exact ⟨by rw [ss, e1, sq], by rw [vs, e2], ns, nsub⟩
     · simp only [hc, Bool.false_eq_true, ↓reduceIte, Res.bind_get, Res.bind_ok, Res.pure_get,
         Res.pure_ok, and_true] at hrest ⊢
@@ -319,11 +319,11 @@ public theorem sqrtRemRec_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N
         have := fun h => hc ((cmp_ne_gt_iff q2 U nq2 nU).mpr h); lia
       obtain ⟨e1, e2, e3, e4⟩ := k₂ hlt'
       obtain ⟨v1, n1⟩ := val_one
-      obtain ⟨vss, nss⟩ := val_add st.1 st.1 hrest.1
-      obtain ⟨vd, nd⟩ := val_sub _ (ofUInt64 1) nss n1
-      obtain ⟨va, na⟩ := val_add U _ hrest.2
-      obtain ⟨vr', nr'⟩ := val_sub _ q2 na nq2
-      obtain ⟨vs1, ns1⟩ := val_sub st.1 (ofUInt64 1) ns n1
+      obtain ⟨vss, nss⟩ := add_spec st.1 st.1 hrest.1
+      obtain ⟨vd, nd⟩ := sub_spec _ (ofUInt64 1) nss n1
+      obtain ⟨va, na⟩ := add_spec U _ hrest.2
+      obtain ⟨vr', nr'⟩ := sub_spec _ q2 na nq2
+      obtain ⟨vs1, ns1⟩ := sub_spec st.1 (ofUInt64 1) ns n1
       refine ⟨by rw [vs1, v1, ss, e1, sq], ?_, ns1, nr'⟩
       rw [vr', va, vd, vss, v1, ss, e2, sq]
       lia
@@ -465,7 +465,7 @@ public theorem sqrtTop_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.va
           obtain ⟨hU, hq2⟩ := hrest
           obtain ⟨vU, nU⟩ := val_joinDigits st.2.2 N l hU
           generalize (joinDigits st.2.2 N l).get = U at *
-          obtain ⟨vq2, nq2⟩ := val_mul st.2.1 st.2.1 nq nq hq2
+          obtain ⟨vq2, nq2⟩ := mul_spec st.2.1 st.2.1 nq nq hq2
           generalize (mul st.2.1 st.2.1).get = q2 at *
           rw [← vU, ← vq2] at k₁ k₂
           by_cases hc2 : (cmp q2 U != .gt) = true
@@ -476,7 +476,7 @@ public theorem sqrtTop_spec (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.va
               have := fun h => hc2 ((cmp_ne_gt_iff q2 U nq2 nU).mpr h); lia
             obtain ⟨e1, -⟩ := k₂ hlt'
             obtain ⟨v1, n1⟩ := val_one
-            obtain ⟨vs1, ns1⟩ := val_sub st.1 (ofUInt64 1) ns n1
+            obtain ⟨vs1, ns1⟩ := sub_spec st.1 (ofUInt64 1) ns n1
             exact ⟨by rw [vs1, v1, ss, e1, sq], ns1⟩
 
 public theorem seven_usize_mod : (7 : USize).toNat % System.Platform.numBits = 7 := by
@@ -721,11 +721,11 @@ public theorem sqrtRemRec_ok (N : BigNat) (n : USize) (hN : N.IsNorm) (hlt : N.v
       have hsn : st.1.n ≤ n.toNat + 1 := st.1.n_le_of_val_lt ns _ (by lia)
       have ha1 := add_ok st.1 st.1 (by rw [Nat.max_self]; lia)
       refine ⟨ha1, ?_⟩
-      obtain ⟨vss, nss⟩ := val_add st.1 st.1 ha1
+      obtain ⟨vss, nss⟩ := add_spec st.1 st.1 ha1
       have hk2 := two_pow_succ_le (n.toNat + 1)
       have hssn : (add st.1 st.1).get.n ≤ n.toNat + 1 :=
         BigNat.n_le_of_val_lt _ nss _ (by rw [vss]; lia)
-      obtain ⟨vsub, nsub⟩ := val_sub (add st.1 st.1).get (ofUInt64 1) nss val_one.2
+      obtain ⟨vsub, nsub⟩ := sub_spec (add st.1 st.1).get (ofUInt64 1) nss val_one.2
       have hsubn := BigNat.n_le_of_val_le (add st.1 st.1).get _ nsub (by rw [vsub]; lia)
       have : max U.n (sub (add st.1 st.1).get (ofUInt64 1)).n ≤ n.toNat + 1 :=
         Nat.max_le.mpr ⟨by lia, by lia⟩

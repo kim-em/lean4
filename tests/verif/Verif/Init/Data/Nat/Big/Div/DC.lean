@@ -118,7 +118,7 @@ open Std.WP in
 public theorem add_one_triple (x : BigNat) (E : Unit → Prop) :
     ⦃ ¬(add x (ofUInt64 1)).ok → E () ⦄ add x (ofUInt64 1)
     ⦃ fun r => r.val = x.val + 1 ∧ r.IsNorm; E ⦄ :=
-  ⟨fun hE => (Res.wp_apply_eq ..).mpr ⟨fun hok => val_one.1 ▸ val_add x _ hok, hE⟩⟩
+  ⟨fun hE => (Res.wp_apply_eq ..).mpr ⟨fun hok => val_one.1 ▸ add_spec x _ hok, hE⟩⟩
 
 /-! ## Results that may run out of memory -/
 
@@ -342,7 +342,7 @@ public theorem dcOnes_spec (s : Nat) (hs : 64 * s < USize.size) (F : Prop)
     obtain ⟨hv, hn⟩ := val_shiftLeft _ _ hok
     exact ⟨by rw [hv, v1, e, Nat.one_mul], hn⟩
   · intro x ⟨xv, xn⟩ _
-    obtain ⟨sv, sn⟩ := val_sub x (ofUInt64 1) xn n1
+    obtain ⟨sv, sn⟩ := sub_spec x (ofUInt64 1) xn n1
     exact ⟨trivial, by rw [Res.pure_get, sv, xv, v1], sn⟩
 
 public theorem dcEstTop_spec (wh vh : BigNat) (s : Nat) (hwh : wh.IsNorm) (hvh : vh.IsNorm)
@@ -378,14 +378,14 @@ public theorem dcEstTop_spec (wh vh : BigNat) (s : Nat) (hwh : wh.IsNorm) (hvh :
   refine Res.bind_spec (P := fun x : BigNat => x.val = wh.val - vh.val * 2 ^ (64 * s) + vh.val ∧ x.IsNorm)
     (Q := fun e : BigNat × BigNat => e.1.val = 2 ^ (64 * s) - 1 ∧
       e.2.val = wh.val - vh.val * 2 ^ (64 * s) + vh.val ∧ e.1.IsNorm ∧ e.2.IsNorm) ?_ ?_
-  · obtain ⟨sv, sn⟩ := val_sub wh b hwh bn
+  · obtain ⟨sv, sn⟩ := sub_spec wh b hwh bn
     refine Res.spec_of (P := fun x : BigNat => x.val = wh.val - vh.val * 2 ^ (64 * s) + vh.val ∧ x.IsNorm)
       (fun h => add_ok _ _ ?_) fun hok => ?_
     · have := hF h
       have h1 : (sub wh b).n ≤ s := (sub wh b).n_le_of_val_lt sn s (by
         rw [sv, bv]; rw [Nat.add_mul, Nat.one_mul] at hlt; omega)
       omega
-    · obtain ⟨cv, cn⟩ := val_add _ _ hok
+    · obtain ⟨cv, cn⟩ := add_spec _ _ hok
       exact ⟨by rw [cv, sv, bv], cn⟩
   intro c ⟨cv, cn⟩ _
   exact ⟨trivial, av, cv, an, cn⟩
@@ -436,12 +436,12 @@ public theorem dcFix_spec (v p : BigNat) (_hv : v.IsNorm) (hp : p.IsNorm) (hvpos
         (Q := fun f => ∀ x, f = some x →
           x.1.val = W / v.val ∧ x.2.val = W % v.val + p.val ∧ x.1.IsNorm ∧ x.2.IsNorm) ?_ ?_ hok
       · refine Res.spec_of (P := fun x : BigNat => x.val = t.val + v.val ∧ x.IsNorm)
-          (fun h => ?_) (val_add t v)
+          (fun h => ?_) (add_spec t v)
         obtain ⟨h1, h2, h3⟩ := hF h
         have := t.n_le_of_val_lt ht N (by omega)
         exact add_ok t v (by omega)
       · intro x ⟨xv, xn⟩ hok'
-        obtain ⟨sv, sn⟩ := val_sub q (ofUInt64 1) hq n1
+        obtain ⟨sv, sn⟩ := sub_spec q (ofUInt64 1) hq n1
         rw [v1] at sv
         have e1 : (q.val - 1) * v.val = q.val * v.val - v.val := Nat.sub_one_mul _ _
         have e2 : v.val ≤ q.val * v.val := Nat.le_mul_of_pos_left _ hq1
@@ -518,7 +518,7 @@ public theorem dcCorrect_spec (u v : BigNat) (n s j : Nat) (e : BigNat × BigNat
   refine Res.bind_spec (P := fun p : BigNat => p.val = e.1.val * vlo.val ∧ p.IsNorm)
     (Q := DivSpec W v.val) ?_ ?_
   · exact Res.spec_of (P := fun p : BigNat => p.val = e.1.val * vlo.val ∧ p.IsNorm)
-      (fun h => mul_ok _ _ hn1 vlon (by have := hF h; omega)) (val_mul _ _ hn1 vlon)
+      (fun h => mul_ok _ _ hn1 vlon (by have := hF h; omega)) (mul_spec _ _ hn1 vlon)
   intro p ⟨pv, pn⟩
   refine Res.bind_spec (P := fun t : BigNat => t.val = W % 2 ^ (64 * (n - s)) + e.2.val * 2 ^ (64 * (n - s)) ∧
       t.IsNorm) (Q := DivSpec W v.val) ?_ ?_
@@ -552,7 +552,7 @@ public theorem dcCorrect_spec (u v : BigNat) (n s j : Nat) (e : BigNat × BigNat
   | some x =>
     obtain ⟨q, t'⟩ := x
     obtain ⟨qv, tv', qn, tn'⟩ := hf (q, t') rfl
-    obtain ⟨sv, sn⟩ := val_sub t' p tn' pn
+    obtain ⟨sv, sn⟩ := sub_spec t' p tn' pn
     refine ⟨trivial, ?_⟩
     simp only [Res.pure_get, DivSpec]
     exact ⟨qv, by rw [sv, tv']; omega, qn, sn⟩
@@ -883,12 +883,12 @@ public theorem dcFixQ_spec (v L H : BigNat) (_hv : v.IsNorm) (hL : L.IsNorm) (hH
         refine Res.bind_spec (P := fun x : BigNat => x.val = t.val + v.val ∧ x.IsNorm)
           (Q := fun f => ∀ x, f = some x → x.val = W / v.val ∧ x.IsNorm) ?_ ?_ hok
         · refine Res.spec_of (P := fun x : BigNat => x.val = t.val + v.val ∧ x.IsNorm)
-            (fun h => ?_) (val_add t v)
+            (fun h => ?_) (add_spec t v)
           obtain ⟨h1, h2, h3⟩ := hF h
           have := t.n_le_of_val_lt ht N (by lia)
           exact add_ok t v (by lia)
         · intro x ⟨xv, xn⟩ hok'
-          obtain ⟨sv, sn⟩ := val_sub q (ofUInt64 1) hq n1
+          obtain ⟨sv, sn⟩ := sub_spec q (ofUInt64 1) hq n1
           rw [v1] at sv
           have e1 : (q.val - 1) * v.val = q.val * v.val - v.val := Nat.sub_one_mul _ _
           have e2 : v.val ≤ q.val * v.val := Nat.le_mul_of_pos_left _ hq1
@@ -966,7 +966,7 @@ public theorem dcCorrectQ_spec (u v : BigNat) (n s : Nat) (e : BigNat × BigNat)
   refine Res.bind_spec (P := fun x : BigNat => x.val = e.1.val * vm.val ∧ x.IsNorm)
     (Q := fun r : BigNat => r.val = u.val / v.val ∧ r.IsNorm) ?_ ?_
   · exact Res.spec_of (P := fun x : BigNat => x.val = e.1.val * vm.val ∧ x.IsNorm)
-      (fun h => mul_ok _ _ hn1 vmn (by have := hF h; lia)) (val_mul _ _ hn1 vmn)
+      (fun h => mul_ok _ _ hn1 vmn (by have := hF h; lia)) (mul_spec _ _ hn1 vmn)
   intro x ⟨xv, xn⟩
   have hxn : x.n ≤ s + 2 := x.n_le_of_val_lt xn (s + 2) (by
     rw [xv, pow64_split (s + 2) s 2 rfl]; exact Nat.mul_lt_mul'' he1 hvm)
@@ -997,7 +997,7 @@ public theorem dcCorrectQ_spec (u v : BigNat) (n s : Nat) (e : BigNat × BigNat)
   refine Res.bind_spec (P := fun H : BigNat => H.val = L.val + y.val ∧ H.IsNorm)
     (Q := fun r : BigNat => r.val = u.val / v.val ∧ r.IsNorm) ?_ ?_
   · exact Res.spec_of (P := fun H : BigNat => H.val = L.val + y.val ∧ H.IsNorm)
-      (fun h => add_ok _ _ (by have := hF h; lia)) (val_add L y)
+      (fun h => add_ok _ _ (by have := hF h; lia)) (add_spec L y)
   intro H ⟨Hv, Hn⟩
   -- `t`
   refine Res.bind_spec (P := fun t : BigNat => t.val = wlo.val % 2 ^ (64 * (n - s)) +
@@ -1022,7 +1022,6 @@ public theorem dcCorrectQ_spec (u v : BigNat) (n s : Nat) (e : BigNat × BigNat)
   | some q =>
     exact ⟨trivial, hf q rfl⟩
 
-set_option maxHeartbeats 1000000 in
 /-- `divQDC` computes the quotient, and stays within memory if `n + k + 2` digits fit. -/
 public theorem divQDC_spec (n : Nat) : ∀ (k : Nat) (u v : BigNat), u.IsNorm → v.IsNorm →
     2 ^ (64 * (n - 1)) ≤ v.val → v.val < 2 ^ (64 * n) → u.val < v.val * 2 ^ (64 * k) →

@@ -447,7 +447,6 @@ public theorem toom4_final (A0 A1 A2 A3 B0 B1 B2 B3 X M : Nat)
 public theorem pow_mul_k (k j : Nat) : 2 ^ (64 * (j * k)) = (2 ^ (64 * k)) ^ j := by
   rw [← Nat.pow_mul]; congr 1; rw [Nat.mul_comm j k, Nat.mul_assoc]
 
-set_option maxHeartbeats 1000000 in
 public theorem toom4Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : rec.Spec) (a : BigNat)
     (ao : USize) (ha) (b : BigNat) (bo : USize) (hb) (c : BigNat) (co : USize) (hc hn) :
     (toom4Into rec a ao ha b bo hb c co hc hn).1.valFrom co.toNat (2 * n.toNat) =
@@ -457,39 +456,39 @@ public theorem toom4Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
   extract_lets hk k ek e2k e3k eak eak2 eak3 ean ebk ebk2 ebk3 ebn a0 a1 a2 a3 b0 b1 b2 b3
     sa0 sa1 sa2 sa3 sb0 sb1 sb2 sb3 pa pb hpa hpb hcn r0 r1 rm1 r2 rm2 rh ri hr0 hri e
   dsimp only
-  have va0 := slice_val_eq a ao (ao + k) (l := k.toNat) (by omega) eak
-  have va1 := slice_val_eq a (ao + k) (ao + (k + k)) (l := k.toNat) (by omega) (by omega)
-  have va2 := slice_val_eq a (ao + (k + k)) (ao + (k + k + k)) (l := k.toNat) (by omega) (by omega)
-  have va3 := slice_val_eq a (ao + (k + k + k)) (ao + n) (l := n.toNat - 3 * k.toNat) (by omega)
-    (by omega)
-  have vb0 := slice_val_eq b bo (bo + k) (l := k.toNat) (by omega) ebk
-  have vb1 := slice_val_eq b (bo + k) (bo + (k + k)) (l := k.toNat) (by omega) (by omega)
-  have vb2 := slice_val_eq b (bo + (k + k)) (bo + (k + k + k)) (l := k.toNat) (by omega) (by omega)
-  have vb3 := slice_val_eq b (bo + (k + k + k)) (bo + n) (l := n.toNat - 3 * k.toNat) (by omega)
-    (by omega)
+  have va0 := slice_val_eq a ao (ao + k) (l := k.toNat) (by lia) eak
+  have va1 := slice_val_eq a (ao + k) (ao + (k + k)) (l := k.toNat) (by lia) (by lia)
+  have va2 := slice_val_eq a (ao + (k + k)) (ao + (k + k + k)) (l := k.toNat) (by lia) (by lia)
+  have va3 := slice_val_eq a (ao + (k + k + k)) (ao + n) (l := n.toNat - 3 * k.toNat) (by lia)
+    (by lia)
+  have vb0 := slice_val_eq b bo (bo + k) (l := k.toNat) (by lia) ebk
+  have vb1 := slice_val_eq b (bo + k) (bo + (k + k)) (l := k.toNat) (by lia) (by lia)
+  have vb2 := slice_val_eq b (bo + (k + k)) (bo + (k + k + k)) (l := k.toNat) (by lia) (by lia)
+  have vb3 := slice_val_eq b (bo + (k + k + k)) (bo + n) (l := n.toNat - 3 * k.toNat) (by lia)
+    (by lia)
   rw [eak] at va1
   rw [eak2] at va2
   rw [eak3] at va3
   rw [ebk] at vb1
   rw [ebk2] at vb2
   rw [ebk3] at vb3
-  have hsz : (k.toNat + 8) * 8 ≤ maxBytes := by omega
-  have ea := toom4Eval_spec a0 a1 a2 a3 (k := k.toNat) (by omega) (by omega) (by omega) (by omega) hsz
-  have eb := toom4Eval_spec b0 b1 b2 b3 (k := k.toNat) (by omega) (by omega) (by omega) (by omega) hsz
-  have q0 := MulRec.full_spec rec hrec a0 b0 (by omega) (by omega)
-  have q1 := MulRec.full_spec rec hrec pa.1 pb.1 (by omega) (by omega)
-  have qm1 := MulRec.full_spec rec hrec pa.2.1.1 pb.2.1.1 (by omega) (by omega)
-  have q2 := MulRec.full_spec rec hrec pa.2.2.1 pb.2.2.1 (by omega) (by omega)
-  have qm2 := MulRec.full_spec rec hrec pa.2.2.2.1.1 pb.2.2.2.1.1 (by omega) (by omega)
-  have qh := MulRec.full_spec rec hrec pa.2.2.2.2 pb.2.2.2.2 (by omega) (by omega)
-  have qi := MulRec.full_spec rec hrec a3 b3 (by omega) (by omega)
-  have l0 : r0.n ≤ a0.n + b0.n := rec.n_full_le a0 b0 (by omega) (by omega)
-  have l1 : r1.n ≤ pa.1.n + pb.1.n := rec.n_full_le pa.1 pb.1 (by omega) (by omega)
-  have lm1 : rm1.n ≤ pa.2.1.1.n + pb.2.1.1.n := rec.n_full_le _ _ (by omega) (by omega)
-  have l2 : r2.n ≤ pa.2.2.1.n + pb.2.2.1.n := rec.n_full_le _ _ (by omega) (by omega)
-  have lm2 : rm2.n ≤ pa.2.2.2.1.1.n + pb.2.2.2.1.1.n := rec.n_full_le _ _ (by omega) (by omega)
-  have lh : rh.n ≤ pa.2.2.2.2.n + pb.2.2.2.2.n := rec.n_full_le _ _ (by omega) (by omega)
-  have li : ri.n ≤ a3.n + b3.n := rec.n_full_le a3 b3 (by omega) (by omega)
+  have hsz : (k.toNat + 8) * 8 ≤ maxBytes := by lia
+  have ea := toom4Eval_spec a0 a1 a2 a3 (k := k.toNat) (by lia) (by lia) (by lia) (by lia) hsz
+  have eb := toom4Eval_spec b0 b1 b2 b3 (k := k.toNat) (by lia) (by lia) (by lia) (by lia) hsz
+  have q0 := MulRec.full_spec rec hrec a0 b0 (by lia) (by lia)
+  have q1 := MulRec.full_spec rec hrec pa.1 pb.1 (by lia) (by lia)
+  have qm1 := MulRec.full_spec rec hrec pa.2.1.1 pb.2.1.1 (by lia) (by lia)
+  have q2 := MulRec.full_spec rec hrec pa.2.2.1 pb.2.2.1 (by lia) (by lia)
+  have qm2 := MulRec.full_spec rec hrec pa.2.2.2.1.1 pb.2.2.2.1.1 (by lia) (by lia)
+  have qh := MulRec.full_spec rec hrec pa.2.2.2.2 pb.2.2.2.2 (by lia) (by lia)
+  have qi := MulRec.full_spec rec hrec a3 b3 (by lia) (by lia)
+  have l0 : r0.n ≤ a0.n + b0.n := rec.n_full_le a0 b0 (by lia) (by lia)
+  have l1 : r1.n ≤ pa.1.n + pb.1.n := rec.n_full_le pa.1 pb.1 (by lia) (by lia)
+  have lm1 : rm1.n ≤ pa.2.1.1.n + pb.2.1.1.n := rec.n_full_le _ _ (by lia) (by lia)
+  have l2 : r2.n ≤ pa.2.2.1.n + pb.2.2.1.n := rec.n_full_le _ _ (by lia) (by lia)
+  have lm2 : rm2.n ≤ pa.2.2.2.1.1.n + pb.2.2.2.1.1.n := rec.n_full_le _ _ (by lia) (by lia)
+  have lh : rh.n ≤ pa.2.2.2.2.n + pb.2.2.2.2.n := rec.n_full_le _ _ (by lia) (by lia)
+  have li : ri.n ≤ a3.n + b3.n := rec.n_full_le a3 b3 (by lia) (by lia)
   generalize a0.val = A0 at *
   generalize a1.val = A1 at *
   generalize a2.val = A2 at *
@@ -508,9 +507,9 @@ public theorem toom4Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
     (by rw [qm1.1, sign_mul, eam1, ebm1, toom4_m1])
     (by rw [q2.1, ea2, eb2, toom4_two])
     (by rw [qm2.1, sign_mul, eam2, ebm2, toom4_m2])
-    (by rw [qh.1, eah, ebh, toom4_half]) qi.1 (L := 2 * n.toNat) (by omega) (by omega) (by omega)
-    (by omega) (by omega) (by omega) (by omega) (by omega)
-  have hco := toom4Compose_spec c co n k hc (by omega) r0 e.1 e.2.1 e.2.2.1 e.2.2.2.1 e.2.2.2.2 ri
+    (by rw [qh.1, eah, ebh, toom4_half]) qi.1 (L := 2 * n.toNat) (by lia) (by lia) (by lia)
+    (by lia) (by lia) (by lia) (by lia) (by lia)
+  have hco := toom4Compose_spec c co n k hc (by lia) r0 e.1 e.2.1 e.2.2.1 e.2.2.2.1 e.2.2.2.2 ri
     hr0 hri
   obtain ⟨hco, fco⟩ := hco
   refine ⟨?_, fco⟩
@@ -521,17 +520,17 @@ public theorem toom4Into_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : r
   have hB := b.valFrom_add bo.toNat k.toNat (k.toNat + (k.toNat + (n.toNat - 3 * k.toNat)))
   have hB' := b.valFrom_add (bo.toNat + k.toNat) k.toNat (k.toNat + (n.toNat - 3 * k.toNat))
   have hB'' := b.valFrom_add (bo.toNat + k.toNat + k.toNat) k.toNat (n.toNat - 3 * k.toNat)
-  rw [show k.toNat + (k.toNat + (k.toNat + (n.toNat - 3 * k.toNat))) = n.toNat by omega] at hA hB
-  rw [show ao.toNat + k.toNat + k.toNat + k.toNat = ao.toNat + 3 * k.toNat by omega,
-    show ao.toNat + k.toNat + k.toNat = ao.toNat + 2 * k.toNat by omega] at hA''
-  rw [show ao.toNat + k.toNat + k.toNat = ao.toNat + 2 * k.toNat by omega] at hA'
-  rw [show bo.toNat + k.toNat + k.toNat + k.toNat = bo.toNat + 3 * k.toNat by omega,
-    show bo.toNat + k.toNat + k.toNat = bo.toNat + 2 * k.toNat by omega] at hB''
-  rw [show bo.toNat + k.toNat + k.toNat = bo.toNat + 2 * k.toNat by omega] at hB'
+  rw [show k.toNat + (k.toNat + (k.toNat + (n.toNat - 3 * k.toNat))) = n.toNat by lia] at hA hB
+  rw [show ao.toNat + k.toNat + k.toNat + k.toNat = ao.toNat + 3 * k.toNat by lia,
+    show ao.toNat + k.toNat + k.toNat = ao.toNat + 2 * k.toNat by lia] at hA''
+  rw [show ao.toNat + k.toNat + k.toNat = ao.toNat + 2 * k.toNat by lia] at hA'
+  rw [show bo.toNat + k.toNat + k.toNat + k.toNat = bo.toNat + 3 * k.toNat by lia,
+    show bo.toNat + k.toNat + k.toNat = bo.toNat + 2 * k.toNat by lia] at hB''
+  rw [show bo.toNat + k.toNat + k.toNat = bo.toNat + 2 * k.toNat by lia] at hB'
   rw [hA', hA'', ← va0.1, ← va1.1, ← va2.1, ← va3.1] at hA
   rw [hB', hB'', ← vb0.1, ← vb1.1, ← vb2.1, ← vb3.1] at hB
   have hlt := valFrom_mul_lt a b ao.toNat bo.toNat n.toNat n.toNat
-  rw [hA, hB, show n.toNat + n.toNat = 2 * n.toNat by omega] at hlt
+  rw [hA, hB, show n.toNat + n.toNat = 2 * n.toNat by lia] at hlt
   rw [hA, hB]
   rw [pow_mul_k k.toNat 2, pow_mul_k k.toNat 3, pow_mul_k k.toNat 4, pow_mul_k k.toNat 5,
     pow_mul_k k.toNat 6]
@@ -648,7 +647,7 @@ public theorem mulInto_spec (a : BigNat) (ao na : USize) (ha : ao.toNat + na.toN
   mulInto_spec_aux _ a ao na ha b bo nb hb c co hc rfl
 
 /-- Multiplication computes the product unless it runs out of memory. -/
-public theorem val_mul (a b : BigNat) (_ha : a.IsNorm) (_hb : b.IsNorm) (hok : (mul a b).ok) :
+public theorem mul_spec (a b : BigNat) (_ha : a.IsNorm) (_hb : b.IsNorm) (hok : (mul a b).ok) :
     (mul a b).get.val = a.val * b.val ∧ (mul a b).get.IsNorm := by
   unfold mul at hok ⊢
   split

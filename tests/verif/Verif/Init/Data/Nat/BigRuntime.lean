@@ -439,7 +439,6 @@ public theorem size_div (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm)
     simp only [Res.map_ok, Res.map_get] at hok ⊢
     exact (size_divMod a b ha hb has hok).1
 
-set_option experimental.vcgen true
 
 public theorem size_lehmerWin (a b : BigNat) (ah al bh bl : UInt64) (S : DigitMat) (x y : BigNat)
     (h : lehmerWin a b ah al bh bl = some (S, x, y)) :
@@ -592,7 +591,7 @@ public theorem size_mulModIf (c : Prop) [Decidable c] (x y m : BigNat) (hx : x.I
   split
   · simp only [Res.bind_get, Res.bind_ok, Res.pure_get]
     intro ⟨hok1, hok2, _⟩
-    obtain ⟨-, np⟩ := val_mul x y hx hy hok1
+    obtain ⟨-, np⟩ := mul_spec x y hx hy hok1
     exact (size_divMod _ m np hm (size_mul _ _) hok2).2
   · intro _
     exact hxs
@@ -721,13 +720,13 @@ public theorem natAdd_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap) (hb : b
     (hok : (add (R.toBigNat a) (R.toBigNat b)).ok) : R.natAdd a b = a + b := by
   obtain ⟨va, -, -⟩ := toBigNat_spec hR a ha
   obtain ⟨vb, -, -⟩ := toBigNat_spec hR b hb
-  obtain ⟨v, n⟩ := val_add _ _ hok
+  obtain ⟨v, n⟩ := add_spec _ _ hok
   rw [natAdd, ofBigNat_spec hR _ n (size_add _ _), v, va, vb]
 
 public theorem natSucc_spec (hR : R.Lawful) (a : Nat) (ha : a < bigCap)
     (hok : (add (R.toBigNat a) (one ())).ok) : R.natSucc a = a + 1 := by
   obtain ⟨va, -, -⟩ := toBigNat_spec hR a ha
-  obtain ⟨v, n⟩ := val_add _ _ hok
+  obtain ⟨v, n⟩ := add_spec _ _ hok
   rw [natSucc, ofBigNat_spec hR _ n (size_add _ _), v, va, one, (val_ofUInt64 1).1]
   rfl
 
@@ -735,14 +734,14 @@ public theorem natSub_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap) (hb : b
     R.natSub a b = a - b := by
   obtain ⟨va, na, -⟩ := toBigNat_spec hR a ha
   obtain ⟨vb, nb, -⟩ := toBigNat_spec hR b hb
-  obtain ⟨v, n⟩ := val_sub _ _ na nb
+  obtain ⟨v, n⟩ := sub_spec _ _ na nb
   rw [natSub, ofBigNat_spec hR _ n (size_sub _ _), v, va, vb]
 
 public theorem natMul_spec (hR : R.Lawful) (a b : Nat) (ha : a < bigCap) (hb : b < bigCap)
     (hok : (mul (R.toBigNat a) (R.toBigNat b)).ok) : R.natMul a b = a * b := by
   obtain ⟨va, na, -⟩ := toBigNat_spec hR a ha
   obtain ⟨vb, nb, -⟩ := toBigNat_spec hR b hb
-  obtain ⟨v, n⟩ := val_mul _ _ na nb hok
+  obtain ⟨v, n⟩ := mul_spec _ _ na nb hok
   rw [natMul, ofBigNat_spec hR _ n (size_mul _ _), v, va, vb]
 
 public theorem natOverflowMul_spec (hR : R.Lawful) (a b : USize)
@@ -750,7 +749,7 @@ public theorem natOverflowMul_spec (hR : R.Lawful) (a b : USize)
     R.natOverflowMul a b = a.toNat * b.toNat := by
   obtain ⟨va, na⟩ := val_ofUInt64 a.toUInt64
   obtain ⟨vb, nb⟩ := val_ofUInt64 b.toUInt64
-  obtain ⟨v, n⟩ := val_mul _ _ na nb hok
+  obtain ⟨v, n⟩ := mul_spec _ _ na nb hok
   rw [natOverflowMul, ofBigNat_spec hR _ n (size_mul _ _), v, va, vb]
   rfl
 
@@ -1275,17 +1274,17 @@ public theorem intBinop_spec (hR : R.Lawful) (f : BigInt → BigInt → Res BigI
 public theorem intAdd_spec (hR : R.Lawful) (a b : Int) (ha : a.natAbs < bigCap)
     (hb : b.natAbs < bigCap) (hok : (BigInt.add (R.toBigInt a) (R.toBigInt b)).ok) :
     R.intBinop BigInt.add a b = a + b :=
-  intBinop_spec hR _ _ BigInt.val_add a b ha hb hok
+  intBinop_spec hR _ _ BigInt.add_spec a b ha hb hok
 
 public theorem intSub_spec (hR : R.Lawful) (a b : Int) (ha : a.natAbs < bigCap)
     (hb : b.natAbs < bigCap) (hok : (BigInt.sub (R.toBigInt a) (R.toBigInt b)).ok) :
     R.intBinop BigInt.sub a b = a - b :=
-  intBinop_spec hR _ _ BigInt.val_sub a b ha hb hok
+  intBinop_spec hR _ _ BigInt.sub_spec a b ha hb hok
 
 public theorem intMul_spec (hR : R.Lawful) (a b : Int) (ha : a.natAbs < bigCap)
     (hb : b.natAbs < bigCap) (hok : (BigInt.mul (R.toBigInt a) (R.toBigInt b)).ok) :
     R.intBinop BigInt.mul a b = a * b :=
-  intBinop_spec hR _ _ BigInt.val_mul a b ha hb hok
+  intBinop_spec hR _ _ BigInt.mul_spec a b ha hb hok
 
 public theorem intDiv_spec (hR : R.Lawful) (a b : Int) (ha : a.natAbs < bigCap)
     (hb : b.natAbs < bigCap) (hok : (BigInt.tdiv (R.toBigInt a) (R.toBigInt b)).ok) :
@@ -2374,7 +2373,7 @@ public theorem isNatL_eq (l : List Char) :
 @[expose] public def natStep (n : Nat) (c : Char) : Nat :=
   if c = '_' then n else n * 10 + (c.toNat - '0'.toNat)
 
-public theorem scanChars_val (strict : Bool) (l : List Char) :
+public theorem scanChars_spec (strict : Bool) (l : List Char) :
     ∀ prev cnt v c' w, scanChars strict l prev cnt v = some (c', w) →
       w = l.foldl natStep v ∧ c' ≤ cnt + l.length ∧ (v < 10 ^ cnt → w < 10 ^ c') := by
   induction l with
@@ -2696,7 +2695,7 @@ public theorem digitsToNat_ok (s : String) (strict : Bool) (start stop : Nat) (L
   | none => trivial
   | some p =>
     obtain ⟨cnt, w⟩ := p
-    obtain ⟨-, hc, -⟩ := scanChars_val strict L false 0 0 cnt w hs
+    obtain ⟨-, hc, -⟩ := scanChars_spec strict L false 0 0 cnt w hs
     simp only [Option.map_some]
     refine Or.inr ?_
     have he : AllDigits (ByteArray.emptyWithCapacity cnt) 0
@@ -2762,7 +2761,7 @@ public theorem digitsToNatSlow_spec (hR : R.Lawful) (s : String) (strict : Bool)
   | none => rfl
   | some p =>
     obtain ⟨cnt, w⟩ := p
-    obtain ⟨-, hc, hw⟩ := scanChars_val strict L false 0 0 cnt w hs
+    obtain ⟨-, hc, hw⟩ := scanChars_spec strict L false 0 0 cnt w hs
     have hw := hw (by simp)
     simp only [Option.map_some]
     split
@@ -2867,7 +2866,7 @@ public theorem sliceToNat_spec (hR : R.Lawful) (s : String.Slice) (hok : sliceTo
   cases hs : scanChars true s.copy.toList false 0 0 with
   | none => rfl
   | some p =>
-    obtain ⟨h1, -, -⟩ := scanChars_val _ _ _ _ _ _ _ hs
+    obtain ⟨h1, -, -⟩ := scanChars_spec _ _ _ _ _ _ _ hs
     simp only [Option.map_some, Option.isSome_some, ↓reduceIte, h1]
     rfl
 

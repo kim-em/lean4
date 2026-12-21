@@ -38,7 +38,7 @@ public theorem powAcc_spec (base acc : BigNat) (e : USize) (hb : base.IsNorm) (h
   · next ho =>
     intro hok
     have ho' := (and1_iff e).mp ho
-    obtain ⟨v, nm⟩ := val_mul acc base hacc hb hok
+    obtain ⟨v, nm⟩ := mul_spec acc base hacc hb hok
     exact ⟨by rw [v, ho', Nat.pow_one], nm⟩
   · next ho =>
     intro _
@@ -57,7 +57,7 @@ public theorem powAcc_ok (base acc : BigNat) (e : USize) (hb : base.IsNorm) (hac
     have hok := mul_ok acc base hacc hb (by
       have : base.n ≤ base.n * e.toNat := Nat.le_mul_of_pos_right _ (by omega)
       omega)
-    obtain ⟨v, nm⟩ := val_mul acc base hacc hb hok
+    obtain ⟨v, nm⟩ := mul_spec acc base hacc hb hok
     refine ⟨hok, ?_⟩
     rw [ho', Nat.mul_one]; exact n_le_of_mul _ _ _ nm v
   · exact ⟨trivial, by simp⟩
@@ -85,7 +85,7 @@ public theorem powLoop_spec (base : BigNat) (e : USize) (acc : BigNat) (hb : bas
       intro ⟨hokb, hok3⟩
       have he1 : e.toNat ≠ 1 :=
         fun h' => h1 (beq_iff_eq.mpr (USize.toNat_inj.mp (by simpa using h')))
-      obtain ⟨vb, nb⟩ := val_mul base base hb hb hokb
+      obtain ⟨vb, nb⟩ := mul_spec base base hb hb hokb
       obtain ⟨v', n'⟩ := ih _ _ nb nm hok3
       refine ⟨?_, n'⟩
       rw [v', v, vb, shr1_toNat, Nat.mul_assoc, ← Nat.pow_two, ← Nat.pow_mul, ← Nat.pow_add,
@@ -115,7 +115,7 @@ public theorem powLoop_ok (base : BigNat) (e : USize) (acc : BigNat) (hb : base.
       have hq : 1 ≤ e.toNat / 2 := by omega
       have hbb : base.n * 2 ≤ base.n * e.toNat := Nat.mul_le_mul_left _ (by omega)
       have hokb := mul_ok base base hb hb (by omega)
-      obtain ⟨vb, nb⟩ := val_mul base base hb hb hokb
+      obtain ⟨vb, nb⟩ := mul_spec base base hb hb hokb
       have sb := n_le_of_mul _ _ _ nb vb
       have hmono : (mul base base).get.n * (e.toNat / 2) ≤ 2 * (base.n * (e.toNat / 2)) := by
         rw [← Nat.mul_assoc]; exact Nat.mul_le_mul_right _ (by omega)
@@ -167,7 +167,7 @@ public theorem mulModIf_spec (c : Prop) [Decidable c] (x y m : BigNat) (hx : x.I
   split
   · simp only [Res.bind_get, Res.bind_ok, Res.pure_get]
     intro ⟨hok1, hok2, _⟩
-    obtain ⟨vp, np⟩ := val_mul x y hx hy hok1
+    obtain ⟨vp, np⟩ := mul_spec x y hx hy hok1
     obtain ⟨-, vr, -, nr⟩ := divMod_spec (mul x y).get m np hm hok2
     exact ⟨by rw [vr, vp], nr, by rw [vr]; exact Nat.mod_lt _ hmpos⟩
   · intro _
@@ -182,7 +182,7 @@ public theorem mulModIf_ok (c : Prop) [Decidable c] (x y m : BigNat) (hx : x.IsN
     have sx := x.n_le_of_val_lt hx _ (Nat.lt_of_lt_of_le hxl (Nat.le_of_lt m.val_lt))
     have sy := y.n_le_of_val_lt hy _ (Nat.lt_of_lt_of_le hyl (Nat.le_of_lt m.val_lt))
     have hok1 := mul_ok x y hx hy (by omega)
-    obtain ⟨vp, np⟩ := val_mul x y hx hy hok1
+    obtain ⟨vp, np⟩ := mul_spec x y hx hy hok1
     have sp := n_le_of_mul _ _ _ np vp
     exact ⟨hok1, divMod_ok _ m np hm (by omega)⟩
   · trivial

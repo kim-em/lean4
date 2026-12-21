@@ -323,7 +323,6 @@ public theorem fwd_ev {q : Nat} [NeZero q] (z : Nat → Fin q) (k : Nat) (hk : 1
   have := fwdF_ev z (2 ^ (k - 1)) hz A k A (by rw [← hk2]; exact hT) l (by lia)
   rw [this, ev_eq_pev, ← hk2, show 2 ^ k = cnt + (2 ^ k - cnt) by lia, pev_zero_tail A _ cnt _ hA]
 
-set_option maxHeartbeats 2000000 in
 public theorem convPrime3_spec (i : Nat) (hi : i < 4) [NeZero (nttP i).toNat]
     (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy) (sq : Bool) (bits : UInt64)
     (bw : USize) (k : Nat) (half : USize) (hL h1) (cx cy : Nat)

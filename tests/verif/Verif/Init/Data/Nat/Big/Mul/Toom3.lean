@@ -20,17 +20,17 @@ public theorem toom3Eval_spec (x0 x1 x2 : BigNat) (h1 : x1.IsNorm)
       (toom3Eval x0 x1 x2).2.2.2.val = x0.val + 2 * x1.val + 4 * x2.val ∧
         (toom3Eval x0 x1 x2).2.2.2.IsNorm := by
   have hs := n_get_add_le x0 x2 hk0 hk2
-  obtain ⟨vs, ns⟩ := val_add x0 x2 (add_ok x0 x2 (by omega))
+  obtain ⟨vs, ns⟩ := add_spec x0 x2 (add_ok x0 x2 (by omega))
   have hp := n_get_add_le (add x0 x2).get x1 (k := k + 1) hs (by omega)
-  obtain ⟨vp, np⟩ := val_add (add x0 x2).get x1 (add_ok _ _ (by omega))
+  obtain ⟨vp, np⟩ := add_spec (add x0 x2).get x1 (add_ok _ _ (by omega))
   have ht1 := n_get_add_le x2 x2 hk2 hk2
-  obtain ⟨vt1, nt1⟩ := val_add x2 x2 (add_ok _ _ (by omega))
+  obtain ⟨vt1, nt1⟩ := add_spec x2 x2 (add_ok _ _ (by omega))
   have ht2 := n_get_add_le (add x2 x2).get x1 (k := k + 1) ht1 (by omega)
-  obtain ⟨vt2, nt2⟩ := val_add (add x2 x2).get x1 (add_ok _ _ (by omega))
+  obtain ⟨vt2, nt2⟩ := add_spec (add x2 x2).get x1 (add_ok _ _ (by omega))
   have ht3 := n_get_add_le (add (add x2 x2).get x1).get (add (add x2 x2).get x1).get ht2 ht2
-  obtain ⟨vt3, nt3⟩ := val_add (add (add x2 x2).get x1).get (add (add x2 x2).get x1).get
+  obtain ⟨vt3, nt3⟩ := add_spec (add (add x2 x2).get x1).get (add (add x2 x2).get x1).get
     (add_ok _ _ (by omega))
-  obtain ⟨vp2, np2⟩ := val_add (add (add (add x2 x2).get x1).get (add (add x2 x2).get x1).get).get x0
+  obtain ⟨vp2, np2⟩ := add_spec (add (add (add x2 x2).get x1).get (add (add x2 x2).get x1).get).get x0
     (add_ok _ _ (by omega))
   simp only [toom3Eval]
   simp only [cmp_spec _ _ ns h1]
@@ -39,18 +39,18 @@ public theorem toom3Eval_spec (x0 x1 x2 : BigNat) (h1 : x1.IsNorm)
     · have e : (compare (add x0 x2).get.val x1.val == .lt) = true := by
         simp [Nat.compare_eq_lt, hlt]
       simp only [e]
-      obtain ⟨vm, _⟩ := val_sub x1 (add x0 x2).get h1 ns
+      obtain ⟨vm, _⟩ := sub_spec x1 (add x0 x2).get h1 ns
       simp only [ite_true, vm]
       omega
     · have e : (compare (add x0 x2).get.val x1.val == .lt) = false := by
         simp [Nat.compare_eq_lt, hlt]
       simp only [e]
-      obtain ⟨vm, _⟩ := val_sub (add x0 x2).get x1 ns h1
+      obtain ⟨vm, _⟩ := sub_spec (add x0 x2).get x1 ns h1
       simp only [Bool.false_eq_true, ite_false, vm]
       omega
   · split
-    · exact (val_sub _ _ h1 ns).2
-    · exact (val_sub _ _ ns h1).2
+    · exact (sub_spec _ _ h1 ns).2
+    · exact (sub_spec _ _ ns h1).2
 
 public theorem toom3Interp_spec (r0 r1 rm : BigNat) (neg : Bool) (r2 ri : BigNat)
     (n0 : r0.IsNorm) (n1 : r1.IsNorm) (nm : rm.IsNorm) (n2 : r2.IsNorm) (ni : ri.IsNorm)
@@ -69,8 +69,8 @@ public theorem toom3Interp_spec (r0 r1 rm : BigNat) (neg : Bool) (r2 ri : BigNat
   -- the even and odd parts
   have hrm : rm.val ≤ r1.val := by
     cases neg <;> simp at em <;> omega
-  obtain ⟨vs, ns⟩ := val_add r1 rm (add_ok r1 rm (by omega))
-  obtain ⟨vd, nd⟩ := val_sub r1 rm n1 nm
+  obtain ⟨vs, ns⟩ := add_spec r1 rm (add_ok r1 rm (by omega))
+  obtain ⟨vd, nd⟩ := sub_spec r1 rm n1 nm
   generalize hS : (add r1 rm).get = S at vs ns
   generalize hD : sub r1 rm = D at vd nd
   have ht : (shiftRight (if neg then D else S) 1).val = c0 + c2 + c4 ∧
@@ -86,8 +86,8 @@ public theorem toom3Interp_spec (r0 r1 rm : BigNat) (neg : Bool) (r2 ri : BigNat
   obtain ⟨vt1, nt1, vt2, nt2⟩ := ht
   generalize shiftRight (if neg then D else S) 1 = T1 at vt1 nt1
   generalize shiftRight (if neg then S else D) 1 = T2 at vt2 nt2
-  obtain ⟨va, na⟩ := val_sub T1 r0 nt1 n0
-  obtain ⟨ve2, ne2⟩ := val_sub (sub T1 r0) ri na ni
+  obtain ⟨va, na⟩ := sub_spec T1 r0 nt1 n0
+  obtain ⟨ve2, ne2⟩ := sub_spec (sub T1 r0) ri na ni
   have ve2' : (sub (sub T1 r0) ri).val = c2 := by rw [ve2, va]; omega
   have he2n : (sub (sub T1 r0) ri).n ≤ r1.n :=
     BigNat.n_le_of_val_lt _ ne2 _ (by rw [ve2']; omega)
@@ -95,9 +95,9 @@ public theorem toom3Interp_spec (r0 r1 rm : BigNat) (neg : Bool) (r2 ri : BigNat
   obtain ⟨vl2, nl2⟩ := val_shiftLeft (sub (sub T1 r0) ri) 2 (shiftLeft_ok _ 2 (by rw [two]; omega))
   rw [four] at vl4
   rw [two] at vl2
-  obtain ⟨vb1, nb1⟩ := val_sub r2 r0 n2 n0
-  obtain ⟨vb2, nb2⟩ := val_sub (sub r2 r0) (shiftLeft ri 4).get nb1 nl4
-  obtain ⟨vb3, nb3⟩ := val_sub (sub (sub r2 r0) (shiftLeft ri 4).get)
+  obtain ⟨vb1, nb1⟩ := sub_spec r2 r0 n2 n0
+  obtain ⟨vb2, nb2⟩ := sub_spec (sub r2 r0) (shiftLeft ri 4).get nb1 nl4
+  obtain ⟨vb3, nb3⟩ := sub_spec (sub (sub r2 r0) (shiftLeft ri 4).get)
     (shiftLeft (sub (sub T1 r0) ri) 2).get nb2 nl2
   obtain ⟨vu, nu⟩ := val_shiftRight (sub (sub (sub r2 r0) (shiftLeft ri 4).get)
     (shiftLeft (sub (sub T1 r0) ri) 2).get) 1
@@ -105,11 +105,11 @@ public theorem toom3Interp_spec (r0 r1 rm : BigNat) (neg : Bool) (r2 ri : BigNat
   have vu' : (shiftRight (sub (sub (sub r2 r0) (shiftLeft ri 4).get)
       (shiftLeft (sub (sub T1 r0) ri) 2).get) 1).val = c1 + 4 * c3 := by
     rw [vu, vb3, vb2, vb1, vl4, vl2, ve2']; omega
-  obtain ⟨vw, nw⟩ := val_sub _ T2 nu nt2
+  obtain ⟨vw, nw⟩ := sub_spec _ T2 nu nt2
   obtain ⟨vq', nq⟩ := val_divExact (sub (shiftRight (sub (sub (sub r2 r0)
     (shiftLeft ri 4).get) (shiftLeft (sub (sub T1 r0) ri) 2).get) 1) T2) 3 12297829382473034411
     (by decide) (by decide) c3 (by rw [three, vw, vu', vt2]; lia)
-  obtain ⟨vr, -⟩ := val_sub T2 _ nt2 nq
+  obtain ⟨vr, -⟩ := sub_spec T2 _ nt2 nq
   refine ⟨?_, ve2', vq'⟩
   rw [vr, vq', vt2]; omega
 

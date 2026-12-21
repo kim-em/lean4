@@ -248,7 +248,6 @@ namespace Lean.Runtime.Big
 
 open BigNat
 
-set_option maxHeartbeats 1000000 in
 public theorem convPrime_spec (i : Nat) (hi : i < 4) [NeZero (nttP i).toNat]
     (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny : USize) (hy) (sq : Bool) (bits : UInt64)
     (bw cx cy : USize) (k : Nat) (half : USize) (hL h1)

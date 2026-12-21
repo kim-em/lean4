@@ -220,10 +220,6 @@ public theorem ofDigits_ok (b : ByteArray) (lo len : Nat) (hlen : lo + len ≤ b
 
 public theorem ten19_toNat : ten19.toNat = 10 ^ 19 := rfl
 
-public theorem toNat_ite_01' (c : Prop) [Decidable c] :
-    (if c then (1 : UInt64) else 0).toNat = if c then 1 else 0 := by
-  split <;> rfl
-
 public theorem AllDigits.sub {b : ByteArray} {lo len : Nat} (h : AllDigits b lo len) (o k : Nat)
     (hk : o + k ≤ len) : AllDigits b (lo + o) k :=
   fun j hj => by rw [Nat.add_assoc]; exact h (o + j) (by omega)
@@ -331,7 +327,7 @@ public theorem toNat_c0_c1 (hi lo : UInt64) (hh : hi.toNat < 10 ^ 19) :
     exact Nat.lt_trans h1 h2
   have hl := lo.toNat_lt
   have hml := (hi * ten19).toNat_lt
-  rw [UInt64.toNat_add (UInt64.mulHi hi ten19), toNat_ite_01', UInt64.toNat_add]
+  rw [UInt64.toNat_add (UInt64.mulHi hi ten19), toNat_ite_01, UInt64.toNat_add]
   by_cases hc : hi * ten19 + lo < lo
   · rw [ite_eq_left hc]
     rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add] at hc
@@ -598,7 +594,7 @@ public theorem div19_check (r x q : UInt64)
     rw [UInt64.toNat_sub]; omega
   have hr2 : (x - q * ten19).toNat < 10 ^ 19 := by
     rw [UInt64.lt_iff_toNat_lt, ten19_toNat] at h2; exact h2
-  rw [← h1, UInt64.toNat_add, toNat_ite_01']
+  rw [← h1, UInt64.toNat_add, toNat_ite_01]
   have hml := (q * ten19).toNat_lt
   by_cases hc : x < x - q * ten19
   · rw [ite_eq_left hc]
@@ -992,7 +988,7 @@ public theorem decimalPows_spec (n fuel : Nat) (acc : Array BigNat) (hne : 0 < a
         rw [Array.back!, getElem!_pos acc _ (by omega)]
       obtain ⟨hv, hn⟩ := hacc (acc.size - 1) (by omega)
       rw [← hb] at hv hn
-      obtain ⟨mv, mn⟩ := val_mul acc.back! acc.back! hn hn hok1
+      obtain ⟨mv, mn⟩ := mul_spec acc.back! acc.back! hn hn hok1
       intro j hj
       rw [Array.size_push] at hj
       rw [Array.getElem_push]
@@ -1022,7 +1018,7 @@ public theorem decimalPows_ok (n fuel : Nat) (acc : Array BigNat) (hne : 0 < acc
       rw [← hb] at hv hn
       have hok1 := mul_ok acc.back! acc.back! hn hn (by omega)
       refine ⟨hok1, ih _ (by simp) ?_⟩
-      obtain ⟨mv, mn⟩ := val_mul acc.back! acc.back! hn hn hok1
+      obtain ⟨mv, mn⟩ := mul_spec acc.back! acc.back! hn hn hok1
       intro j hj
       rw [Array.size_push] at hj
       rw [Array.getElem_push]
@@ -1398,7 +1394,7 @@ public theorem pow5Word_toNat (k : Nat) (hk : k ≤ 27) : (pow5Word k).toNat = 5
 /-- The product of normalized numbers has at most the sum of their digit counts. -/
 public theorem n_mul_le (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) (hok : (mul a b).ok) :
     (mul a b).get.n ≤ a.n + b.n := by
-  obtain ⟨v, nm⟩ := val_mul a b ha hb hok
+  obtain ⟨v, nm⟩ := mul_spec a b ha hb hok
   refine (mul a b).get.n_le_of_val_lt nm _ ?_
   rw [v, Nat.mul_add, Nat.pow_add]
   exact Nat.mul_lt_mul_of_lt_of_le a.val_lt (Nat.le_of_lt b.val_lt) (Nat.two_pow_pos _)
@@ -1428,7 +1424,7 @@ public theorem parsePows_spec (fuel e : Nat) (hok : (parsePows fuel e).ok) :
         split
         · simp only [Res.bind_get, Res.bind_ok]
           intro ⟨hok3, hok4⟩
-          obtain ⟨sv, sn⟩ := val_mul p p pn pn hok3
+          obtain ⟨sv, sn⟩ := mul_spec p p pn pn hok3
           revert hok4
           split
           · simp only [Res.bind_get, Res.bind_ok, Res.pure_get]
@@ -1515,9 +1511,9 @@ public theorem ofDigitsRec_spec (pows : Array (BigNat × Nat)) (hp : PowsInv pow
         · next hs =>
           simp only [Res.bind_get, Res.bind_ok]
           intro ⟨hok4, hok5, hok6⟩
-          obtain ⟨mv, mn⟩ := val_mul x p hn pn hok4
+          obtain ⟨mv, mn⟩ := mul_spec x p hn pn hok4
           obtain ⟨sv, sn⟩ := val_shiftLeft _ _ hok5
-          obtain ⟨av, an⟩ := val_add _ y hok6
+          obtain ⟨av, an⟩ := add_spec _ y hok6
           refine ⟨?_, an⟩
           rw [av, sv, mv, hv, lv, pv, toUSize_toNat_of_lt_maxBytes e hs.1, Nat.mul_assoc,
             ← Nat.mul_pow]

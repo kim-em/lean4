@@ -219,7 +219,7 @@ public theorem mulO_spec {a b c : BigNat} (ha : a.IsNorm) (hb : b.IsNorm) (h : m
   split at h
   · rename_i hfit
     obtain rfl := Option.some.inj h
-    exact val_mul a b ha hb (mul_ok a b ha hb hfit)
+    exact mul_spec a b ha hb (mul_ok a b ha hb hfit)
   · exact absurd h (by simp)
 
 public theorem addO_spec {a b c : BigNat} (h : addO a b = some c) :
@@ -228,7 +228,7 @@ public theorem addO_spec {a b c : BigNat} (h : addO a b = some c) :
   split at h
   · rename_i hfit
     obtain rfl := Option.some.inj h
-    exact val_add a b (add_ok a b hfit)
+    exact add_spec a b (add_ok a b hfit)
   · exact absurd h (by simp)
 
 public theorem addMulO_spec {a q b c : BigNat} (hq : q.IsNorm) (hb : b.IsNorm)
@@ -719,8 +719,8 @@ public theorem applySplit_post (M : BigMat) (α β a b : BigNat) (p : USize) (x 
   simp only [Bool.or_eq_true, beq_iff_eq, not_or, cmp_spec _ _ nX nX', cmp_spec _ _ nY nY',
     Nat.compare_eq_lt, Nat.not_lt] at hc
   obtain ⟨hc1, hc2⟩ := hc
-  obtain ⟨vx, nx⟩ := val_sub X X' nX nX'
-  obtain ⟨vy, ny⟩ := val_sub Y Y' nY nY'
+  obtain ⟨vx, nx⟩ := sub_spec X X' nX nX'
+  obtain ⟨vy, ny⟩ := sub_spec Y Y' nY nY'
   refine ⟨hOk', nx, ny, ?_⟩
   simp only
   rw [vx, vy]
