@@ -394,7 +394,41 @@ public theorem MulRec.n_full_le {N : Nat} (rec : MulRec N) (x y h hN) :
   have h3 := n_prodBuf x y h
   simp only [MulRec.full]; omega
 
-set_option maxHeartbeats 1000000 in
+/--
+The recombination step of Karatsuba's method on `c[co, co + 2 n)` with `n = m + h`, which holds
+`z0 = a0 b0` in its low `2 m` digits and `z2 = a1 b1` above: adds `z0 + z2 - t` at digit `m` if
+`sa = sb`, else `z0 + z2 + t`, where `t = |a0 - a1| |b0 - b1|`.
+-/
+@[inline, expose] public def karaCombine (c : BigNat) (co m h n : USize) (t : BigNat) (sa sb : Bool)
+    (hmh : h.toNat ≤ m.toNat ∧ m.toNat ≤ h.toNat + 1) (hh : 2 ≤ h.toNat)
+    (hnm : n.toNat = m.toNat + h.toNat) (hc : co.toNat + 2 * n.toNat ≤ c.n) (ht : t.n = 2 * m.toNat) :
+    {c' : BigNat // c'.n = c.n} :=
+  have ecm : (co + m).toNat = co.toNat + m.toNat := c.add_toNat (by omega)
+  have e2m : (m + m).toNat = 2 * m.toNat := (c.add_toNat (by omega)).trans (by omega)
+  have e2m1 : (m + m + 1).toNat = 2 * m.toNat + 1 := by
+    rw [toNat_succ_of_lt_size (by have := c.n_small; omega), e2m]
+  have ecmm : (co + m + m).toNat = co.toNat + 2 * m.toNat := by
+    rw [c.add_toNat (by rw [ecm]; omega), ecm]; omega
+  have e2h : (h + h).toNat = 2 * h.toNat := (c.add_toNat (by omega)).trans (by omega)
+  have enh : (n + h).toNat = n.toNat + h.toNat := c.add_toNat (by omega)
+  have hz1 : (m + m + 1).toNat * 8 ≤ maxBytes := by have := c.n_le; omega
+  let w0 := copyWin (zeros (m + m + 1) hz1) 0 c co (m + m) (by omega)
+    (by rw [n_zeros, e2m1, e2m, USize.toNat_zero]; omega)
+  have hw0 : w0.n = 2 * m.toNat + 1 := by simp only [w0, n_copyWin, n_zeros, e2m1]
+  let w1 := addWin w0 0 (m + m + 1) (by rw [hw0, e2m1, USize.toNat_zero]; omega) c (co + m + m) (h + h)
+    (by rw [ecmm, e2h]; omega) (by rw [e2h, e2m1]; omega) 0 (by simp) 0
+  have hw1 : w1.n = 2 * m.toNat + 1 := by simp only [w1, n_addWin, hw0]
+  let w2 :=
+    if sa = sb then
+      subWin w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t 0 (m + m) (by rw [ht, e2m, USize.toNat_zero]; omega)
+        (by rw [e2m, e2m1]; omega) 0 (by simp) 0
+    else
+      addWin w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t 0 (m + m) (by rw [ht, e2m, USize.toNat_zero]; omega)
+        (by rw [e2m, e2m1]; omega) 0 (by simp) 0
+  have hw2 : w2.n = 2 * m.toNat + 1 := by simp only [w2]; split <;> simp only [n_addWin, n_subWin, hw1]
+  ⟨addWin c (co + m) (n + h) (by rw [ecm, enh]; omega) w2 0 (m + m + 1)
+    (by rw [hw2, e2m1, USize.toNat_zero]; omega) (by rw [e2m1, enh]; omega) 0 (by simp) 0, by rw [n_addWin]⟩
+
 /--
 Karatsuba multiplication of `a[ao, ao + n)` and `b[bo, bo + n)` into `c[co, co + 2 n)`:
 `a * b = z0 + (z0 + z2 - (a0 - a1) (b0 - b1)) X + z2 X^2`.
@@ -416,12 +450,8 @@ Karatsuba multiplication of `a[ao, ao + n)` and `b[bo, bo + n)` into `c[co, co +
   have ebm : (bo + m).toNat = bo.toNat + m.toNat := b.add_toNat (by omega)
   have ecm : (co + m).toNat = co.toNat + m.toNat := c.add_toNat (by omega)
   have e2m : (m + m).toNat = 2 * m.toNat := (c.add_toNat (by omega)).trans (by omega)
-  have e2m1 : (m + m + 1).toNat = 2 * m.toNat + 1 := by
-    rw [toNat_succ_of_lt_size (by have := c.n_small; omega), e2m]
   have ecmm : (co + m + m).toNat = co.toNat + 2 * m.toNat := by
     rw [c.add_toNat (by rw [ecm]; omega), ecm]; omega
-  have e2h : (h + h).toNat = 2 * h.toNat := (c.add_toNat (by omega)).trans (by omega)
-  have enh : (n + h).toNat = n.toNat + h.toNat := c.add_toNat (by omega)
   let sa := ltHalves a ao m h ham hmh
   let sb := ltHalves b bo m h hbm hmh
   let da := absDiffHalves a ao m h ham hmh.1 sa
@@ -432,25 +462,10 @@ Karatsuba multiplication of `a[ao, ao + n)` and `b[bo, bo + n)` into `c[co, co +
   have hz : (m + m).toNat * 8 ≤ maxBytes := by have := c.n_le; omega
   let t := rec da 0 m (by rw [n_absDiffHalves, USize.toNat_zero]; omega) db 0 m (by rw [n_absDiffHalves, USize.toNat_zero]; omega) (zeros (m + m) hz) 0
     (by rw [n_zeros, e2m, USize.toNat_zero]; omega) (by omega)
-  have hz1 : (m + m + 1).toNat * 8 ≤ maxBytes := by have := c.n_le; omega
-  let w0 := copyWin (zeros (m + m + 1) hz1) 0 c2.1 co (m + m) (by rw [c2.2, c1.2]; omega)
-    (by rw [n_zeros, e2m1, e2m, USize.toNat_zero]; omega)
-  have hw0 : w0.n = 2 * m.toNat + 1 := by simp only [w0, n_copyWin, n_zeros, e2m1]
-  let w1 := addWin w0 0 (m + m + 1) (by rw [hw0, e2m1, USize.toNat_zero]; omega) c2.1 (co + m + m) (h + h)
-    (by rw [c2.2, c1.2, ecmm, e2h]; omega) (by rw [e2h, e2m1]; omega) 0 (by simp) 0
-  have hw1 : w1.n = 2 * m.toNat + 1 := by simp only [w1, n_addWin, hw0]
-  let w2 :=
-    if sa = sb then
-      subWin w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t.1 0 (m + m) (by rw [t.2, n_zeros, e2m, USize.toNat_zero]; omega)
-        (by rw [e2m, e2m1]; omega) 0 (by simp) 0
-    else
-      addWin w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t.1 0 (m + m) (by rw [t.2, n_zeros, e2m, USize.toNat_zero]; omega)
-        (by rw [e2m, e2m1]; omega) 0 (by simp) 0
-  have hw2 : w2.n = 2 * m.toNat + 1 := by simp only [w2]; split <;> simp only [n_addWin, n_subWin, hw1]
-  ⟨addWin c2.1 (co + m) (n + h) (by rw [c2.2, c1.2, ecm, enh]; omega) w2 0 (m + m + 1)
-    (by rw [hw2, e2m1, USize.toNat_zero]; omega) (by rw [e2m1, enh]; omega) 0 (by simp) 0, by rw [n_addWin, c2.2, c1.2]⟩
+  let r := karaCombine c2.1 co m h n t.1 sa sb hmh (by omega) (by omega) (by rw [c2.2, c1.2]; exact hc)
+    (by rw [t.2, n_zeros, e2m])
+  ⟨r.1, by rw [r.2, c2.2, c1.2]⟩
 
-set_option maxHeartbeats 1000000 in
 /-- Toom-3 multiplication of `a[ao, ao + n)` and `b[bo, bo + n)` into `c[co, co + 2 n)`, with the
 evaluation points `0, 1, -1, 2, ∞`. -/
 @[inline, expose] public def toom3Into {n : USize} (rec : MulRec (2 * n.toNat)) (a : BigNat) (ao : USize)
@@ -513,7 +528,6 @@ public theorem toom4_split (n : USize) (c : BigNat) (hn : n.toNat ≤ c.n) :
   have e4 : (4 : USize).toNat = 4 := usize_lit_toNat 4 (by decide)
   rw [USize.toNat_div, e4, toNat_add_of_lt_size (by have := c.n_small; rw [e3]; omega), e3]
 
-set_option maxHeartbeats 1000000 in
 /-- Toom-4 multiplication of `a[ao, ao + n)` and `b[bo, bo + n)` into `c[co, co + 2 n)`, with the
 evaluation points `0, 1, -1, 2, -2, 1/2, ∞`. -/
 @[inline, expose] public def toom4Into {n : USize} (rec : MulRec (2 * n.toNat)) (a : BigNat) (ao : USize)

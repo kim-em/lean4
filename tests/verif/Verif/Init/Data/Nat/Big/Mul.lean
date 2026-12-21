@@ -136,14 +136,115 @@ public theorem kara_key (A0 A1 B0 B1 L H X : Nat) (h : L + X * H = A0 * B0 + X *
     (A0 + X * A1) * (B0 + X * B1) = L + X * (H + (A0 * B1 + A1 * B0)) := by
   grind
 
+public theorem karaCombine_spec (c : BigNat) (co m h n : USize) (t : BigNat) (sa sb : Bool)
+    (hmh hh hnm hc ht) (A0 A1 B0 B1 : Nat) (lA0 : A0 < 2 ^ (64 * m.toNat))
+    (lA1 : A1 < 2 ^ (64 * h.toNat)) (lB0 : B0 < 2 ^ (64 * m.toNat)) (lB1 : B1 < 2 ^ (64 * h.toNat))
+    (h1 : c.valFrom co.toNat (2 * m.toNat) = A0 * B0)
+    (h2 : c.valFrom (co.toNat + 2 * m.toNat) (2 * h.toNat) = A1 * B1)
+    (hsa : sa = decide (A0 < A1)) (hsb : sb = decide (B0 < B1))
+    (h3 : t.valFrom 0 (2 * m.toNat) =
+      (if sa then A1 - A0 else A0 - A1) * (if sb then B1 - B0 else B0 - B1))
+    (hlt : (A0 + 2 ^ (64 * m.toNat) * A1) * (B0 + 2 ^ (64 * m.toNat) * B1) <
+      2 ^ (64 * (n.toNat + n.toNat))) :
+    (karaCombine c co m h n t sa sb hmh hh hnm hc ht).1.valFrom co.toNat (2 * n.toNat) =
+        (A0 + 2 ^ (64 * m.toNat) * A1) * (B0 + 2 ^ (64 * m.toNat) * B1) ∧
+      Frame c (karaCombine c co m h n t sa sb hmh hh hnm hc ht).1 co.toNat (2 * n.toNat) := by
+  unfold karaCombine
+  extract_lets ecm e2m e2m1 ecmm e2h enh hz1 w0 hw0 w1 hw1 w2 hw2
+  dsimp only
+  have g0 := copyWin_spec (zeros (m + m + 1) hz1) 0 c co (m + m) (by omega)
+    (by rw [n_zeros, e2m1, e2m, USize.toNat_zero]; omega)
+  simp only [e2m, USize.toNat_zero] at g0
+  have g1 := addWin_spec w0 0 (m + m + 1) (by rw [hw0, e2m1, USize.toNat_zero]; omega) c
+    (co + m + m) (h + h) (by rw [ecmm, e2h]; omega) (by rw [e2h, e2m1]; omega) 0 (by simp) 0
+    (by simp)
+  simp only [e2m1, ecmm, e2h, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
+    Nat.mul_zero, Nat.pow_zero, Nat.one_mul] at g1
+  have lA1' : A1 < 2 ^ (64 * m.toNat) :=
+    Nat.lt_of_lt_of_le lA1 (Nat.pow_le_pow_right (by omega) (by omega))
+  have lB1' : B1 < 2 ^ (64 * m.toNat) :=
+    Nat.lt_of_lt_of_le lB1 (Nat.pow_le_pow_right (by omega) (by omega))
+  have hQ : 2 ^ (64 * (2 * m.toNat + 1)) = 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * 2 ^ 64 := by
+    rw [← Nat.pow_add, ← Nat.pow_add]; congr 1; omega
+  have lP : ∀ x y z w : Nat, x < 2 ^ (64 * m.toNat) → y < 2 ^ (64 * m.toNat) →
+      z < 2 ^ (64 * m.toNat) → w < 2 ^ (64 * m.toNat) →
+      x * y + z * w < 2 ^ (64 * (2 * m.toNat + 1)) := by
+    intro x y z w hx hy hz hw
+    rw [hQ]
+    have := Nat.mul_lt_mul_of_lt_of_lt hx hy
+    have := Nat.mul_lt_mul_of_lt_of_lt hz hw
+    have : 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * 2 ≤ 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * 2 ^ 64 :=
+      Nat.mul_le_mul_left _ (by decide)
+    omega
+  -- `w0` holds `A0 B0`, `w1` holds `A0 B0 + A1 B1`
+  have ew0 : w0.valFrom 0 (2 * m.toNat + 1) = A0 * B0 := by
+    rw [BigNat.valFrom, g0.1, h1, g0.2 _ (by omega), BigNat.digit_zeros]
+    simp
+  rw [ew0, h2, Nat.mod_eq_of_lt (lP _ _ _ _ lA0 lB0 lA1' lB1')] at g1
+  obtain ⟨km1, km2⟩ := kara_mid A0 A1 B0 B1
+  have ew2 : w2.valFrom 0 (2 * m.toNat + 1) = A0 * B1 + A1 * B0 := by
+    simp only [w2]
+    split
+    · next hs =>
+      have g2 := (subWin_spec w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t 0
+        (m + m) (by rw [ht, e2m, USize.toNat_zero]; omega) (by rw [e2m, e2m1]; omega) 0
+        (by simp) 0 (by simp)).1
+      simp only [e2m1, e2m, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
+        Nat.mul_zero, Nat.pow_zero, Nat.one_mul] at g2
+      rw [h3, g1.1] at g2
+      rw [hsa, hsb] at hs
+      have := km1 (by simpa using hs)
+      rw [hsa, hsb] at g2
+      simp only [decide_eq_true_eq] at g2
+      apply eq_of_add_mod (BigNat.valFrom_lt _ _ _) _ (g2.trans this.symm)
+      rw [this]; exact lP _ _ _ _ lA0 lB0 lA1' lB1'
+    · next hs =>
+      have g2 := (addWin_spec w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t 0
+        (m + m) (by rw [ht, e2m, USize.toNat_zero]; omega) (by rw [e2m, e2m1]; omega) 0
+        (by simp) 0 (by simp)).1
+      simp only [e2m1, e2m, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
+        Nat.mul_zero, Nat.pow_zero, Nat.one_mul] at g2
+      rw [h3, g1.1] at g2
+      rw [hsa, hsb] at hs
+      have := km2 (by simpa using hs)
+      rw [hsa, hsb] at g2
+      simp only [decide_eq_true_eq] at g2
+      rw [g2, ← this, Nat.mod_eq_of_lt (lP _ _ _ _ lA0 lB1' lA1' lB0)]
+  have g3 := addWin_spec c (co + m) (n + h) (by rw [ecm, enh]; omega) w2 0 (m + m + 1)
+    (by rw [hw2, e2m1, USize.toNat_zero]; omega) (by rw [e2m1, enh]; omega) 0 (by simp) 0 (by simp)
+  simp only [e2m1, ecm, enh, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
+    Nat.mul_zero, Nat.pow_zero, Nat.one_mul, ew2] at g3
+  obtain ⟨g3, f3⟩ := g3
+  generalize addWin c (co + m) (n + h) _ w2 0 (m + m + 1) _ _ 0 _ 0 = r at g3 f3 ⊢
+  have hR := r.valFrom_add co.toNat m.toNat (n.toNat + h.toNat)
+  have hC := c.valFrom_add co.toNat m.toNat (n.toNat + h.toNat)
+  have hC' := c.valFrom_add co.toNat (2 * m.toNat) (2 * h.toNat)
+  rw [show m.toNat + (n.toNat + h.toNat) = 2 * n.toNat by omega] at hR hC
+  rw [show 2 * m.toNat + 2 * h.toNat = 2 * n.toNat by omega, h1, h2] at hC'
+  have hL : r.valFrom co.toNat m.toNat = c.valFrom co.toNat m.toNat := f3.valFrom _ _ (by omega)
+  refine ⟨?_, f3.mono (by omega)⟩
+  rw [hR, hL, g3]
+  generalize c.valFrom co.toNat m.toNat = L at *
+  generalize c.valFrom (co.toNat + m.toNat) (n.toNat + h.toNat) = H at *
+  have hX2 : 2 ^ (64 * (2 * m.toNat)) = 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) := by
+    rw [← Nat.pow_add, show 64 * m.toNat + 64 * m.toNat = 64 * (2 * m.toNat) by omega]
+  have key : (A0 + 2 ^ (64 * m.toNat) * A1) * (B0 + 2 ^ (64 * m.toNat) * B1) =
+      L + 2 ^ (64 * m.toNat) * (H + (A0 * B1 + A1 * B0)) := by
+    have : L + 2 ^ (64 * m.toNat) * H = A0 * B0 + 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * (A1 * B1) := by
+      rw [← hC, hC', hX2]
+    exact kara_key _ _ _ _ _ _ _ this
+  rw [key] at hlt ⊢
+  rw [Nat.mod_eq_of_lt]
+  rw [show 64 * (n.toNat + n.toNat) = 64 * m.toNat + 64 * (n.toNat + h.toNat) by omega, Nat.pow_add] at hlt
+  exact lt_of_add_mul_lt hlt
+
 public theorem karaInto_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : rec.Spec) (a : BigNat)
     (ao : USize) (ha) (b : BigNat) (bo : USize) (hb) (c : BigNat) (co : USize) (hc hn) :
     (karaInto rec a ao ha b bo hb c co hc hn).1.valFrom co.toNat (2 * n.toNat) =
         a.valFrom ao.toNat n.toNat * b.valFrom bo.toNat n.toNat ∧
       Frame c (karaInto rec a ao ha b bo hb c co hc hn).1 co.toNat (2 * n.toNat) := by
   unfold karaInto
-  extract_lets hh hm h m eh em ham hbm hmh eam ebm ecm e2m e2m1 ecmm e2h enh sa sb da db c1 c2 hz t
-    hz1 w0 hw0 w1 hw1 w2 hw2
+  extract_lets hh hm h m eh em ham hbm hmh eam ebm ecm e2m ecmm sa sb da db c1 c2 hz t r
   dsimp only
   -- the values of the halves
   have hsa : sa = decide (a.valFrom ao.toNat m.toNat < a.valFrom (ao.toNat + m.toNat) h.toNat) :=
@@ -162,114 +263,25 @@ public theorem karaInto_spec {n : USize} (rec : MulRec (2 * n.toNat)) (hrec : re
   have h3 : t.1.valFrom (0 : USize).toNat (m.toNat + m.toNat) =
         da.valFrom (0 : USize).toNat m.toNat * db.valFrom (0 : USize).toNat m.toNat ∧
       Frame (zeros (m + m) hz) t.1 (0 : USize).toNat (m.toNat + m.toNat) := hrec _ _ _ _ _ _ _ _ _ _ _ _
-  simp only [ecmm, eam, ebm, USize.toNat_zero, ← Nat.two_mul] at h2 h3
+  simp only [ecmm, eam, ebm, USize.toNat_zero, ← Nat.two_mul] at h1 h2 h3
   obtain ⟨h1, f1⟩ := h1
   obtain ⟨h2, f2⟩ := h2
   obtain ⟨h3, -⟩ := h3
-  -- the middle coefficient
-  have g0 := copyWin_spec (zeros (m + m + 1) hz1) 0 c2.1 co (m + m) (by rw [c2.2, c1.2]; omega)
-    (by rw [n_zeros, e2m1, e2m, USize.toNat_zero]; omega)
-  simp only [e2m, USize.toNat_zero] at g0
-  have g1 := addWin_spec w0 0 (m + m + 1) (by rw [hw0, e2m1, USize.toNat_zero]; omega) c2.1
-    (co + m + m) (h + h) (by rw [c2.2, c1.2, ecmm, e2h]; omega) (by rw [e2h, e2m1]; omega) 0 (by simp) 0
-    (by simp)
-  simp only [e2m1, ecmm, e2h, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
-    Nat.mul_zero, Nat.pow_zero, Nat.one_mul] at g1
-  generalize hA0 : a.valFrom ao.toNat m.toNat = A0 at *
-  generalize hA1 : a.valFrom (ao.toNat + m.toNat) h.toNat = A1 at *
-  generalize hB0 : b.valFrom bo.toNat m.toNat = B0 at *
-  generalize hB1 : b.valFrom (bo.toNat + m.toNat) h.toNat = B1 at *
-  have lA0 : A0 < 2 ^ (64 * m.toNat) := hA0 ▸ a.valFrom_lt _ _
-  have lB0 : B0 < 2 ^ (64 * m.toNat) := hB0 ▸ b.valFrom_lt _ _
-  have lA1 : A1 < 2 ^ (64 * m.toNat) := hA1 ▸ Nat.lt_of_lt_of_le (a.valFrom_lt _ _)
-    (Nat.pow_le_pow_right (by omega) (by omega))
-  have lB1 : B1 < 2 ^ (64 * m.toNat) := hB1 ▸ Nat.lt_of_lt_of_le (b.valFrom_lt _ _)
-    (Nat.pow_le_pow_right (by omega) (by omega))
-  have hQ : 2 ^ (64 * (2 * m.toNat + 1)) = 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * 2 ^ 64 := by
-    rw [← Nat.pow_add, ← Nat.pow_add]; congr 1; omega
-  have lP : ∀ x y z w : Nat, x < 2 ^ (64 * m.toNat) → y < 2 ^ (64 * m.toNat) →
-      z < 2 ^ (64 * m.toNat) → w < 2 ^ (64 * m.toNat) →
-      x * y + z * w < 2 ^ (64 * (2 * m.toNat + 1)) := by
-    intro x y z w hx hy hz hw
-    rw [hQ]
-    have := Nat.mul_lt_mul_of_lt_of_lt hx hy
-    have := Nat.mul_lt_mul_of_lt_of_lt hz hw
-    have : 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * 2 ≤ 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * 2 ^ 64 :=
-      Nat.mul_le_mul_left _ (by decide)
-    omega
-  -- `w0` holds `A0 B0`, `w1` holds `A0 B0 + A1 B1`
-  have ew0 : w0.valFrom 0 (2 * m.toNat + 1) = A0 * B0 := by
-    rw [BigNat.valFrom, g0.1, (f2.valFrom co.toNat (2 * m.toNat) (by omega)),
-      show 2 * m.toNat = m.toNat + m.toNat by omega, h1, g0.2 _ (by omega), BigNat.digit_zeros]
-    simp
-  rw [ew0, h2, Nat.mod_eq_of_lt (lP _ _ _ _ lA0 lB0 lA1 lB1)] at g1
-  obtain ⟨km1, km2⟩ := kara_mid A0 A1 B0 B1
-  have ew2 : w2.valFrom 0 (2 * m.toNat + 1) = A0 * B1 + A1 * B0 := by
-    simp only [w2]
-    split
-    · next hs =>
-      have g2 := (subWin_spec w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t.1 0
-        (m + m) (by rw [t.2, n_zeros, e2m, USize.toNat_zero]; omega) (by rw [e2m, e2m1]; omega) 0
-        (by simp) 0 (by simp)).1
-      simp only [e2m1, e2m, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
-        Nat.mul_zero, Nat.pow_zero, Nat.one_mul] at g2
-      rw [h3, hda, hdb, g1.1] at g2
-      rw [hsa, hsb] at hs
-      have := km1 (by simpa using hs)
-      rw [hsa, hsb] at g2
-      simp only [decide_eq_true_eq] at g2
-      apply eq_of_add_mod (BigNat.valFrom_lt _ _ _) _ (g2.trans this.symm)
-      rw [this]; exact lP _ _ _ _ lA0 lB0 lA1 lB1
-    · next hs =>
-      have g2 := (addWin_spec w1 0 (m + m + 1) (by rw [hw1, e2m1, USize.toNat_zero]; omega) t.1 0
-        (m + m) (by rw [t.2, n_zeros, e2m, USize.toNat_zero]; omega) (by rw [e2m, e2m1]; omega) 0
-        (by simp) 0 (by simp)).1
-      simp only [e2m1, e2m, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
-        Nat.mul_zero, Nat.pow_zero, Nat.one_mul] at g2
-      rw [h3, hda, hdb, g1.1] at g2
-      rw [hsa, hsb] at hs
-      have := km2 (by simpa using hs)
-      rw [hsa, hsb] at g2
-      simp only [decide_eq_true_eq] at g2
-      rw [g2, ← this, Nat.mod_eq_of_lt (lP _ _ _ _ lA0 lB1 lA1 lB0)]
-  have g3 := addWin_spec c2.1 (co + m) (n + h) (by rw [c2.2, c1.2, ecm, enh]; omega) w2 0 (m + m + 1)
-    (by rw [hw2, e2m1, USize.toNat_zero]; omega) (by rw [e2m1, enh]; omega) 0 (by simp) 0 (by simp)
-  simp only [e2m1, ecm, enh, USize.toNat_zero, UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero,
-    Nat.mul_zero, Nat.pow_zero, Nat.one_mul, ew2] at g3
-  obtain ⟨g3, f3⟩ := g3
-  generalize addWin c2.1 (co + m) (n + h) _ w2 0 (m + m + 1) _ _ 0 _ 0 = r at g3 f3 ⊢
-  have hnm : n.toNat = m.toNat + h.toNat := by omega
   have hA := a.valFrom_add ao.toNat m.toNat h.toNat
   have hB := b.valFrom_add bo.toNat m.toNat h.toNat
-  rw [← hnm, hA0, hA1] at hA
-  rw [← hnm, hB0, hB1] at hB
-  have hR := r.valFrom_add co.toNat m.toNat (n.toNat + h.toNat)
-  have hC := c2.1.valFrom_add co.toNat m.toNat (n.toNat + h.toNat)
-  have hC' := c2.1.valFrom_add co.toNat (2 * m.toNat) (2 * h.toNat)
-  rw [show m.toNat + (n.toNat + h.toNat) = 2 * n.toNat by omega] at hR hC
-  rw [show 2 * m.toNat + 2 * h.toNat = 2 * n.toNat by omega, f2.valFrom co.toNat (2 * m.toNat) (by omega),
-    show 2 * m.toNat = m.toNat + m.toNat by omega, h1, ← Nat.two_mul, h2] at hC'
-  have hL : r.valFrom co.toNat m.toNat = c2.1.valFrom co.toNat m.toNat := f3.valFrom _ _ (by omega)
+  have hnm : n.toNat = m.toNat + h.toNat := by omega
+  rw [← hnm] at hA hB
   have hlt := valFrom_mul_lt a b ao.toNat bo.toNat n.toNat n.toNat
   rw [hA, hB] at hlt
-  refine ⟨?_, ?_⟩
-  · rw [hR, hL, g3, hA, hB]
-    generalize c2.1.valFrom co.toNat m.toNat = L at *
-    generalize c2.1.valFrom (co.toNat + m.toNat) (n.toNat + h.toNat) = H at *
-    have hX2 : 2 ^ (64 * (2 * m.toNat)) = 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) := by
-      rw [← Nat.pow_add, show 64 * m.toNat + 64 * m.toNat = 64 * (2 * m.toNat) by omega]
-    have key : (A0 + 2 ^ (64 * m.toNat) * A1) * (B0 + 2 ^ (64 * m.toNat) * B1) =
-        L + 2 ^ (64 * m.toNat) * (H + (A0 * B1 + A1 * B0)) := by
-      have : L + 2 ^ (64 * m.toNat) * H = A0 * B0 + 2 ^ (64 * m.toNat) * 2 ^ (64 * m.toNat) * (A1 * B1) := by
-        rw [← hC, hC', hX2]
-      exact kara_key _ _ _ _ _ _ _ this
-    rw [key] at hlt ⊢
-    rw [Nat.mod_eq_of_lt]
-    rw [show 64 * (n.toNat + n.toNat) = 64 * m.toNat + 64 * (n.toNat + h.toNat) by omega, Nat.pow_add] at hlt
-    exact lt_of_add_mul_lt hlt
-  · exact (f1.mono (o' := co.toNat) (l' := 2 * n.toNat) (by omega)).trans
-      ((f2.mono (o' := co.toNat) (l' := 2 * n.toNat) (by omega)).trans
-        (f3.mono (o' := co.toNat) (l' := 2 * n.toNat) (by omega)) (by omega)) (by omega)
+  have h1' : c2.1.valFrom co.toNat (2 * m.toNat) =
+      a.valFrom ao.toNat m.toNat * b.valFrom bo.toNat m.toNat := by
+    rw [f2.valFrom co.toNat (2 * m.toNat) (by omega), h1]
+  obtain ⟨v, fr⟩ := karaCombine_spec c2.1 co m h n t.1 sa sb hmh _ _ _ _ _ _ _ _
+    (a.valFrom_lt _ _) (a.valFrom_lt _ _) (b.valFrom_lt _ _) (b.valFrom_lt _ _) h1' h2 hsa hsb
+    (by rw [h3, hda, hdb]) hlt
+  refine ⟨by rw [v, hA, hB], ?_⟩
+  exact (f1.mono (o' := co.toNat) (l' := 2 * n.toNat) (by omega)).trans
+    ((f2.mono (o' := co.toNat) (l' := 2 * n.toNat) (by omega)).trans fr (by omega)) (by omega)
 
 public theorem slice_val_eq (a : BigNat) (lo hi : USize) {l : Nat} (hl : lo.toNat + l ≤ a.n)
     (hhi : hi.toNat = lo.toNat + l) :
