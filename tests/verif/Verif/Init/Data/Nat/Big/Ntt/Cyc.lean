@@ -420,6 +420,9 @@ public theorem nttMulCyc_spec (x y : BigNat) (r k bits : Nat) (c : BigNat)
     obtain ⟨hfit, hx0, hy0, hcxL, hcyL, hkm, hwm⟩ := hf
     have hdvd := nttCycFits_dvd hfit
     obtain ⟨hr3, hr4, hk6, hk32, hb0, hb124, hbits⟩ := nttCycFits_spec hfit
+    rw [Nat.shiftLeft_eq, Nat.one_mul] at hcxL hcyL
+    replace hkm := (nttBufFits_iff k r hk32 hr4).mp hkm
+    replace hwm := (cycWordsFit_iff k bits hk32 hb124).mp hwm
     refine ⟨BigNat.isNorm_normalize _, ?_⟩
     rw [BigNat.val_normalize]
     have hm16 := maxBytes_mul16
@@ -440,7 +443,7 @@ public theorem nttMulCyc_spec (x y : BigNat) (r k bits : Nat) (c : BigNat)
     have hcxb : (nttCount x.n bits) * bits ≤ 2 ^ k * 124 := Nat.mul_le_mul hcxL hb124
     have hcyb : (nttCount y.n bits) * bits ≤ 2 ^ k * 124 := Nat.mul_le_mul hcyL hb124
     have hks : 2 ^ k < USize.size := by lia
-    have ehalf : (USize.ofNat (2 ^ (k - 1))).toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' (by lia)
+    have ehalf : (pow2USize (k - 1)).toNat = 2 ^ (k - 1) := pow2USize_toNat _ (by lia) (by lia)
     have ebits : bits.toUInt64.toNat = bits := by
       show (UInt64.ofNat bits).toNat = bits
       exact UInt64.toNat_ofNat_of_lt' (by have : UInt64.size = 18446744073709551616 := rfl; lia)
@@ -453,19 +456,22 @@ public theorem nttMulCyc_spec (x y : BigNat) (r k bits : Nat) (c : BigNat)
       lia
     have ecx : (USize.ofNat (nttCount x.n bits)).toNat = (nttCount x.n bits) := USize.toNat_ofNat_of_lt' hcxs
     have ecy : (USize.ofNat (nttCount y.n bits)).toNat = (nttCount y.n bits) := USize.toNat_ofNat_of_lt' hcys
-    have hw : bits * 2 ^ k / 64 + 4 < USize.size := by lia
+    have ecw := cycWords_toNat k bits hk32 hb124
+    have hw : (cycWords k bits).toNat < USize.size := by lia
+    have ecw' : (cycWords k bits).toUSize.toNat = bits * 2 ^ k / 64 + 4 := by
+      rw [toNat_toUSize_of_lt' _ hw, ecw]
     have key := nttMulCyc_core x 0 x.usize (by simp [usize_toNat]) y 0 y.usize (by simp [usize_toNat])
       false bits.toUInt64 (USize.ofNat bits) (USize.ofNat (nttCount x.n bits)) (USize.ofNat (nttCount y.n bits)) k
-      (USize.ofNat (2 ^ (k - 1))) (by rw [ehalf]; lia) (by rw [ehalf]; exact Nat.two_pow_pos _) r
-      (zeros (USize.ofNat (2 ^ k * r)) (by rw [USize.toNat_ofNat_of_lt' (by lia)]; lia))
-      (zeros (USize.ofNat (bits * 2 ^ k / 64 + 4)) (by rw [USize.toNat_ofNat_of_lt' hw]; exact hwm))
+      (pow2USize (k - 1)) (by rw [ehalf]; lia) (by rw [ehalf]; exact Nat.two_pow_pos _) r
+      (zeros (pow2MulUSize k r) (by rw [pow2MulUSize_toNat k r hk32 hr4 (by lia)]; lia))
+      (zeros (cycWords k bits).toUSize (by rw [ecw']; exact hwm))
       (by lia) hk32 ehalf (by rw [ebits]; exact hb0) (by rw [ebits]; exact hb124) (by rw [ebw, ebits])
       (by rw [ecx, ehalf]; lia) (by rw [ecy, ehalf]; lia) (by rw [ecx, ebw]; lia) (by rw [ecy, ebw]; lia)
       (fun h => by simp at h) hr3 hr4
-      (by rw [n_zeros, ehalf, ← hk1, Nat.mul_comm, USize.toNat_ofNat_of_lt' (by lia)]; exact Nat.le_refl _)
+      (by rw [n_zeros, ehalf, ← hk1, Nat.mul_comm, pow2MulUSize_toNat k r hk32 hr4 (by lia)]; exact Nat.le_refl _)
       (by rw [ebits]; exact hbits) (by rw [ebits, ecx]; exact hX0) (by rw [ebits, ecy]; exact hY0)
       (by rw [ebw, ehalf, ← hk1]; lia) (by simp [BigNat.val, BigNat.valUpTo_zeros])
-      (by rw [ebits, n_zeros, USize.toNat_ofNat_of_lt' hw]; lia)
+      (by rw [ebits, n_zeros, ecw']; lia)
     rw [ebits] at key
     exact key
   · contradiction

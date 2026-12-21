@@ -313,6 +313,48 @@ spare digit for the remainders.
     else pure acc
 
 /--
+The number of decimal digits that level `k` of `toDecimalRec` writes, `19 * 2^k`, if it is below
+`2^64`, by a shift rather than `2 ^ k` on `Nat`.
+-/
+@[inline, expose] public def levelDigits (k : Nat) : UInt64 := (19 : UInt64) <<< k.toUInt64
+
+/-- Whether `19 * 2^k ≤ pos`, without computing `2^k` as a `Nat`. -/
+@[inline, expose] public def levelFits (k : Nat) (pos : USize) : Bool :=
+  k < 60 && levelDigits k ≤ pos.toUInt64
+
+public theorem levelDigits_toNat (k : Nat) (hk : k < 60) : (levelDigits k).toNat = 19 * 2 ^ k := by
+  have hp : 2 ^ k ≤ 2 ^ 59 := Nat.pow_le_pow_right (by decide) (by omega)
+  have e19 : (19 : UInt64).toNat = 19 := rfl
+  have hlt : (19 : UInt64).toNat * 2 ^ k < 2 ^ 64 := by rw [e19]; omega
+  rw [levelDigits, toNat_shl_of_lt 19 k (by omega) hlt, e19]
+
+public theorem levelFits_iff (k : Nat) (pos : USize) :
+    levelFits k pos = true ↔ 19 * 2 ^ k ≤ pos.toNat := by
+  have hpos : pos.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le pos.toNat_lt_size USize.size_le
+  unfold levelFits
+  by_cases hk : k < 60
+  · rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, UInt64.le_iff_toNat_le,
+      levelDigits_toNat k hk, USize.toNat_toUInt64]
+    exact ⟨fun h => h.2, fun h => ⟨hk, h⟩⟩
+  · have : 2 ^ 60 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
+    have : 2 ^ 64 ≤ 19 * 2 ^ 60 := by decide
+    rw [Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · exact fun h => absurd h.1 hk
+    · intro h; omega
+
+public theorem toNat_sub_levelDigits (k : Nat) (pos : USize) (hk : levelFits k pos = true) :
+    (pos - (levelDigits k).toUSize).toNat = pos.toNat - 19 * 2 ^ k := by
+  have hk' := (levelFits_iff k pos).mp hk
+  have h60 : k < 60 := by
+    simp only [levelFits, Bool.and_eq_true, decide_eq_true_eq] at hk; exact hk.1
+  have hlt : (levelDigits k).toNat < USize.size := by
+    rw [levelDigits_toNat k h60]; exact Nat.lt_of_le_of_lt hk' pos.toNat_lt_size
+  have e : (levelDigits k).toUSize.toNat = 19 * 2 ^ k := by
+    rw [toNat_toUSize_of_lt' _ hlt, levelDigits_toNat k h60]
+  rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega)), e]
+
+/--
 Writes the digits of `a`, zero-padded, ending before `pos`. At level `k + 1`, splits `a` by
 `pows[k]`, which is `10^(19 * 2^k)`, writes the remainder at level `k` and the quotient, unless it is
 zero, at level `k` ending `19 * 2^k` digits further left.
@@ -323,13 +365,13 @@ zero, at level `k` ending `19 * 2^k` digits further left.
   | k + 1, a, s, pos, hpos =>
     if h : k < pows.size ∧ decimalSplitDigits ≤ a.n ∧ (a.n + 3) * 8 ≤ maxBytes then
       if a.n < pows[k].n then toDecimalRec pows k a s pos hpos
-      else if hk : 19 * 2 ^ k ≤ pos.toNat then do
+      else if hk : levelFits k pos then do
         let p ← divMod a pows[k]
         let s ← toDecimalRec pows k p.2 s pos hpos
         if p.1.usize == 0 then pure s
         else
-          have h' := toNat_sub_toUSize pos (19 * 2 ^ k) hk
-          toDecimalRec pows k p.1 s (pos - (19 * 2 ^ k).toUSize) (by omega)
+          have h' := toNat_sub_levelDigits k pos hk
+          toDecimalRec pows k p.1 s (pos - (levelDigits k).toUSize) (by omega)
       else toDecimalLeaf a s pos hpos
     else toDecimalLeaf a s pos hpos
 

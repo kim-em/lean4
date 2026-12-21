@@ -1084,9 +1084,10 @@ public theorem toDecimalRec_spec {L : Nat} (pows : Array BigNat) (hp : PowsInv19
             try simp only [Res.bind_get, Res.bind_ok]
             intro ⟨hok2, hok3⟩
             have h0 : p.1.val ≠ 0 := fun h' => hq (beq_iff_eq.mpr ((usize_eq_zero_iff _ qn).mpr h'))
-            have h' := toNat_sub_toUSize pos (19 * 2 ^ k) hk
+            have h' := toNat_sub_levelDigits k pos hk
+            have hk := (levelFits_iff k pos).mp hk
             obtain ⟨D, hD⟩ : ∃ D, 19 * 2 ^ k = D := ⟨_, rfl⟩
-            have h'' : (pos - (19 * 2 ^ k).toUSize).toNat = pos.toNat - D := by rw [h', hD]
+            have h'' : (pos - (levelDigits k).toUSize).toNat = pos.toNat - D := by rw [h', hD]
             rw [hD] at hdm hr qv
             have hD19 : D % 19 = 0 := by rw [← hD]; exact Nat.mul_mod_right 19 _
             have hDle : D ≤ pos.toNat := hD ▸ hk
@@ -1101,19 +1102,19 @@ public theorem toDecimalRec_spec {L : Nat} (pows : Array BigNat) (hp : PowsInv19
             have hPD : pos.toNat - (pos.toNat - D) = D := by omega
             obtain ⟨r1, r2⟩ := ih p.2 s pos hpos (pos.toNat - D) rn (by omega)
               (by rw [hPD]; exact hD19) (hz.mono_zero _ (by omega)) (by rw [hPD]; exact hr) hok2
-            have hqlt : p.1.val < 10 ^ ((pos - (19 * 2 ^ k).toUSize).toNat - lo) := by
+            have hqlt : p.1.val < 10 ^ ((pos - (levelDigits k).toUSize).toNat - lo) := by
               rw [h'', qv]
               apply Nat.div_lt_of_lt_mul
               rw [← Nat.pow_add, show D + (pos.toNat - D - lo) = pos.toNat - lo by omega]
               exact hv
             have hz1 : DigitsAt (toDecimalRec pows k p.snd s pos hpos).get lo
-                (pos - (19 * 2 ^ k).toUSize).toNat 0 := by
+                (pos - (levelDigits k).toUSize).toNat 0 := by
               rw [h'']
               intro i h1 h2
               rw [r2 i (Or.inl h2), hz i h1 (by omega)]
               simp [placeByte]
-            have hl1 : lo ≤ (pos - (19 * 2 ^ k).toUSize).toNat := by rw [h'']; omega
-            have hm1 : ((pos - (19 * 2 ^ k).toUSize).toNat - lo) % 19 = 0 := by rw [h'']; omega
+            have hl1 : lo ≤ (pos - (levelDigits k).toUSize).toNat := by rw [h'']; omega
+            have hm1 : ((pos - (levelDigits k).toUSize).toNat - lo) % 19 = 0 := by rw [h'']; omega
             have ih' := fun h1 h2 h3 h4 => ih p.1 _ _ _ lo qn h1 h2 h3 h4 hok3
             obtain ⟨t1, t2⟩ := ih' hl1 hm1 hz1 hqlt
             rw [h''] at t1 t2

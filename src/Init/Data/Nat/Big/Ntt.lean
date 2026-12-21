@@ -602,6 +602,73 @@ of length `3 2^(k-2)` if `tr`, else by the transform of length `2^k`; `r = 0` if
       (copyInto res (convPrime3 (r - (i + 1)) x xo nx hx y yo ny hy sq bits bw k half hL h1)
         (USize.ofNat (r - (i + 1)) * L3) 0) i
 
+/-! ### Sizes in machine words
+
+The lengths and buffer sizes of a product are computed with shifts of `UInt64`s rather than with
+`2 ^ k` on `Nat`, so that choosing them never computes with big numbers. Each is checked against
+`maxBytes` before it is used, which bounds it far below `2^64`.
+-/
+
+public theorem toNat_toUSize_of_lt' (x : UInt64) (h : x.toNat < USize.size) :
+    x.toUSize.toNat = x.toNat := by
+  rw [UInt64.toNat_toUSize, ← USize.size_eq_two_pow, Nat.mod_eq_of_lt h]
+
+public theorem toNat_toUInt64_of_lt (k : Nat) (h : k < 2 ^ 64) : k.toUInt64.toNat = k :=
+  UInt64.toNat_ofNat_of_lt' h
+
+/-- `x <<< k` for `x * 2^k < 2^64`. -/
+public theorem toNat_shl_of_lt (x : UInt64) (k : Nat) (hk : k < 64) (h : x.toNat * 2 ^ k < 2 ^ 64) :
+    (x <<< k.toUInt64).toNat = x.toNat * 2 ^ k := by
+  rw [UInt64.toNat_shiftLeft, toNat_toUInt64_of_lt k (Nat.lt_trans hk (by decide)),
+    Nat.mod_eq_of_lt (show k < 64 from hk), Nat.shiftLeft_eq, Nat.mod_eq_of_lt h]
+
+public theorem toNat_one_shl (k : Nat) (hk : k ≤ 32) :
+    ((1 : UInt64) <<< k.toUInt64).toNat = 2 ^ k := by
+  have hp : 2 ^ k ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) hk
+  have hlt : (1 : UInt64).toNat * 2 ^ k < 2 ^ 64 := by
+    rw [UInt64.toNat_one, Nat.one_mul]; exact Nat.lt_of_le_of_lt hp (by decide)
+  rw [toNat_shl_of_lt 1 k (by omega) hlt, UInt64.toNat_one, Nat.one_mul]
+
+/-- `2^k` as a `USize`, for `k ≤ 32` and `2^k < USize.size`. -/
+@[inline, expose] public def pow2USize (k : Nat) : USize := ((1 : UInt64) <<< k.toUInt64).toUSize
+
+public theorem pow2USize_toNat (k : Nat) (hk : k ≤ 32) (h : 2 ^ k < USize.size) :
+    (pow2USize k).toNat = 2 ^ k := by
+  rw [pow2USize, toNat_toUSize_of_lt' _ (by rw [toNat_one_shl k hk]; exact h), toNat_one_shl k hk]
+
+/-- `2^k r` as a `USize`, for `k ≤ 32`, `r ≤ 4` and `2^k r < USize.size`. -/
+@[inline, expose] public def pow2MulUSize (k r : Nat) : USize :=
+  (((1 : UInt64) <<< k.toUInt64) * r.toUInt64).toUSize
+
+public theorem toNat_one_shl_mul (k r : Nat) (hk : k ≤ 32) (hr : r ≤ 4) :
+    (((1 : UInt64) <<< k.toUInt64) * r.toUInt64).toNat = 2 ^ k * r := by
+  have hp : 2 ^ k ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) hk
+  have : 2 ^ k * r ≤ 2 ^ 32 * 4 := Nat.mul_le_mul hp hr
+  rw [UInt64.toNat_mul, toNat_one_shl k hk, toNat_toUInt64_of_lt r (by omega),
+    Nat.mod_eq_of_lt (show 2 ^ k * r < 2 ^ 64 by omega)]
+
+public theorem pow2MulUSize_toNat (k r : Nat) (hk : k ≤ 32) (hr : r ≤ 4) (h : 2 ^ k * r < USize.size) :
+    (pow2MulUSize k r).toNat = 2 ^ k * r := by
+  rw [pow2MulUSize, toNat_toUSize_of_lt' _ (by rw [toNat_one_shl_mul k r hk hr]; exact h),
+    toNat_one_shl_mul k r hk hr]
+
+public theorem maxBytes_toUInt64 : maxBytes.toUInt64.toNat = maxBytes :=
+  toNat_toUInt64_of_lt _ (by have := maxBytes_lt; have := USize.size_le; omega)
+
+/-- Whether a buffer of `2^k r` pairs of words fits, `2^k r 16 ≤ maxBytes`, for `k ≤ 32`, `r ≤ 4`. -/
+@[inline, expose] public def nttBufFits (k r : Nat) : Bool :=
+  ((1 : UInt64) <<< k.toUInt64) * r.toUInt64 * 16 ≤ maxBytes.toUInt64
+
+public theorem nttBufFits_iff (k r : Nat) (hk : k ≤ 32) (hr : r ≤ 4) :
+    nttBufFits k r = true ↔ 2 ^ k * r * 16 ≤ maxBytes := by
+  have hp : 2 ^ k ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) hk
+  have : 2 ^ k * r ≤ 2 ^ 32 * 4 := Nat.mul_le_mul hp hr
+  have e16 : (16 : UInt64).toNat = 16 := rfl
+  have e : (((1 : UInt64) <<< k.toUInt64) * r.toUInt64 * 16).toNat = 2 ^ k * r * 16 := by
+    rw [UInt64.toNat_mul, toNat_one_shl_mul k r hk hr, e16]
+    exact Nat.mod_eq_of_lt (by omega)
+  simp only [nttBufFits, decide_eq_true_eq, UInt64.le_iff_toNat_le, e, maxBytes_toUInt64]
+
 /--
 The product of `x[xo, xo + nx)` and `y[yo, yo + ny)` by the truncated transform of length
 `3 2^(k-2)`, in `nx + ny` words, or `none` if the sizes are out of range.
@@ -611,25 +678,29 @@ The product of `x[xo, xo + nx)` and `y[yo, yo + ny)` by the truncated transform 
     Option BigNat :=
   let cx := nttCount nx.toNat b
   let cy := nttCount ny.toNat b
-  if h : ntt3Fits nx.toNat ny.toNat r k b ∧ 2 ^ k * r * 16 ≤ maxBytes ∧
+  if h : ntt3Fits nx.toNat ny.toNat r k b ∧ nttBufFits k r ∧
       (nx.toNat + ny.toNat) * 8 ≤ maxBytes then
+    have hkr : k ≤ 32 ∧ r ≤ 4 := by
+      have : nttPrimes = 4 := rfl
+      simp only [ntt3Fits, Bool.and_eq_true, decide_eq_true_eq] at h; omega
+    have hbuf : 2 ^ k * r * 16 ≤ maxBytes := (nttBufFits_iff k r hkr.1 hkr.2).mp h.2.1
     have hk : 2 ^ (k - 1) * 16 ≤ maxBytes := by
       have : 2 ^ (k - 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
       have : 2 ^ k * 16 ≤ 2 ^ k * r * 16 := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (by
         simp [ntt3Fits] at h; omega))
       omega
     have hsz : 2 ^ (k - 1) < USize.size := by have := maxBytes_lt; omega
-    let half := USize.ofNat (2 ^ (k - 1))
-    have ehalf : half.toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' hsz
+    let half := pow2USize (k - 1)
+    have ehalf : half.toNat = 2 ^ (k - 1) := pow2USize_toNat (k - 1) (by omega) hsz
     have h1 : 1 < half.toNat := by
       rw [ehalf]; have : 4 ≤ k := by simp [ntt3Fits] at h; omega
       exact Nat.one_lt_two_pow (by omega)
-    let L3 := USize.ofNat (3 * 2 ^ (k - 2))
+    let L3 := 3 * pow2USize (k - 2)
     have hres : (2 ^ k * r) * 8 ≤ maxBytes := by omega
     have hrs : 2 ^ k * r < USize.size := by have := maxBytes_lt; omega
     let res := convAll3 x xo nx hx y yo ny hy sq b.toUInt64 (USize.ofNat b) k half
       (by rw [ehalf]; exact hk) h1 r L3
-      (zeros (USize.ofNat (2 ^ k * r)) (by rw [USize.toNat_ofNat_of_lt' hrs]; exact hres)) r
+      (zeros (pow2MulUSize k r) (by rw [pow2MulUSize_toNat k r hkr.1 hkr.2 hrs]; exact hres)) r
     have hn : (nx + ny).toNat * 8 ≤ maxBytes := by
       rw [toNat_add_of_lt_size (by have := maxBytes_lt; omega)]; exact h.2.2
     some (hornerAll (garnerAll res L3 r 0) L3 (USize.ofNat (cx + cy - 1)) (USize.ofNat b)
@@ -646,23 +717,27 @@ transforms, in `nx + ny` words, or `none` if the sizes are out of range.
   if tr then nttMul3 x xo nx hx y yo ny hy sq r k b else
   let cx := nttCount nx.toNat b
   let cy := nttCount ny.toNat b
-  if h : nttFits nx.toNat ny.toNat r k b ∧ 2 ^ k * r * 16 ≤ maxBytes ∧
+  if h : nttFits nx.toNat ny.toNat r k b ∧ nttBufFits k r ∧
       (nx.toNat + ny.toNat) * 8 ≤ maxBytes then
+    have hkr : k ≤ 32 ∧ r ≤ 4 := by
+      have : nttPrimes = 4 := rfl
+      simp only [nttFits, Bool.and_eq_true, decide_eq_true_eq] at h; omega
+    have hbuf : 2 ^ k * r * 16 ≤ maxBytes := (nttBufFits_iff k r hkr.1 hkr.2).mp h.2.1
     have hk : 2 ^ (k - 1) * 16 ≤ maxBytes := by
       have : 2 ^ (k - 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
       have : 2 ^ k * 16 ≤ 2 ^ k * r * 16 := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (by
         simp [nttFits] at h; omega))
       omega
     have hsz : 2 ^ (k - 1) < USize.size := by have := maxBytes_lt; omega
-    let half := USize.ofNat (2 ^ (k - 1))
-    have ehalf : half.toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' hsz
+    let half := pow2USize (k - 1)
+    have ehalf : half.toNat = 2 ^ (k - 1) := pow2USize_toNat (k - 1) (by omega) hsz
     have h1 : 0 < half.toNat := by rw [ehalf]; exact Nat.two_pow_pos _
     let L := half + half
     have hres : (2 ^ k * r) * 8 ≤ maxBytes := by omega
     have hrs : 2 ^ k * r < USize.size := by have := maxBytes_lt; omega
     let res := convAll x xo nx hx y yo ny hy sq b.toUInt64 (USize.ofNat b) (USize.ofNat cx)
       (USize.ofNat cy) k half (by rw [ehalf]; exact hk) h1 r
-      (zeros (USize.ofNat (2 ^ k * r)) (by rw [USize.toNat_ofNat_of_lt' hrs]; exact hres)) r
+      (zeros (pow2MulUSize k r) (by rw [pow2MulUSize_toNat k r hkr.1 hkr.2 hrs]; exact hres)) r
     have hn : (nx + ny).toNat * 8 ≤ maxBytes := by
       rw [toNat_add_of_lt_size (by have := maxBytes_lt; omega)]; exact h.2.2
     some (hornerAll (garnerAll res L r 0) L (USize.ofNat (cx + cy - 1)) (USize.ofNat b)
@@ -713,6 +788,38 @@ termination_by 33 - k
 @[inline, expose] public def nttCycParams (n : Nat) : Nat × Nat × Nat :=
   nttCycSearch (64 * n.toUInt64) 6 (0, 0, 0) 0
 
+public theorem toNat_bits_shl (k bits : Nat) (hk : k ≤ 32) (hb : bits ≤ 124) :
+    (bits.toUInt64 <<< k.toUInt64).toNat = bits * 2 ^ k := by
+  have hp : 2 ^ k ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) hk
+  have : bits * 2 ^ k ≤ 124 * 2 ^ 32 := Nat.mul_le_mul hb hp
+  have hb' := toNat_toUInt64_of_lt bits (by omega)
+  rw [toNat_shl_of_lt _ k (by omega) (by rw [hb']; omega), hb']
+
+/-- The number of words of the result of a cyclic product, `bits 2^k / 64 + 4`. -/
+@[inline, expose] public def cycWords (k bits : Nat) : UInt64 := (bits.toUInt64 <<< k.toUInt64) / 64 + 4
+
+public theorem cycWords_toNat (k bits : Nat) (hk : k ≤ 32) (hb : bits ≤ 124) :
+    (cycWords k bits).toNat = bits * 2 ^ k / 64 + 4 := by
+  have hp : 2 ^ k ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) hk
+  have : bits * 2 ^ k ≤ 124 * 2 ^ 32 := Nat.mul_le_mul hb hp
+  have e4 : (4 : UInt64).toNat = 4 := rfl
+  have e64 : (64 : UInt64).toNat = 64 := rfl
+  rw [cycWords, UInt64.toNat_add, UInt64.toNat_div, toNat_bits_shl k bits hk hb, e4, e64,
+    Nat.mod_eq_of_lt (show bits * 2 ^ k / 64 + 4 < 2 ^ 64 by omega)]
+
+/-- Whether the result of a cyclic product fits, `(bits 2^k / 64 + 4) 8 ≤ maxBytes`. -/
+@[inline, expose] public def cycWordsFit (k bits : Nat) : Bool := cycWords k bits * 8 ≤ maxBytes.toUInt64
+
+public theorem cycWordsFit_iff (k bits : Nat) (hk : k ≤ 32) (hb : bits ≤ 124) :
+    cycWordsFit k bits = true ↔ (bits * 2 ^ k / 64 + 4) * 8 ≤ maxBytes := by
+  have hp : 2 ^ k ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) hk
+  have : bits * 2 ^ k ≤ 124 * 2 ^ 32 := Nat.mul_le_mul hb hp
+  have e8 : (8 : UInt64).toNat = 8 := rfl
+  have e : (cycWords k bits * 8).toNat = (bits * 2 ^ k / 64 + 4) * 8 := by
+    rw [UInt64.toNat_mul, cycWords_toNat k bits hk hb, e8]
+    exact Nat.mod_eq_of_lt (by omega)
+  simp only [cycWordsFit, decide_eq_true_eq, UInt64.le_iff_toNat_le, e, maxBytes_toUInt64]
+
 /--
 A number congruent to `x y` modulo `2^(bits 2^k) - 1`, for `x` and `y` below `2^(bits 2^k)`, by
 the cyclic convolution of length `2^k` modulo `r` primes; `none` if the parameters do not fit.
@@ -720,16 +827,22 @@ the cyclic convolution of length `2^k` modulo `r` primes; `none` if the paramete
 @[expose] public def nttMulCyc (x y : BigNat) (r k bits : Nat) : Option BigNat :=
   let cx := nttCount x.n bits
   let cy := nttCount y.n bits
-  if h : nttCycFits r k bits ∧ 0 < x.n ∧ 0 < y.n ∧ cx ≤ 2 ^ k ∧ cy ≤ 2 ^ k ∧
-      2 ^ k * r * 16 ≤ maxBytes ∧ (bits * 2 ^ k / 64 + 4) * 8 ≤ maxBytes then
+  if h : nttCycFits r k bits ∧ 0 < x.n ∧ 0 < y.n ∧ cx ≤ 1 <<< k ∧ cy ≤ 1 <<< k ∧
+      nttBufFits k r ∧ cycWordsFit k bits then
+    have hkr : k ≤ 32 ∧ r ≤ 4 ∧ bits ≤ 124 := by
+      have : nttPrimes = 4 := rfl
+      simp only [nttCycFits, Bool.and_eq_true, decide_eq_true_eq] at h; omega
+    have hbuf : 2 ^ k * r * 16 ≤ maxBytes := (nttBufFits_iff k r hkr.1 hkr.2.1).mp h.2.2.2.2.2.1
+    have hwm : (bits * 2 ^ k / 64 + 4) * 8 ≤ maxBytes :=
+      (cycWordsFit_iff k bits hkr.1 hkr.2.2).mp h.2.2.2.2.2.2
     have hk : 2 ^ (k - 1) * 16 ≤ maxBytes := by
       have : 2 ^ (k - 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
       have : 2 ^ k * 16 ≤ 2 ^ k * r * 16 := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (by
         simp [nttCycFits] at h; omega))
       omega
     have hsz : 2 ^ (k - 1) < USize.size := by have := maxBytes_lt; omega
-    let half := USize.ofNat (2 ^ (k - 1))
-    have ehalf : half.toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' hsz
+    let half := pow2USize (k - 1)
+    have ehalf : half.toNat = 2 ^ (k - 1) := pow2USize_toNat (k - 1) (by omega) hsz
     have h1 : 0 < half.toNat := by rw [ehalf]; exact Nat.two_pow_pos _
     let L := half + half
     have hres : (2 ^ k * r) * 8 ≤ maxBytes := by omega
@@ -737,11 +850,12 @@ the cyclic convolution of length `2^k` modulo `r` primes; `none` if the paramete
     let res := convAll x 0 x.usize (by simp [usize_toNat]) y 0 y.usize (by simp [usize_toNat])
       false bits.toUInt64 (USize.ofNat bits) (USize.ofNat cx) (USize.ofNat cy) k half
       (by rw [ehalf]; exact hk) h1 r
-      (zeros (USize.ofNat (2 ^ k * r)) (by rw [USize.toNat_ofNat_of_lt' hrs]; exact hres)) r
-    have hw : (bits * 2 ^ k / 64 + 4) < USize.size := by have := maxBytes_lt; omega
+      (zeros (pow2MulUSize k r) (by rw [pow2MulUSize_toNat k r hkr.1 hkr.2.1 hrs]; exact hres)) r
+    have hw : (cycWords k bits).toNat < USize.size := by
+      rw [cycWords_toNat k bits hkr.1 hkr.2.2]; have := maxBytes_lt; omega
     some (hornerAll (garnerAll res L r 0) L L (USize.ofNat bits)
-      (zeros (USize.ofNat (bits * 2 ^ k / 64 + 4))
-        (by rw [USize.toNat_ofNat_of_lt' hw]; exact h.2.2.2.2.2.2)) r).normalize
+      (zeros (cycWords k bits).toUSize
+        (by rw [toNat_toUSize_of_lt' _ hw, cycWords_toNat k bits hkr.1 hkr.2.2]; exact hwm)) r).normalize
   else none
 
 end Lean.Runtime.Big

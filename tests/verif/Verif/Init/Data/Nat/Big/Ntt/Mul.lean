@@ -238,10 +238,13 @@ public theorem nttMul3_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo n
       have : 2 ^ k = 2 ^ (k - 2) * 2 * 2 := by rw [← Nat.pow_succ, ← Nat.pow_succ]; congr 1; lia
       lia
     have hkr : 2 ^ k ≤ 2 ^ k * r := Nat.le_mul_of_pos_right _ (by lia)
-    have hkm := hf.2.1
+    have hkm := (nttBufFits_iff k r hk32 hr4).mp hf.2.1
     have hks : 2 ^ k < USize.size := by lia
-    have ehalf : (USize.ofNat (2 ^ (k - 1))).toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' (by lia)
-    have eL3 : (USize.ofNat (3 * 2 ^ (k - 2))).toNat = 3 * 2 ^ (k - 2) := USize.toNat_ofNat_of_lt' (by lia)
+    have ehalf : (pow2USize (k - 1)).toNat = 2 ^ (k - 1) := pow2USize_toNat _ (by lia) (by lia)
+    have eL3 : (3 * pow2USize (k - 2)).toNat = 3 * 2 ^ (k - 2) := by
+      rw [USize.toNat_mul, pow2USize_toNat _ (by lia) (by lia),
+        show (3 : USize).toNat = 3 from usize_lit_toNat 3 (by decide)]
+      exact Nat.mod_eq_of_lt (by have := USize.size_eq_two_pow; lia)
     have ebits : b.toUInt64.toNat = b := by
       show (UInt64.ofNat b).toNat = b
       exact UInt64.toNat_ofNat_of_lt' (by have : UInt64.size = 18446744073709551616 := rfl; lia)
@@ -268,7 +271,7 @@ public theorem nttMul3_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo n
       exact ⟨e2, by rw [← hcx, ← hcy]⟩
     · exact hr3
     · exact hr4
-    · rw [n_zeros, eL3, USize.toNat_ofNat_of_lt' (by have := USize.size_pos; lia), hk2,
+    · rw [n_zeros, eL3, pow2MulUSize_toNat k r hk32 hr4 (by lia), hk2,
         Nat.mul_comm (4 * 2 ^ (k - 2)) r]
       exact Nat.mul_le_mul_left r (by lia)
     · rw [ebits]; exact hbits
@@ -321,10 +324,10 @@ public theorem nttMul_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny
     have hk1 : 2 ^ k = 2 * 2 ^ (k - 1) := by
       rw [← Nat.pow_succ']; congr 1; lia
     have hkr : 2 ^ k ≤ 2 ^ k * r := Nat.le_mul_of_pos_right _ (by lia)
-    have hkm := hf.2.1
+    have hkm := (nttBufFits_iff k r hk32 hr4).mp hf.2.1
     have hks : 2 ^ k < USize.size := by lia
-    have ehalf : (USize.ofNat (2 ^ (k - 1))).toNat = 2 ^ (k - 1) := USize.toNat_ofNat_of_lt' (by lia)
-    have eL : (USize.ofNat (2 ^ (k - 1)) + USize.ofNat (2 ^ (k - 1))).toNat = 2 ^ k := by
+    have ehalf : (pow2USize (k - 1)).toNat = 2 ^ (k - 1) := pow2USize_toNat _ (by lia) (by lia)
+    have eL : (pow2USize (k - 1) + pow2USize (k - 1)).toNat = 2 ^ k := by
       rw [toNat_add_of_lt_size (by lia), ehalf]; lia
     have ebits : b.toUInt64.toNat = b := by
       show (UInt64.ofNat b).toNat = b
@@ -356,7 +359,8 @@ public theorem nttMul_spec (x : BigNat) (xo nx : USize) (hx) (y : BigNat) (yo ny
       rw [← hcx, ← hcy]
     · exact hr3
     · exact hr4
-    · rw [n_zeros, ehalf, ← hk1, Nat.mul_comm, USize.toNat_ofNat_of_lt' (by lia)]; exact Nat.le_refl _
+    · rw [n_zeros, ehalf, ← hk1, Nat.mul_comm, pow2MulUSize_toNat k r hk32 hr4 (by lia)]
+      exact Nat.le_refl _
     · rw [ebits, ecy]; exact hbits
     · rw [ecx, ecy]; exact USize.toNat_ofNat_of_lt' (by lia)
     · rw [ecy]; exact cy0

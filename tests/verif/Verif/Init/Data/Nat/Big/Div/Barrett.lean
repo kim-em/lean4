@@ -99,8 +99,11 @@ public theorem nttMulCyc_some {x y : BigNat} {r k bits : Nat} {c : BigNat}
     injection h with h
     subst h
     refine ⟨hc.1, ?_⟩
+    obtain ⟨-, -, -, hk, -, hb, -⟩ := nttCycFits_spec hc.1
+    have hwm := (cycWordsFit_iff k bits hk hb).mp hc.2.2.2.2.2.2
+    have ecw := cycWords_toNat k bits hk hb
     refine Nat.le_trans (n_normalize_le _) ?_
-    rw [n_hornerAll, n_zeros, USize.toNat_ofNat_of_lt' (by have := maxBytes_lt; lia)]
+    rw [n_hornerAll, n_zeros, toNat_toUSize_of_lt' _ (by have := maxBytes_lt; lia), ecw]
     exact Nat.le_refl _
   · contradiction
 
