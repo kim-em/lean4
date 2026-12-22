@@ -8,7 +8,7 @@ import all Init.Data.UInt.Log2
 import all Init.Data.Fin.Log2
 public import Init.Data.Nat.Big
 
-/-! The value of a magnitude and the correctness of addition, subtraction, comparison, schoolbook multiplication, shifts, bitwise operations and single-digit operations. -/
+/-! The value of a magnitude and the correctness of addition, subtraction, comparison, shifts, bitwise operations and single-digit operations. -/
 
 namespace ByteArray
 
@@ -358,7 +358,7 @@ public theorem val_addCore (a b : BigNat) (hab h) : (addCore a b hab h).val = a.
   exact h1
 
 /-- `add` computes `a + b` unless it runs out of memory. -/
-public theorem val_add (a b : BigNat) (hok : (add a b).ok) :
+public theorem add_spec (a b : BigNat) (hok : (add a b).ok) :
     (add a b).get.val = a.val + b.val ∧ (add a b).get.IsNorm := by
   revert hok
   unfold add
@@ -558,7 +558,7 @@ public theorem BigNat.n_le_of_val_le (a b : BigNat) (hb : b.IsNorm) (hle : b.val
     omega
 
 /-- `sub` computes truncated subtraction of normalized magnitudes. -/
-public theorem val_sub (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) :
+public theorem sub_spec (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) :
     (sub a b).val = a.val - b.val ∧ (sub a b).IsNorm := by
   unfold sub
   rw [cmp_spec a b ha hb]
@@ -575,7 +575,7 @@ public theorem val_sub (a b : BigNat) (ha : a.IsNorm) (hb : b.IsNorm) :
     · next hn => exact absurd (BigNat.n_le_of_val_le a b hb hle) hn
 
 
-/-! ## Multiplication -/
+/-! ## Writing digits -/
 
 public theorem BigNat.valUpTo_set (c : BigNat) (p : USize) (h) (v : UInt64) (T : Nat) (hp : p.toNat < T) :
     (c.set p h v).valUpTo T + c.digit p.toNat * 2 ^ (64 * p.toNat) =
@@ -596,137 +596,10 @@ public theorem BigNat.valUpTo_set' (c : BigNat) (p : USize) (h) (v : UInt64) (T 
     (c.set p h v).valUpTo T + c.digit q * 2 ^ (64 * q) = c.valUpTo T + v.toNat * 2 ^ (64 * q) := by
   subst hq; exact c.valUpTo_set p h v T hp
 
-public theorem mulInner_spec (a : BigNat) (la j : USize) (hla) (v : UInt64) (hv : v.toNat < 2 ^ 64) (i : USize)
-    (k : UInt64) (c : BigNat) (hc) (hi) (hk : k.toNat < 2 ^ 64) (c₀ : BigNat) (T : Nat)
-    (hT : T = j.toNat + la.toNat + 1)
-    (hz : c₀.digit (j.toNat + la.toNat) = 0)
-    (hsame : ∀ p, j.toNat + i.toNat ≤ p → c.digit p = c₀.digit p)
-    (hinv : c.valUpTo T + k.toNat * 2 ^ (64 * (j.toNat + i.toNat)) =
-      c₀.valUpTo T + a.valUpTo i.toNat * v.toNat * 2 ^ (64 * j.toNat)) :
-    (mulInner a la j hla v i k c hc hi).valUpTo T =
-      c₀.valUpTo T + a.val * v.toNat * 2 ^ (64 * j.toNat) := by
-  fun_induction mulInner a la j hla v i k c hc hi with
-  | case1 i k c hc hi h hi' hij p ih =>
-    have hga : (a.get i (by omega)).toNat = a.digit i.toNat := BigNat.get_toNat _ _ _
-    have hgc : (c.get (i + j) (by omega)).toNat = c.digit (i.toNat + j.toNat) := by
-      rw [BigNat.get_toNat, hij]
-    have hx := a.digit_lt i.toNat
-    have hd := c.digit_lt (i.toNat + j.toNat)
-    have hb := mul_step _ _ _ _ hx hv hd hk
-    have hcarry : p.2.toNat = (a.digit i.toNat * v.toNat + c.digit (i.toNat + j.toNat) + k.toNat) / 2 ^ 64 := by
-      simp only [p, toNat_mulAdd_snd, hga, hgc]
-    have hst : p.1.toNat = (a.digit i.toNat * v.toNat + c.digit (i.toNat + j.toNat) + k.toNat) % 2 ^ 64 := by
-      simp only [p, toNat_mulAdd_fst, hga, hgc]
-    have hset := c.valUpTo_set' (i + j) (by omega) p.1 T _ hij (by omega)
-    have hsucc := toNat_succ_of_lt h
-    apply ih (by rw [hcarry]; omega)
-    · intro p hp
-      rw [BigNat.digit_set, ite_eq_right (by rw [hij]; omega), hsame p (by omega)]
-    · rw [toNat_succ_of_lt h, BigNat.valUpTo, hst] at *
-      rw [hst] at hset
-      rw [hcarry, show 64 * (j.toNat + (i.toNat + 1)) = 64 * (i.toNat + j.toNat) + 64 by omega,
-        Nat.pow_add, show 64 * (j.toNat + i.toNat) = 64 * (i.toNat + j.toNat) by omega] at *
-      rw [show 64 * (i.toNat + j.toNat) = 64 * i.toNat + 64 * j.toNat by omega, Nat.pow_add] at *
-      generalize (2 : Nat) ^ (64 * i.toNat) = X at *
-      generalize (2 : Nat) ^ (64 * j.toNat) = Y at *
-      have hdm := Nat.div_add_mod (a.digit i.toNat * v.toNat + c.digit (i.toNat + j.toNat) + k.toNat) (2 ^ 64)
-      grind
-  | case2 i k c hc hi h hjl =>
-    have hle := not_lt_toNat h
-    have hset := c.valUpTo_set' (j + la) (by omega) k T _ hjl (by omega)
-    have hil : i.toNat = la.toNat := by omega
-    rw [hsame (j.toNat + la.toNat) (by omega), hz] at hset
-    rw [hil, BigNat.valUpTo_of_n_le a la.toNat (by omega)] at hinv
-    omega
-
-
-public theorem mulInner_frame (a : BigNat) (la j : USize) (hla) (v : UInt64) (i : USize) (k : UInt64) (c : BigNat)
-    (hc) (hi) (p : Nat) (hp : p < j.toNat + i.toNat ∨ j.toNat + la.toNat < p) :
-    (mulInner a la j hla v i k c hc hi).digit p = c.digit p := by
-  fun_induction mulInner a la j hla v i k c hc hi with
-  | case1 i k c hc hi h hi' hij p ih =>
-    have hsucc := toNat_succ_of_lt h
-    rw [ih (by omega), BigNat.digit_set, ite_eq_right (by rw [hij]; omega)]
-  | case2 i k c hc hi h hjl => rw [BigNat.digit_set, ite_eq_right (by rw [hjl]; omega)]
-
-public theorem mulOuter_spec (a b : BigNat) (la lb j : USize) (hla hlb) (c : BigNat) (hc) (hj) (N : Nat)
-    (hN : N = la.toNat + lb.toNat)
-    (hz : ∀ p, j.toNat + la.toNat ≤ p → c.digit p = 0)
-    (hinv : c.valUpTo N = a.val * b.valUpTo j.toNat) :
-    (mulOuter a b la lb j hla hlb c hc hj).valUpTo N = a.val * b.val := by
-  fun_induction mulOuter a b la lb j hla hlb c hc hj with
-  | case1 j c hc hj h hj' v ih =>
-    have hsucc := toNat_succ_of_lt h
-    have hv : v.toNat = b.digit j.toNat := BigNat.get_toNat _ _ _
-    apply ih
-    · intro p hp
-      split
-      · exact hz p (by omega)
-      · rw [mulInner_frame _ _ _ _ _ _ _ _ _ _ _ (Or.inr (by omega)), hz p (by omega)]
-    · rw [hsucc, BigNat.valUpTo, ← hv]
-      split
-      · next h0 =>
-        have : v = 0 := by simpa using h0
-        rw [this, hinv]; simp
-      · next h0 =>
-        have hvlt := v.toNat_lt
-        have hspec := mulInner_spec a la j hla v hvlt 0 0 c (by omega)
-          (by simp) (by simp) c (j.toNat + la.toNat + 1) rfl (hz _ (Nat.le_refl _))
-          (fun p _ => rfl) (by simp [BigNat.valUpTo])
-        -- the row leaves the digits beyond `j + la` (all zero) untouched
-        have hT : (mulInner a la j hla v 0 0 c (by omega) (by simp)).valUpTo N =
-            (mulInner a la j hla v 0 0 c (by omega) (by simp)).valUpTo
-              (j.toNat + la.toNat + 1) := by
-          apply BigNat.valUpTo_eq_of_zero _ _ _ (by omega)
-          intro p hp1 hp2
-          rw [mulInner_frame _ _ _ _ _ _ _ _ _ _ _ (Or.inr (by omega)), hz p (by omega)]
-        have hc0 : c.valUpTo N = c.valUpTo (j.toNat + la.toNat + 1) :=
-          BigNat.valUpTo_eq_of_zero _ _ _ (by omega) (fun p hp1 _ => hz p (by omega))
-        rw [hT, hspec, ← hc0, hinv]
-        rw [Nat.mul_add]; grind
-  | case2 j c hc hj h =>
-    have hle := not_lt_toNat h
-    rw [hinv, BigNat.valUpTo_of_n_le b j.toNat (by omega)]
-
-@[simp] public theorem n_mulOuter (a b : BigNat) (la lb j hla hlb c hc hj) :
-    (mulOuter a b la lb j hla hlb c hc hj).n = c.n := by
-  fun_induction mulOuter a b la lb j hla hlb c hc hj with
-  | case1 j c hc hj h _ v ih => exact ih.trans (by split <;> simp)
-  | case2 => rfl
-
 public theorem BigNat.valUpTo_zeros (k : USize) (h) (T : Nat) : (BigNat.zeros k h).valUpTo T = 0 := by
   induction T with
   | zero => rfl
   | succ T ih => rw [BigNat.valUpTo, ih, BigNat.digit_zeros]; simp
-
-public theorem val_mulCore (a b : BigNat) (h) : (mulCore a b h).val = a.val * b.val := by
-  have hn : (mulCore a b h).n = a.n + b.n := by
-    show (mulOuter _ _ _ _ _ _ _ _ _ _).n = _
-    rw [n_mulOuter, BigNat.n_zeros, BigNat.usize_add_toNat a b h]
-  rw [BigNat.val, hn]
-  exact mulOuter_spec a b a.usize b.usize 0 (BigNat.usize_toNat a) (BigNat.usize_toNat b) _ _ (by simp)
-    (a.n + b.n) (by rw [BigNat.usize_toNat, BigNat.usize_toNat]) (fun p _ => BigNat.digit_zeros _ _ _)
-    (by rw [BigNat.valUpTo_zeros]; simp [BigNat.valUpTo])
-
-/-- Schoolbook multiplication is correct unless it runs out of memory. -/
-public theorem val_mulBasecase (a b : BigNat) (hok : (mulBasecase a b).ok) :
-    (mulBasecase a b).get.val = a.val * b.val ∧ (mulBasecase a b).get.IsNorm := by
-  revert hok
-  unfold mulBasecase
-  split
-  case isFalse => exact False.elim
-  intro _
-  rw [Res.pure_get]
-  split
-  · exact ⟨by rw [BigNat.val_normalize, val_mulCore], BigNat.isNorm_normalize _⟩
-  · exact ⟨by rw [BigNat.val_normalize, val_mulCore, Nat.mul_comm], BigNat.isNorm_normalize _⟩
-
-/-- Schoolbook multiplication does not run out of memory if the product fits into `maxBytes`. -/
-public theorem mulBasecase_ok (a b : BigNat) (h : (a.n + b.n) * 8 ≤ maxBytes) :
-    (mulBasecase a b).ok := by
-  unfold mulBasecase
-  rw [dite_eq_left h]
-  trivial
 
 
 /-! ## Shifts -/
@@ -1330,5 +1203,170 @@ public theorem val_divModSmall (a : BigNat) (d : UInt64) (hd : 0 < d.toNat) :
   · rw [h1, Nat.add_comm,
       Nat.add_mul_mod_self_right,
       Nat.mod_eq_of_lt h2]
+
+/-- One digit of `divExactLoop`: `qi * d + b = x + b' * 2^64` for the new borrow `b'`. -/
+public theorem divExact_digit (x b d dinv : UInt64) (hinv : d * dinv = 1) :
+    ((x - b) * dinv).toNat * d.toNat + b.toNat =
+      x.toNat + (((x - b) * dinv).mulHi d + (if x < b then 1 else 0)).toNat * 2 ^ 64 := by
+  have hm := UInt64.toNat_mulHi_mul_add ((x - b) * dinv) d
+  have hlo : (x - b) * dinv * d = x - b := by
+    rw [UInt64.mul_assoc, UInt64.mul_comm dinv d, hinv, UInt64.mul_one]
+  rw [hlo] at hm
+  have hq := ((x - b) * dinv).toNat_lt
+  have hd := d.toNat_lt
+  have hx := x.toNat_lt
+  have hb := b.toNat_lt
+  have hp : ((x - b) * dinv).toNat * d.toNat ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1) :=
+    Nat.mul_le_mul (by lia) (by lia)
+  have hsub := UInt64.toNat_sub x b
+  have hlt : (x < b) ↔ x.toNat < b.toNat := UInt64.lt_iff_toNat_lt
+  rw [UInt64.toNat_add, toNat_ite_01]
+  rw [two_pow_64] at *
+  by_cases h : x.toNat < b.toNat
+  · simp only [hlt.mpr h, ↓reduceIte]
+    rw [Nat.mod_eq_of_lt (show 18446744073709551616 - b.toNat + x.toNat < 18446744073709551616 by lia)] at hsub
+    rw [Nat.mod_eq_of_lt (by lia)]
+    lia
+  · simp only [show ¬ (x < b) from fun h' => h (hlt.mp h'), ↓reduceIte]
+    rw [show 18446744073709551616 - b.toNat + x.toNat = (x.toNat - b.toNat) + 18446744073709551616 by lia,
+      Nat.add_mod_right, Nat.mod_eq_of_lt (by lia)] at hsub
+    rw [Nat.mod_eq_of_lt (by lia)]
+    lia
+
+public theorem divExactLoop_spec (a : BigNat) (d dinv : UInt64) (hinv : d * dinv = 1) (la : USize)
+    (hla) (i : USize) (hi) (b : UInt64) (q : BigNat) (hq)
+    (hv : q.valUpTo i.toNat * d.toNat = a.valUpTo i.toNat + b.toNat * 2 ^ (64 * i.toNat)) :
+    ∃ b' : Nat, (divExactLoop a d dinv la hla i hi b q hq).valUpTo la.toNat * d.toNat =
+        a.val + b' * 2 ^ (64 * la.toNat) ∧ (divExactLoop a d dinv la hla i hi b q hq).n = q.n := by
+  fun_induction divExactLoop a d dinv la hla i hi b q hq with
+  | case1 i hi b q hq h hi' x qi ih =>
+    simp only [dite_eq_ite] at ih ⊢
+    have hga : x.toNat = a.digit i.toNat := BigNat.get_toNat _ _ _
+    have hstep : qi.toNat * d.toNat + b.toNat =
+        x.toNat + (qi.mulHi d + (if x < b then 1 else 0)).toNat * 2 ^ 64 :=
+      divExact_digit x b d dinv hinv
+    obtain ⟨b', h1, h2⟩ := ih (by
+      rw [toNat_succ_of_lt h, BigNat.valUpTo_set_succ, BigNat.valUpTo,
+        show 64 * (i.toNat + 1) = 64 * i.toNat + 64 by lia, Nat.pow_add, ← hga]
+      generalize (2 : Nat) ^ (64 * i.toNat) = X at *
+      generalize (qi.mulHi d + (if x < b then 1 else 0)).toNat = B' at *
+      have e1 := congrArg (· * X) hstep
+      simp only [Nat.add_mul] at e1
+      rw [Nat.add_mul, hv]
+      grind)
+    exact ⟨b', h1, by simpa using h2⟩
+  | case2 i hi b q hq h =>
+    have hle := not_lt_toNat h
+    have hil : i.toNat = la.toNat := by lia
+    refine ⟨b.toNat, ?_, rfl⟩
+    rw [← hil, hv, hil, BigNat.valUpTo_of_n_le a la.toNat (by lia)]
+
+/--
+`divExact` divides exactly by an odd digit `d` with inverse `dinv` modulo `2^64`, if `d` divides the
+dividend.
+-/
+public theorem val_divExact (a : BigNat) (d dinv : UInt64) (hinv : d * dinv = 1)
+    (hodd : d.toNat % 2 = 1) (Q : Nat) (hQ : d.toNat * Q = a.val) :
+    (divExact a d dinv).val = Q ∧ (divExact a d dinv).IsNorm := by
+  unfold divExact
+  refine ⟨?_, BigNat.isNorm_normalize _⟩
+  rw [BigNat.val_normalize]
+  obtain ⟨b', h1, h2⟩ := divExactLoop_spec a d dinv hinv a.usize a.usize_toNat 0 (by simp) 0
+    (BigNat.zeros a.usize (by rw [a.usize_toNat]; exact a.n_le)) (by rw [BigNat.n_zeros])
+    (by simp [BigNat.valUpTo])
+  generalize divExactLoop a d dinv a.usize a.usize_toNat 0 (by simp) 0
+    (BigNat.zeros a.usize (by rw [a.usize_toNat]; exact a.n_le)) (by rw [BigNat.n_zeros]) = R at h1 h2
+  have hRn : R.n = a.n := by rw [h2, BigNat.n_zeros, a.usize_toNat]
+  rw [a.usize_toNat, show R.valUpTo a.n = R.val by rw [BigNat.val, hRn]] at h1
+  have hR := R.val_lt
+  have hA := a.val_lt
+  rw [hRn] at hR
+  have hcop : Nat.Coprime (2 ^ (64 * a.n)) d.toNat := by
+    apply Nat.Coprime.pow_left
+    show Nat.gcd 2 d.toNat = 1
+    rw [Nat.gcd_rec, hodd]
+    rfl
+  generalize 2 ^ (64 * a.n) = X at *
+  have hd0 : 0 < d.toNat := by lia
+  have hQX : Q < X := by
+    have : Q ≤ d.toNat * Q := Nat.le_mul_of_pos_left Q hd0
+    lia
+  have hge : Q ≤ R.val := by
+    refine Nat.le_of_not_lt fun hc => ?_
+    have : d.toNat * R.val < d.toNat * Q := Nat.mul_lt_mul_of_pos_left hc hd0
+    rw [Nat.mul_comm] at this
+    lia
+  have hdvd : X ∣ d.toNat * (R.val - Q) := by
+    rw [Nat.mul_sub, Nat.mul_comm d.toNat R.val, h1, hQ]
+    exact ⟨b', by rw [Nat.add_sub_cancel_left, Nat.mul_comm]⟩
+  have := Nat.eq_zero_of_dvd_of_lt (hcop.dvd_of_dvd_mul_left hdvd) (by lia)
+  lia
+
+public theorem BigNat.valFrom_lt (a : BigNat) (q i : Nat) : a.valFrom q i < 2 ^ (64 * i) := by
+  induction i with
+  | zero => simp [BigNat.valFrom]
+  | succ i ih =>
+    rw [BigNat.valFrom, show 64 * (i + 1) = 64 * i + 64 by omega, Nat.pow_add]
+    have hd := a.digit_lt (q + i)
+    have h1 : a.digit (q + i) * 2 ^ (64 * i) ≤ (2 ^ 64 - 1) * 2 ^ (64 * i) :=
+      Nat.mul_le_mul_right _ (by omega)
+    have h2 : (2 ^ 64 - 1) * 2 ^ (64 * i) + 2 ^ (64 * i) = 2 ^ (64 * i) * 2 ^ 64 := by
+      rw [Nat.sub_mul, Nat.one_mul, Nat.mul_comm (2 ^ (64 * i))]
+      have : 2 ^ (64 * i) ≤ 2 ^ 64 * 2 ^ (64 * i) := Nat.le_mul_of_pos_left _ (by simp)
+      omega
+    omega
+
+public theorem UInt64.toNat_log2' (a : UInt64) : a.log2.toNat = Nat.log2 a.toNat := by
+  unfold UInt64.log2 Fin.log2; rfl
+
+public theorem BigNat.n_pos_of_val_pos (b : BigNat) (hpos : 0 < b.val) : 0 < b.n := by
+  rcases Nat.eq_zero_or_pos b.n with h0 | h0
+  · rw [BigNat.val, h0] at hpos; exact absurd hpos (Nat.lt_irrefl 0)
+  · exact h0
+
+public theorem div_mod_of_eq {a b Q R : Nat} (hb : 0 < b) (h : a = Q * b + R) (hR : R < b) :
+    a / b = Q ∧ a % b = R := by
+  subst h
+  refine ⟨?_, ?_⟩
+  · rw [Nat.add_comm, Nat.add_mul_div_right _ _ hb, Nat.div_eq_of_lt hR, Nat.zero_add]
+  · rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hR]
+
+public theorem cmp_gt_iff (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
+    (cmp x y == .gt) = true ↔ y.val < x.val := by
+  rw [cmp_spec x y hx hy]
+  constructor
+  · intro h; exact Nat.compare_eq_gt.mp (by simpa using h)
+  · intro h; simp [Nat.compare_eq_gt.mpr h]
+
+public theorem cmp_ne_lt_iff (x y : BigNat) (hx : x.IsNorm) (hy : y.IsNorm) :
+    (cmp x y != .lt) = true ↔ y.val ≤ x.val := by
+  rw [cmp_spec x y hx hy]
+  constructor
+  · intro h
+    have : compare x.val y.val ≠ .lt := by simpa using h
+    exact Nat.not_lt.mp (fun h' => this (Nat.compare_eq_lt.mpr h'))
+  · intro h
+    have : compare x.val y.val ≠ .lt := fun h' => Nat.not_lt.mpr h (Nat.compare_eq_lt.mp h')
+    simpa using this
+
+public theorem div_mod_of_le_lt {a b q : Nat} (hb : 0 < b) (h1 : q * b ≤ a) (h2 : a < q * b + b) :
+    a / b = q ∧ a % b = a - q * b :=
+  div_mod_of_eq hb (by omega) (by omega)
+
+public theorem toNat_shift31 (x : UInt64) : (63 - x.log2).toNat = 63 - Nat.log2 x.toNat := by
+  have h : Nat.log2 x.toNat ≤ 63 := by
+    rcases Nat.eq_zero_or_pos x.toNat with h0 | h0
+    · rw [h0]; simp [Nat.log2_zero]
+    · have := (Nat.log2_lt (by omega)).mpr x.toNat_lt; omega
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [UInt64.toNat_log2']; simpa using h)),
+    UInt64.toNat_log2']
+  simp
+
+public theorem val_ofWords2 (lo hi : UInt64) :
+    (ofWords2 lo hi).val = lo.toNat + hi.toNat * 2 ^ 64 ∧ (ofWords2 lo hi).IsNorm := by
+  refine ⟨?_, BigNat.isNorm_normalize _⟩
+  unfold ofWords2
+  rw [BigNat.val_normalize, BigNat.val]
+  simp [BigNat.valUpTo, BigNat.digit_set, two_usize_toNat]
 
 end Lean.Runtime.Big

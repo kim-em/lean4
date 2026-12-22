@@ -25,18 +25,18 @@ public theorem usize_beq_zero_iff (m : BigNat) (h : m.IsNorm) : (m.usize == 0) =
       have := Nat.two_pow_pos (64 * (m.n - 1))
       omega
 
-public theorem val_neg (a : BigInt) : (neg a).val = -a.val := by
+public theorem neg_spec (a : BigInt) : (neg a).val = -a.val := by
   obtain ⟨n, m⟩ := a
   cases n <;> simp [neg, val]
 
 /-- `add` computes the sum unless it runs out of memory. -/
-public theorem val_add (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm) (hok : (add a b).ok) :
+public theorem add_spec (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm) (hok : (add a b).ok) :
     (add a b).get.val = a.val + b.val ∧ (add a b).get.mag.IsNorm := by
   obtain ⟨na, ma⟩ := a
   obtain ⟨nb, mb⟩ := b
   simp only at ha hb
-  have hs1 := Lean.Runtime.Big.val_sub ma mb ha hb
-  have hs2 := Lean.Runtime.Big.val_sub mb ma hb ha
+  have hs1 := Lean.Runtime.Big.sub_spec ma mb ha hb
+  have hs2 := Lean.Runtime.Big.sub_spec mb ma hb ha
   have hc := cmp_spec ma mb ha hb
   revert hok
   simp only [add]
@@ -44,7 +44,7 @@ public theorem val_add (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm) (h
   · next heq =>
     simp only [Res.bind_get, Res.bind_ok, Res.pure_get]
     intro ⟨hok, _⟩
-    have hadd := Lean.Runtime.Big.val_add ma mb hok
+    have hadd := Lean.Runtime.Big.add_spec ma mb hok
     have : na = nb := by simpa using heq
     subst this
     cases na <;> simp [val, hadd] <;> omega
@@ -76,11 +76,11 @@ public theorem add_ok (a b : BigInt) (h : (max a.mag.n b.mag.n + 1) * 8 ≤ maxB
   · split <;> trivial
 
 /-- `sub` computes the difference unless it runs out of memory. -/
-public theorem val_sub (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm) (hok : (sub a b).ok) :
+public theorem sub_spec (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm) (hok : (sub a b).ok) :
     (sub a b).get.val = a.val - b.val ∧ (sub a b).get.mag.IsNorm := by
   obtain ⟨nb, mb⟩ := b
-  have := val_add a (neg ⟨nb, mb⟩) ha hb hok
-  rw [val_neg] at this
+  have := add_spec a (neg ⟨nb, mb⟩) ha hb hok
+  rw [neg_spec] at this
   exact ⟨by rw [sub, this.1]; omega, this.2⟩
 
 /-- `sub` does not run out of memory if the sum of the magnitudes fits into `maxBytes`. -/
@@ -89,12 +89,12 @@ public theorem sub_ok (a b : BigInt) (h : (max a.mag.n b.mag.n + 1) * 8 ≤ maxB
   add_ok a (neg b) h
 
 /-- `mul` computes the product unless it runs out of memory. -/
-public theorem val_mul (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm) (hok : (mul a b).ok) :
+public theorem mul_spec (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm) (hok : (mul a b).ok) :
     (mul a b).get.val = a.val * b.val ∧ (mul a b).get.mag.IsNorm := by
   obtain ⟨na, ma⟩ := a
   obtain ⟨nb, mb⟩ := b
   simp only [mul, Res.bind_get, Res.bind_ok, Res.pure_get] at hok ⊢
-  have hm := Lean.Runtime.Big.val_mul ma mb ha hb hok.1
+  have hm := Lean.Runtime.Big.mul_spec ma mb ha hb hok.1
   refine ⟨?_, hm.2⟩
   cases na <;> cases nb <;> simp [val, hm.1, Int.natCast_mul, Int.neg_mul, Int.mul_neg]
 
@@ -179,7 +179,7 @@ public theorem val_ediv (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm)
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hc
       have hr0 : ma.val % mb.val ≠ 0 := fun h => hc.2 (by simpa using hr.mpr h)
       have hone := val_one
-      have hadd := Lean.Runtime.Big.val_add (divMod ma mb).get.1 (ofUInt64 1) hok2
+      have hadd := Lean.Runtime.Big.add_spec (divMod ma mb).get.1 (ofUInt64 1) hok2
       refine ⟨?_, hadd.2⟩
       rw [hc.1]
       cases nb <;> simp [val, hadd.1, hone.1, hd.1, hneg.1, hr0] <;> omega
@@ -225,7 +225,7 @@ public theorem val_emod (a b : BigInt) (ha : a.mag.IsNorm) (hb : b.mag.IsNorm)
       simp only [Res.pure_get]
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hc
       have hr0 : ma.val % mb.val ≠ 0 := fun h => hc.2 (by simpa using hr.mpr h)
-      have hsub := Lean.Runtime.Big.val_sub mb (divMod ma mb).get.2 hb hd.2.2.2
+      have hsub := Lean.Runtime.Big.sub_spec mb (divMod ma mb).get.2 hb hd.2.2.2
       refine ⟨?_, hsub.2⟩
       rw [hc.1]
       cases nb <;> simp [val, hsub.1, hd.2.1, hneg.2, hr0] <;> omega
